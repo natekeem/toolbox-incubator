@@ -1,0 +1,17 @@
+{
+  "family": "Noto Sans KR",
+  "license": "SIL Open Font License 1.1 (OFL-1.1)",
+  "license_file": "OFL.txt",
+  "files": {
+    "NotoSansKR-Regular.ttf": {
+      "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzuoyeLTq9n4g.ttf",
+      "size_bytes": 6170712,
+      "sha256": "cc03e5c61ef786dbd148ddc3f7318c16116ba77a4283b7c92c596564c47b1c7c"
+    },
+    "NotoSansKR-Bold.ttf": {
+      "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzg01eLTq9n4g.ttf",
+      "size_bytes": 6168772,
+      "sha256": "b96579ec25d7dc7168d6d66917eb7dbcfa2de01a5851a3153af08010cdb7b638"
+    }
+  }
+}

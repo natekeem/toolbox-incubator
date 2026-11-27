@@ -17,6 +17,7 @@ node_modules/
 *.log
 
 # Build outputs that are regenerated or large temporary caches
+assets/fonts/noto-sans-kr/*.ttf
 tool-box/build/
 tool-box/dist/
 tool-box/public/tool-integrations/
