@@ -1,0 +1,89 @@
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --primary-color: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: rgba(37, 99, 235, 0.1);
+  --background-color: #f4f6fb;
+  --card-background: #ffffff;
+  --card-elevated: #f8fafd;
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --border-color: #dde3ee;
+  --text-color: #162033;
+  --text-secondary: #5a6b87;
+  --success-color: #15803d;
+  --success-bg: rgba(21, 128, 61, 0.12);
+  --warning-color: #b45309;
+  --warning-bg: rgba(180, 83, 9, 0.12);
+  --danger-color: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.12);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.08);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --header-height: 56px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary-color: #4f8cff;
+  --primary-hover: #6ba0ff;
+  --primary-soft: rgba(79, 140, 255, 0.16);
+  --background-color: #0b1120;
+  --card-background: #121b2f;
+  --card-elevated: #18243d;
+  --header-bg: rgba(13, 20, 36, 0.94);
+  --border-color: #263554;
+  --text-color: #e8effd;
+  --text-secondary: #94a7c6;
+  --success-color: #4ade80;
+  --success-bg: rgba(74, 222, 128, 0.14);
+  --warning-color: #fbbf24;
+  --warning-bg: rgba(251, 191, 36, 0.15);
+  --danger-color: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.15);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.38);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--background-color);
+  color: var(--text-color);
+  font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Malgun Gothic", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--primary-color);
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
