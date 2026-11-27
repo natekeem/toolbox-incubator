@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>PairDrop Engine Bridge (GPL-3.0)</title>
+</head>
+<body>
+  <script>
+    // Minimal globals expected by unmodified upstream PairDrop scripts (`util.js`, `network.js`)
+    window.$ = (id) => document.getElementById(id);
+    window.$$ = (sel) => document.querySelector(sel);
+    window.Events = class Events {
+      static fire(type, detail = {}) {
+        window.dispatchEvent(new CustomEvent(type, { detail }));
+      }
+      static on(type, callback, options) {
+        return window.addEventListener(type, callback, options);
+      }
+      static off(type, callback, options) {
+        return window.removeEventListener(type, callback, options);
+      }
+    };
+    window.Localization = {
+      getTranslation: (key) => key,
+    };
+  </script>
+  <script src="./scripts/libs/zip.min.js"></script>
+  <script src="./scripts/util.js"></script>
+  <script src="./scripts/browser-tabs-connector.js"></script>
+  <script src="./scripts/persistent-storage.js"></script>
+  <script src="./scripts/network.js"></script>
+  <script src="./scripts/floating-drop-engine.js"></script>
+</body>
+</html>
