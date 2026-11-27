@@ -179,7 +179,7 @@ export default function CyberChefStudioFeature() {
     }
   };
 
-  const initialSrc = `/tool-integrations/cyberchef/index.html?embed=1&theme=${encodeURIComponent(theme)}`;
+  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">
@@ -219,7 +219,7 @@ export default function CyberChefStudioFeature() {
       <iframe
         ref={iframeRef}
         title="CyberChef Studio Workbench"
-        src={initialSrc}
+        src={initialSrcRef.current}
         className="tb-iframe-stage"
         onLoad={() => {
           const bridge = iframeRef.current?.contentWindow?.__cyberchefToolBox;

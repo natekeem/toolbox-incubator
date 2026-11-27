@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-28T01:33:43+0900",
+  "timestamp": "2026-11-28T02:35:05+0900",
   "browser_executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "gateway_url": "http://192.168.123.119:8092",
   "lan_ip_tested": "192.168.123.119",
@@ -8,31 +8,35 @@
     "common_shell_and_theme": "PASS",
     "pdf_write_korean_roundtrip": {
       "status": "PASS",
-      "saved_pdf_bytes": 7955,
+      "saved_pdf_bytes": 7980,
       "extracted_text": "한글 테스트 가나다\n담당자: 김철수 · 2026년 11월\n특수문자 !@#$%^&*() ₩12,500"
+    },
+    "pdf_write_scanned_korean_ocr": {
+      "status": "PASS",
+      "ocr_extracted_text": "가족관계증명서 (상세)\n구분 성명 출생연월일 주민등록번호 _ 본\n본인 홍길동 1986년 11월 06일 861106-1234567 =H"
     },
     "cyberchef_studio_and_runner": {
       "status": "PASS",
-      "share_url": "http://192.168.123.119:8092/tools/recipe/rec-f14570217d7c",
+      "share_url": "http://192.168.123.119:8092/tools/recipe/rec-c8df259606e5",
       "decoded_json_match": true
     },
     "floating_drop_webrtc_e2e": {
       "status": "PASS",
-      "join_code_format": "GFN5-HNF9",
-      "transfer_1mb_sha256": "e7221d4b30144bf741752881ade4775a85d60441c39a317c22117d530e7fcaa3",
+      "join_code_format": "NT8R-UXV3",
+      "transfer_1mb_sha256": "b31b378b5ee6a588011cd702f09918d8b964f3ee0444a7943e1d179919258d80",
       "transfer_50mb_sha256": "30db45977b9e6e9e159a6b20c2601e7a56459ecb2e46de47300c81441e2084df",
-      "transfer_50mb_seconds": 9.16,
-      "transfer_50mb_mbps": 5.46,
+      "transfer_50mb_seconds": 7.42,
+      "transfer_50mb_mbps": 6.74,
       "webrtc_telemetry": {
         "wsConnected": true,
-        "selfPeerId": "941340dc-b704-4239-a660-c1eea2d6353b",
+        "selfPeerId": "0df83aae-bd17-40bf-8dfa-e0f2d8947855",
         "wsFallback": false,
-        "roomId": "fd_5336abcd8295c78d4b9fd53931e55621",
+        "roomId": "fd_460b29cb4b6e62858d6af91aea7aa219",
         "connectedPeers": [
-          "9d7f656b-3e5b-41bc-ba84-00f232564206"
+          "a85a7943-0c54-403f-9264-3c053e270a64"
         ],
         "transports": {
-          "9d7f656b-3e5b-41bc-ba84-00f232564206": {
+          "a85a7943-0c54-403f-9264-3c053e270a64": {
             "mode": "webrtc-p2p",
             "candidateType": "host ↔ host",
             "localCandidateType": "host",

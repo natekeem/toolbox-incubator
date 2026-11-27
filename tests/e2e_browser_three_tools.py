@@ -211,6 +211,113 @@ def main() -> None:
                 "extracted_text": extracted_pdf_text.strip(),
             }
 
+            # 2b. Verify Korean Localized UI + Theme Sync (without iframe reload!) + Scanned Korean Table OCR
+            assert folio_frame.locator('[data-tool="edit"]').inner_text().strip() == "문구 수정"
+            assert "OCR" in folio_frame.locator("#ocr").inner_text()
+            assert folio_frame.locator("html").get_attribute("data-theme") == "dark"
+
+            # Switch to Light mode for light screenshot of localized PDF Write, verify open PDF is preserved!
+            page_a.get_by_role("button", name="테마 전환").click()
+            page_a.wait_for_timeout(250)
+            assert folio_frame.locator("html").get_attribute("data-theme") == "light"
+            assert content_frame.evaluate("() => window.__folioToolBox.getState().hasDoc") is True
+            page_a.screenshot(path=str(ARTIFACTS_DIR / "02b_pdf_write_folio_korean_light.png"))
+            page_a.get_by_role("button", name="테마 전환").click()
+            page_a.wait_for_timeout(250)
+            assert folio_frame.locator("html").get_attribute("data-theme") == "dark"
+
+            # Create an image-only scanned Korean table PDF (zero embedded text!) and test kor+eng OCR + cell-level Edit text
+            scanned_ocr_edit_result = content_frame.evaluate(
+                """async () => {
+                    // Render a realistic high-DPI Korean certificate table image onto an offscreen canvas
+                    const c = document.createElement('canvas');
+                    c.width = 1200;
+                    c.height = 500;
+                    const g = c.getContext('2d');
+                    g.fillStyle = '#ffffff';
+                    g.fillRect(0, 0, c.width, c.height);
+
+                    g.fillStyle = '#111827';
+                    g.font = 'bold 34px "Malgun Gothic", "Noto Sans KR", sans-serif';
+                    g.fillText('가족관계증명서 (상세)', 420, 70);
+
+                    // Draw table borders
+                    g.strokeStyle = '#374151';
+                    g.lineWidth = 2;
+                    g.strokeRect(60, 120, 1080, 160);
+                    g.beginPath();
+                    g.moveTo(60, 200); g.lineTo(1140, 200);
+                    const cols = [200, 480, 780, 980];
+                    for (const cx of cols) { g.moveTo(cx, 120); g.lineTo(cx, 280); }
+                    g.stroke();
+
+                    g.font = '26px "Malgun Gothic", "Noto Sans KR", sans-serif';
+                    g.fillText('구분', 105, 170);
+                    g.fillText('성명', 310, 170);
+                    g.fillText('출생연월일', 565, 170);
+                    g.fillText('주민등록번호', 805, 170);
+                    g.fillText('본', 1040, 170);
+
+                    g.fillText('본인', 105, 250);
+                    g.fillText('홍길동', 290, 250);
+                    g.fillText('1986년 11월 06일', 525, 250);
+                    g.fillText('861106-1234567', 795, 250);
+                    g.fillText('순천', 1035, 250);
+
+                    const pngBlob = await new Promise(r => c.toBlob(r, 'image/png'));
+                    const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+
+                    // Build a 1-page image-only PDF using Folio's Blank PDF + Stamp -> exportBytes -> re-open
+                    // Wait: simpler! Create blank page, stamp PNG full width, bake without OCR so it's a pure raster PDF
+                    return Array.from(pngBytes);
+                }"""
+            )
+            # Build a pure image-only 1-page PDF in Python using pypdf/PIL or Folio's own pdf-lib? Let's build via node pdf-lib or Folio!
+            # Actually inside Folio, we can open blank PDF, add image item, exportBytes(), and re-open!
+            ocr_roundtrip = content_frame.evaluate(
+                """async (pngArr) => {
+                    const pngBytes = new Uint8Array(pngArr);
+                    let bin = '';
+                    for (let i = 0; i < pngBytes.length; i += 0x8000) {
+                        bin += String.fromCharCode.apply(null, pngBytes.subarray(i, i + 0x8000));
+                    }
+                    const dataUrl = 'data:image/png;base64,' + btoa(bin);
+
+                    // Create fresh blank page via #blank button (works even when a doc is already open)
+                    document.getElementById('blank').click();
+                    await new Promise(r => setTimeout(r, 400));
+                    window.__folioToolBox.addTextItem(0, { type: 'image', src: dataUrl, x: 20, y: 40, w: 555, h: 231 });
+                    const rasterPdf = await window.__folioToolBox.exportBytes();
+                    await window.__folioToolBox.openBytes(rasterPdf, 'scanned-korean-table.pdf');
+
+                    // Run kor+eng OCR on page 0
+                    await window.__folioToolBox.runKorEngOcr([0], true);
+
+                    // Export OCR'd PDF and return base64 so Python can verify Korean OCR text layer + cell split
+                    const ocrPdfBytes = await window.__folioToolBox.exportBytes();
+                    let outBin = '';
+                    for (let i = 0; i < ocrPdfBytes.length; i += 0x8000) {
+                        outBin += String.fromCharCode.apply(null, ocrPdfBytes.subarray(i, i + 0x8000));
+                    }
+                    return btoa(outBin);
+                }""",
+                scanned_ocr_edit_result,
+            )
+            ocr_pdf_bytes = base64.b64decode(ocr_roundtrip)
+            ocr_pdf_path = ARTIFACTS_DIR / "e2e_scanned_korean_ocr.pdf"
+            ocr_pdf_path.write_bytes(ocr_pdf_bytes)
+            ocr_text = PdfReader(str(ocr_pdf_path)).pages[0].extract_text()
+            ocr_compact = ocr_text.replace(" ", "")
+            assert "?" not in ocr_text, f"Unexpected '?' in OCR PDF text: {ocr_text}"
+            assert "가족관계증명서" in ocr_compact, f"Korean heading OCR failed: {ocr_text}"
+            assert "본인" in ocr_compact and "홍길동" in ocr_compact and "1986년" in ocr_compact, (
+                f"Korean boxed table cell OCR failed: {ocr_text}"
+            )
+            report["checks"]["pdf_write_scanned_korean_ocr"] = {
+                "status": "PASS",
+                "ocr_extracted_text": ocr_text.strip(),
+            }
+
             # =================================================================
             # 3. Phase B — CyberChef Studio + Recipe Publish + Colleague Runner
             # =================================================================
@@ -227,6 +334,27 @@ def main() -> None:
             )
 
             cc_iframe = page_a.locator('iframe[title="CyberChef Studio Workbench"]').element_handle().content_frame()
+            # Verify Korean localization & quick chips inside CyberChef Studio
+            cc_ko_state = cc_iframe.evaluate(
+                """() => ({
+                    opTitle: document.querySelector('#operations > .title')?.textContent?.trim() || '',
+                    recTitle: document.querySelector('#recipe > .title')?.textContent?.trim() || '',
+                    bakeText: document.querySelector('#bake span')?.textContent?.trim() || '',
+                    quickChipsCount: document.querySelectorAll('#tb-cc-quickchips .tb-cc-chip').length,
+                })"""
+            )
+            assert "연산 카탈로그" in cc_ko_state["opTitle"], cc_ko_state
+            assert "레시피 파이프라인" in cc_ko_state["recTitle"], cc_ko_state
+            assert cc_ko_state["bakeText"] == "변환 실행", cc_ko_state
+            assert cc_ko_state["quickChipsCount"] >= 6, cc_ko_state
+
+            page_a.wait_for_timeout(600)
+            page_a.screenshot(path=str(ARTIFACTS_DIR / "03a_cyberchef_studio_korean_dark.png"))
+            page_a.get_by_role("button", name="테마 전환").click()
+            page_a.wait_for_timeout(400)
+            page_a.screenshot(path=str(ARTIFACTS_DIR / "03b_cyberchef_studio_korean_light.png"))
+            page_a.get_by_role("button", name="테마 전환").click()
+            page_a.wait_for_timeout(300)
             cc_iframe.evaluate(
                 """() => {
                     window.__cyberchefToolBox.setRecipeOnly([

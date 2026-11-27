@@ -14,7 +14,8 @@ export default function PdfWriteFeature() {
     }
   }, [theme, loaded]);
 
-  const initialSrc = `/tool-integrations/pdf-write/index.html?embed=1&theme=${encodeURIComponent(theme)}`;
+  // Freeze initial iframe URL so toggling Dark/Light theme updates via postMessage without reloading open PDFs
+  const initialSrcRef = useRef(`/tool-integrations/pdf-write/index.html?embed=1&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">
@@ -35,7 +36,7 @@ export default function PdfWriteFeature() {
       <iframe
         ref={iframeRef}
         title="PDF Write (Folio Editor)"
-        src={initialSrc}
+        src={initialSrcRef.current}
         className="tb-iframe-stage"
         onLoad={() => {
           setLoaded(true);

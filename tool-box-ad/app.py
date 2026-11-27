@@ -138,8 +138,10 @@ def create_app() -> FastAPI:
         }
         if target.suffix in (".html", ""):
             headers["Cache-Control"] = "private, no-store"
+        elif target.suffix in (".js", ".mjs", ".css"):
+            headers["Cache-Control"] = "private, no-cache"
         else:
-            headers["Cache-Control"] = "private, max-age=300"
+            headers["Cache-Control"] = "private, max-age=3600"
         return FileResponse(target, media_type=media_type or "application/octet-stream", headers=headers)
 
     # ---- Protected PairDrop HTTP & WebSocket Proxy (`/pairdrop/...`) ----
