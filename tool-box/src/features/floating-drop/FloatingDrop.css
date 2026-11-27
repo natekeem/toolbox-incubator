@@ -139,6 +139,11 @@
   cursor: pointer;
 }
 
+.fd-orb:hover,
+.fd-orb:focus-visible {
+  animation-play-state: paused;
+}
+
 .fd-orb.interactive:hover {
   border-color: #60a5fa;
   box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.3), 0 12px 26px rgba(2, 8, 18, 0.45);
