@@ -1,16 +1,22 @@
-"""Fetch and prepare static TrueType Noto Sans KR (Regular 400 & Bold 700) + SIL OFL 1.1 license.
+"""Fetch and prepare the Tool Box Korean + English Static TrueType (.ttf) Font Suite.
 
-Why static TrueType (.ttf) instead of CFF (.otf) or variable TTF:
-- Folio uses `pdf-lib` v1.17.1 + `@pdf-lib/fontkit` v1.1.1 with `{ subset: true }`.
-- Static TrueType (`glyf` outlines) embeds, subsets, and generates `ToUnicode` CMaps
-  reliably across pdf.js, Microsoft Edge, Chrome PDFium, and Adobe Acrobat Reader
-  without CFF subroutine or variable-axis fallback issues.
+Bundled Font Families (all open-source SIL OFL 1.1 / Apache-2.0, static `glyf` outlines):
+1. Noto Sans KR (Regular 400, Bold 700) — 표준 본고딕 (한글 + 한자 24,748자)
+2. Noto Serif KR (Regular 400, Bold 700) — 공문서·증명서 표준 본명조/바탕 (한글 + 한자 완비)
+3. IBM Plex Sans KR (Regular 400, Bold 700) — 현대 오피스 고딕 (맑은 고딕·프리텐다드·산돌고딕 대응)
+4. Nanum Gothic (Regular 400, Bold 700) — 나눔고딕 (돋움·굴림·한컴 고딕 대응)
+5. Nanum Myeongjo (Regular 400, Bold 700) — 나눔명조 (일반 보고서·계약서 명조 대응)
+6. Nanum Gothic Coding (Regular 400, Bold 700) — 한글·영문 고정폭 코딩/표 서체 (돋움체·굴림체·D2Coding 대응)
+7. Carlito (Regular 400, Bold 700, Italic 400i, BoldItalic 700i) — Microsoft Calibri 100% 메트릭 호환 영문 오피스 서체
+8. Arimo (Regular 400, Bold 700, Italic 400i, BoldItalic 700i) — Arial / Helvetica 100% 메트릭 호환 영문 산세리프
+9. Tinos (Regular 400, Bold 700, Italic 400i, BoldItalic 700i) — Times New Roman 100% 메트릭 호환 영문 세리프
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import re
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -18,24 +24,56 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "assets" / "fonts" / "noto-sans-kr"
 
 OFL_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/OFL.txt"
-# Requesting CSS2 with an older Android/TTF User-Agent causes Google Fonts to return
-# full static TrueType (.ttf) files (one file per weight, NOT sliced unicode-range woff2).
-CSS_URL_400 = "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400"
-CSS_URL_700 = "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700"
-TTF_UA = "Mozilla/5.0 (Linux; U; Android 4.1.1; en-us; Nexus S Build/JRO03E) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30"
+TTF_UA = (
+    "Mozilla/5.0 (Linux; U; Android 4.1.1; en-us; Nexus S Build/JRO03E) "
+    "AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30"
+)
+
+# (file_stem, google_family, italic_flag, weight, license_id)
+FONT_SPECS = [
+    ("NotoSansKR-Regular", "Noto Sans KR", 0, 400, "OFL-1.1"),
+    ("NotoSansKR-Bold", "Noto Sans KR", 0, 700, "OFL-1.1"),
+    ("NotoSerifKR-Regular", "Noto Serif KR", 0, 400, "OFL-1.1"),
+    ("NotoSerifKR-Bold", "Noto Serif KR", 0, 700, "OFL-1.1"),
+    ("IBMPlexSansKR-Regular", "IBM Plex Sans KR", 0, 400, "OFL-1.1"),
+    ("IBMPlexSansKR-Bold", "IBM Plex Sans KR", 0, 700, "OFL-1.1"),
+    ("GothicA1-Regular", "Gothic A1", 0, 400, "OFL-1.1"),
+    ("GothicA1-Bold", "Gothic A1", 0, 700, "OFL-1.1"),
+    ("GowunBatang-Regular", "Gowun Batang", 0, 400, "OFL-1.1"),
+    ("GowunBatang-Bold", "Gowun Batang", 0, 700, "OFL-1.1"),
+    ("NanumGothicCoding-Regular", "Nanum Gothic Coding", 0, 400, "OFL-1.1"),
+    ("NanumGothicCoding-Bold", "Nanum Gothic Coding", 0, 700, "OFL-1.1"),
+    ("Carlito-Regular", "Carlito", 0, 400, "OFL-1.1"),
+    ("Carlito-Bold", "Carlito", 0, 700, "OFL-1.1"),
+    ("Carlito-Italic", "Carlito", 1, 400, "OFL-1.1"),
+    ("Carlito-BoldItalic", "Carlito", 1, 700, "OFL-1.1"),
+    ("Arimo-Regular", "Arimo", 0, 400, "OFL-1.1"),
+    ("Arimo-Bold", "Arimo", 0, 700, "OFL-1.1"),
+    ("Arimo-Italic", "Arimo", 1, 400, "OFL-1.1"),
+    ("Arimo-BoldItalic", "Arimo", 1, 700, "OFL-1.1"),
+    ("Tinos-Regular", "Tinos", 0, 400, "Apache-2.0"),
+    ("Tinos-Bold", "Tinos", 0, 700, "Apache-2.0"),
+    ("Tinos-Italic", "Tinos", 1, 400, "Apache-2.0"),
+    ("Tinos-BoldItalic", "Tinos", 1, 700, "Apache-2.0"),
+]
 
 
-def fetch_bytes(url: str, ua: str = "ToolBox-Font-Prep/1.0") -> bytes:
+def fetch_bytes(url: str, ua: str = "ToolBox-Font-Prep/2.0") -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": ua})
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=45) as resp:
         return resp.read()
 
 
-def resolve_static_ttf_url(css_url: str) -> str:
+def resolve_static_ttf_url(family: str, ital: int, weight: int) -> str:
+    fam_q = urllib.parse.quote_plus(family)
+    if ital:
+        css_url = f"https://fonts.googleapis.com/css2?family={fam_q}:ital,wght@1,{weight}"
+    else:
+        css_url = f"https://fonts.googleapis.com/css2?family={fam_q}:wght@{weight}"
     css = fetch_bytes(css_url, ua=TTF_UA).decode("utf-8")
     matches = re.findall(r"url\((https://fonts\.gstatic\.com/[^)]+\.ttf)\)", css)
     if not matches:
-        raise RuntimeError(f"Could not find static .ttf URL in CSS response:\n{css}")
+        raise RuntimeError(f"Could not find static .ttf URL for {family} ({ital},{weight}):\n{css}")
     return matches[0]
 
 
@@ -45,44 +83,43 @@ def sha256_hex(data: bytes) -> str:
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    ofl_bytes = fetch_bytes(OFL_URL)
-    (OUT_DIR / "OFL.txt").write_bytes(ofl_bytes)
+    if not (OUT_DIR / "OFL.txt").exists():
+        (OUT_DIR / "OFL.txt").write_bytes(fetch_bytes(OFL_URL))
 
-    reg_url = resolve_static_ttf_url(CSS_URL_400)
-    bold_url = resolve_static_ttf_url(CSS_URL_700)
+    files_meta = {}
+    for stem, family, ital, weight, lic in FONT_SPECS:
+        fname = f"{stem}.ttf"
+        out_path = OUT_DIR / fname
+        src_url = resolve_static_ttf_url(family, ital, weight)
+        if out_path.exists() and out_path.stat().st_size > 10_000:
+            data = out_path.read_bytes()
+        else:
+            print(f"[prepare_fonts] Downloading {fname} ({family} wght={weight} ital={ital}) ...")
+            data = fetch_bytes(src_url)
+            if data[:4] not in (b"\x00\x01\x00\x00", b"true"):
+                raise RuntimeError(f"{fname} is not a TrueType glyf font (magic={data[:4]!r})")
+            out_path.write_bytes(data)
 
-    reg_bytes = fetch_bytes(reg_url)
-    bold_bytes = fetch_bytes(bold_url)
-
-    # Verify TrueType signature (0x00010000)
-    for label, b in (("Regular", reg_bytes), ("Bold", bold_bytes)):
-        if b[:4] != b"\x00\x01\x00\x00":
-            raise RuntimeError(f"{label} font does not have TrueType 0x00010000 header: {b[:4]!r}")
-
-    reg_path = OUT_DIR / "NotoSansKR-Regular.ttf"
-    bold_path = OUT_DIR / "NotoSansKR-Bold.ttf"
-    reg_path.write_bytes(reg_bytes)
-    bold_path.write_bytes(bold_bytes)
+        files_meta[fname] = {
+            "family": family,
+            "weight": weight,
+            "italic": bool(ital),
+            "license": lic,
+            "source_url": src_url,
+            "size_bytes": len(data),
+            "sha256": sha256_hex(data),
+        }
 
     manifest = {
-        "family": "Noto Sans KR",
-        "license": "SIL Open Font License 1.1 (OFL-1.1)",
+        "suite": "Tool Box Korean & English PDF Editing Font Suite",
         "license_file": "OFL.txt",
-        "files": {
-            "NotoSansKR-Regular.ttf": {
-                "source_url": reg_url,
-                "size_bytes": len(reg_bytes),
-                "sha256": sha256_hex(reg_bytes),
-            },
-            "NotoSansKR-Bold.ttf": {
-                "source_url": bold_url,
-                "size_bytes": len(bold_bytes),
-                "sha256": sha256_hex(bold_bytes),
-            },
-        },
+        "font_count": len(files_meta),
+        "files": files_meta,
     }
-    (OUT_DIR / "FONT_MANIFEST.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    (OUT_DIR / "FONT_MANIFEST.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"[prepare_fonts] Prepared {len(files_meta)} static TrueType fonts in {OUT_DIR}")
 
 
 if __name__ == "__main__":

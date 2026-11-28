@@ -1,17 +1,223 @@
 {
-  "family": "Noto Sans KR",
-  "license": "SIL Open Font License 1.1 (OFL-1.1)",
+  "suite": "Tool Box Korean & English PDF Editing Font Suite",
   "license_file": "OFL.txt",
+  "font_count": 24,
   "files": {
     "NotoSansKR-Regular.ttf": {
+      "family": "Noto Sans KR",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
       "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzuoyeLTq9n4g.ttf",
       "size_bytes": 6170712,
       "sha256": "cc03e5c61ef786dbd148ddc3f7318c16116ba77a4283b7c92c596564c47b1c7c"
     },
     "NotoSansKR-Bold.ttf": {
+      "family": "Noto Sans KR",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
       "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzg01eLTq9n4g.ttf",
       "size_bytes": 6168772,
       "sha256": "b96579ec25d7dc7168d6d66917eb7dbcfa2de01a5851a3153af08010cdb7b638"
+    },
+    "NotoSerifKR-Regular.ttf": {
+      "family": "Noto Serif KR",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/notoserifkr/v32/3JnoSDn90Gmq2mr3blnHaTZXbOtLJDvui3JOncjmeM524Z3TeQ.ttf",
+      "size_bytes": 14058904,
+      "sha256": "734de328cc3968e45e09cde76f36306d66c53605956cbd3ac539740577910833"
+    },
+    "NotoSerifKR-Bold.ttf": {
+      "family": "Noto Serif KR",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/notoserifkr/v32/3JnoSDn90Gmq2mr3blnHaTZXbOtLJDvui3JOncgBf8524Z3TeQ.ttf",
+      "size_bytes": 14062528,
+      "sha256": "335305211170d8a3f702159fd6a39d6dfb557c2dec65c9c2e13688531a900123"
+    },
+    "IBMPlexSansKR-Regular.ttf": {
+      "family": "IBM Plex Sans KR",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/ibmplexsanskr/v11/vEFK2-VJISZe3O_rc3ZVYh4aTwNO8tK1Xb7G.ttf",
+      "size_bytes": 2430632,
+      "sha256": "62934a5c2c8c3885a168db3fb82e11958dc90a6b54d2a337a19ec6a9a1e9c02a"
+    },
+    "IBMPlexSansKR-Bold.ttf": {
+      "family": "IBM Plex Sans KR",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/ibmplexsanskr/v11/vEFN2-VJISZe3O_rc3ZVYh4aTwNOym6af7bsrsPU.ttf",
+      "size_bytes": 2402612,
+      "sha256": "ce05da3cfe2e05a2880f55ba16a02ab98c0f779c5bf26b21651711474d1e74a2"
+    },
+    "GothicA1-Regular.ttf": {
+      "family": "Gothic A1",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/gothica1/v18/CSR94z5ZnPydRjlCCwl6bM0oQNM.ttf",
+      "size_bytes": 1311204,
+      "sha256": "8ce640307f4f753e9a7d3af5c4fd7d795c2bf580890bb2b090906b5cc9b5492c"
+    },
+    "GothicA1-Bold.ttf": {
+      "family": "Gothic A1",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/gothica1/v18/CSR44z5ZnPydRjlCCwlC0OIKSPl8tOQ.ttf",
+      "size_bytes": 1310928,
+      "sha256": "075cd4130fd9f3a4c9c128b609aec0b0dd53245f194d60e043d997c18e2f55b5"
+    },
+    "GowunBatang-Regular.ttf": {
+      "family": "Gowun Batang",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/gowunbatang/v12/ijwSs5nhRMIjYsdSgcMa3wRhXLH4yuE.ttf",
+      "size_bytes": 8430916,
+      "sha256": "8bc1faf7965c79cd23cc21bea5be0a0582ba6804d33f00e50f3bb27ed10965d0"
+    },
+    "GowunBatang-Bold.ttf": {
+      "family": "Gowun Batang",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/gowunbatang/v12/ijwNs5nhRMIjYsdSgcMa3wRZ4J7awss3Jik.ttf",
+      "size_bytes": 8175220,
+      "sha256": "acca988be385cf6546f0e7f7da97925e99fa47e7862819a2a724aa1c2a660ee5"
+    },
+    "NanumGothicCoding-Regular.ttf": {
+      "family": "Nanum Gothic Coding",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/nanumgothiccoding/v27/8QIVdjzHisX_8vv59_xMxtPFW4IXROwsy6QxUM1W.ttf",
+      "size_bytes": 1432696,
+      "sha256": "64f0cf664abd2cf4793677f1721c1b6e392ba4881dc2bafabcaecad7dcd5a4d9"
+    },
+    "NanumGothicCoding-Bold.ttf": {
+      "family": "Nanum Gothic Coding",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/nanumgothiccoding/v27/8QIYdjzHisX_8vv59_xMxtPFW4IXROws8xgecsV89N5U.ttf",
+      "size_bytes": 1458828,
+      "sha256": "16674148d9db5dfefada907e624cf4352205fe6441fa25285c291e0b32c50198"
+    },
+    "Carlito-Regular.ttf": {
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/carlito/v4/3Jn9SDPw3m-pk039PDCLS3UF.ttf",
+      "size_bytes": 292856,
+      "sha256": "37a3f0cbc893bb25232c1e1e53edb14e3762788bb6c7b1121563ad1a79a08d43"
+    },
+    "Carlito-Bold.ttf": {
+      "family": "Carlito",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/carlito/v4/3Jn4SDPw3m-pk039BIykaX0vVOhD.ttf",
+      "size_bytes": 309100,
+      "sha256": "a43685ed723b65200555f22d532c2ce3827e7d0719eb59a14d1906f74528d413"
+    },
+    "Carlito-Italic.ttf": {
+      "family": "Carlito",
+      "weight": 400,
+      "italic": true,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/carlito/v4/3Jn_SDPw3m-pk039DDKBSVcHXuA.ttf",
+      "size_bytes": 286596,
+      "sha256": "760a3b228683645cd8d1c6613ea685fbdd9b34bd9de326a1a3a092309ae2eae3"
+    },
+    "Carlito-BoldItalic.ttf": {
+      "family": "Carlito",
+      "weight": 700,
+      "italic": true,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/carlito/v4/3Jn6SDPw3m-pk039DDK59XglVspB2Os.ttf",
+      "size_bytes": 420892,
+      "sha256": "0e3da8b8cdc2c3caa1a53c4c8e36b7f898caf15c4c6581a87e0dce086d07c690"
+    },
+    "Arimo-Regular.ttf": {
+      "family": "Arimo",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/arimo/v36/P5sfzZCDf9_T_3cV7NCUECyoxNk37cxsBxDGVQM.ttf",
+      "size_bytes": 316108,
+      "sha256": "24c080f9c5f0666db3d648e6eaeac0a316d24fb9e5d8ea417699ba921f0e93c1"
+    },
+    "Arimo-Bold.ttf": {
+      "family": "Arimo",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/arimo/v36/P5sfzZCDf9_T_3cV7NCUECyoxNk3CstsBxDGVQM.ttf",
+      "size_bytes": 316644,
+      "sha256": "d691a9a3691d86bac4479392819efcde32157015abbbe23ed8e53045dc7339ce"
+    },
+    "Arimo-Italic.ttf": {
+      "family": "Arimo",
+      "weight": 400,
+      "italic": true,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/arimo/v36/P5sdzZCDf9_T_10c3i9MeUcyat4iJY-ERBrEdwEoaQ.ttf",
+      "size_bytes": 338512,
+      "sha256": "a75ec83693795bf0ad5a7abc209dbc5928549f6909fc7d85dbee59c56787e2e9"
+    },
+    "Arimo-BoldItalic.ttf": {
+      "family": "Arimo",
+      "weight": 700,
+      "italic": true,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/arimo/v36/P5sdzZCDf9_T_10c3i9MeUcyat4iJY9jQxrEdwEoaQ.ttf",
+      "size_bytes": 339904,
+      "sha256": "220b75994f7a9e815b34cfcf32d0043aaa5e032964b569fd870f71c50e98609b"
+    },
+    "Tinos-Regular.ttf": {
+      "family": "Tinos",
+      "weight": 400,
+      "italic": false,
+      "license": "Apache-2.0",
+      "source_url": "https://fonts.gstatic.com/s/tinos/v26/buE4poGnedXvwgX8dGNh8A.ttf",
+      "size_bytes": 311236,
+      "sha256": "406d1a46a2193db293c4ddf3dcbc25e0b80533d5f080e9f5859bd43889cfa73e"
+    },
+    "Tinos-Bold.ttf": {
+      "family": "Tinos",
+      "weight": 700,
+      "italic": false,
+      "license": "Apache-2.0",
+      "source_url": "https://fonts.gstatic.com/s/tinos/v26/buE1poGnedXvwj1AW0Fp2ig3-A.ttf",
+      "size_bytes": 343708,
+      "sha256": "67bbc45ddf8b131e6af360cf37e1e51ef168c41cebd30ec79b1c0188ea2e89ef"
+    },
+    "Tinos-Italic.ttf": {
+      "family": "Tinos",
+      "weight": 400,
+      "italic": true,
+      "license": "Apache-2.0",
+      "source_url": "https://fonts.gstatic.com/s/tinos/v26/buE2poGnedXvwjX-fmFD8iI_.ttf",
+      "size_bytes": 353492,
+      "sha256": "b220077b4cdfe1c0c3666368441014410d2185eb6b78e3e0b269df26026e0cdf"
+    },
+    "Tinos-BoldItalic.ttf": {
+      "family": "Tinos",
+      "weight": 700,
+      "italic": true,
+      "license": "Apache-2.0",
+      "source_url": "https://fonts.gstatic.com/s/tinos/v26/buEzpoGnedXvwjX-Rt1s0CoV-txK.ttf",
+      "size_bytes": 352328,
+      "sha256": "50570ace5f1f26572bc0f808dd4f816af0cdc56f93730c1527320f352856b0b4"
     }
   }
 }
