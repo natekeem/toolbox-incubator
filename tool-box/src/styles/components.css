@@ -4,6 +4,13 @@
   min-height: 100vh;
 }
 
+.tb-app-shell:has(.tb-iframe-stage) {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 .tb-header {
   position: sticky;
   top: 0;
@@ -152,6 +159,14 @@
   min-height: calc(100vh - var(--header-height));
 }
 
+.tb-main-full:has(.tb-iframe-stage) {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: calc(100vh - var(--header-height));
+  height: calc(100dvh - var(--header-height));
+  overflow: hidden;
+}
+
 .tb-container {
   max-width: 1240px;
   width: 100%;
@@ -171,11 +186,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 8px 16px;
+  padding: 5px 14px;
+  flex-shrink: 0;
   background: var(--card-elevated);
   border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+}
+
+.tb-subbar .tb-btn {
+  padding: 5px 11px;
   font-size: 12px;
 }
 
@@ -188,10 +209,12 @@
 }
 
 .tb-iframe-stage {
-  flex: 1;
+  flex: 1 1 0%;
   width: 100%;
+  height: 100%;
+  min-height: 0;
   border: 0;
-  min-height: calc(100vh - var(--header-height) - 44px);
+  display: block;
   background: var(--card-background);
 }
 

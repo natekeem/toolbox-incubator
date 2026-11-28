@@ -179,7 +179,7 @@ export default function CyberChefStudioFeature() {
     }
   };
 
-  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&theme=${encodeURIComponent(theme)}`);
+  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&v=ko4&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">

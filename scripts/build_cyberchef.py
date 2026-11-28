@@ -4,8 +4,10 @@ Korean keyword search helper (`cyberchef-toolbox-bridge.js`) without altering Cy
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
+import re
 import shutil
 import urllib.request
 import zipfile
@@ -198,23 +200,79 @@ THEME_CSS = """\
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
 }
 
+/* Preserve multi-column horizontal flex layout when collapsing/unfolding (^) operation arguments!
+   Upstream CyberChef's hideArgsClick sets inline `display: grid` without columns, which stacked args into 1 column. */
+#rec-list .ingredients:not([style*="display: none"]) {
+  display: flex !important;
+  flex-flow: row wrap !important;
+  justify-content: flex-start !important;
+  column-gap: 14px !important;
+  row-gap: 0 !important;
+}
+
+/* Recipe card action icons (Breakpoint, Disable, Collapse, Delete) */
+#rec-list .recip-icons {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+#rec-list .recip-icons > i.material-icons {
+  border-radius: 5px !important;
+  padding: 2px !important;
+  font-size: 17px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: background-color 0.12s, color 0.12s !important;
+}
+#rec-list .recip-icons > i.tb-remove-op-icon {
+  color: var(--subtext-font-colour) !important;
+  margin-left: 2px !important;
+}
+#rec-list .recip-icons > i.tb-remove-op-icon:hover {
+  color: #ef4444 !important;
+  background-color: rgba(239, 68, 68, 0.15) !important;
+}
+
 #categories .panel-heading a {
   font-weight: 700 !important;
   font-size: 13px !important;
   padding: 9px 12px !important;
 }
 
-/* Bake control bar — compact, balanced sizing for Korean labels */
+/* Bake control bar — disable CyberChef's dynamic inline `transform: scale(...)` zoom and keep crisp sizing */
 #controls {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
   border-top: 1px solid var(--primary-border-colour) !important;
   background: var(--title-background-colour) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
+  overflow: hidden !important;
+  z-index: 5 !important;
+}
+#controls-content {
+  transform: none !important;
+  zoom: 1 !important;
+  position: static !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
   gap: 8px !important;
-  padding: 6px 10px !important;
-  height: 46px !important;
-  min-height: 46px !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 #bake {
   border-radius: 8px !important;
@@ -222,23 +280,30 @@ THEME_CSS = """\
   font-weight: 700 !important;
   letter-spacing: -0.2px !important;
   background: linear-gradient(135deg, #2563eb, #4f46e5) !important;
+  color: #ffffff !important;
   border: 0 !important;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25) !important;
   white-space: nowrap !important;
-  height: 32px !important;
-  min-height: 32px !important;
+  height: 31px !important;
+  min-height: 31px !important;
+  max-height: 31px !important;
   width: auto !important;
   min-width: 96px !important;
-  padding: 0 14px !important;
+  padding: 0 13px !important;
+  margin: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 5px !important;
   line-height: 1 !important;
+  flex: 0 0 auto !important;
+}
+#bake.btn-danger {
+  background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
 }
 #bake img {
-  width: 16px !important;
-  height: 16px !important;
+  width: 15px !important;
+  height: 15px !important;
   margin: 0 !important;
 }
 #bake span {
@@ -252,36 +317,59 @@ THEME_CSS = """\
   white-space: nowrap !important;
   width: auto !important;
   min-width: 68px !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  padding: 0 10px !important;
-  line-height: 30px !important;
+  height: 31px !important;
+  min-height: 31px !important;
+  max-height: 31px !important;
+  padding: 0 11px !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid var(--btn-default-border-colour) !important;
+  background: var(--btn-default-bg-colour) !important;
+  color: var(--btn-default-font-colour) !important;
+  flex: 0 0 auto !important;
+}
+#step:hover {
+  background: var(--btn-default-hover-bg-colour) !important;
 }
 #auto-bake-form,
-#controls .form-check,
-#controls > div {
+#controls .form-group,
+#controls .checkbox {
   display: inline-flex !important;
   align-items: center !important;
   margin: 0 !important;
   padding: 0 !important;
+  height: 31px !important;
+  flex: 0 0 auto !important;
 }
 #auto-bake-label {
   font-size: 12px !important;
   font-weight: 600 !important;
-  line-height: 1.2 !important;
+  line-height: 1 !important;
   white-space: nowrap !important;
-  margin: 0 0 0 2px !important;
-  padding-left: 20px !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 4px 0 22px !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 4px !important;
   cursor: pointer !important;
+  height: 31px !important;
+  position: relative !important;
 }
-#controls .bmd-form-group,
-#controls .checkbox label .checkbox-decorator,
-#controls input[type="checkbox"] {
-  transform: scale(0.84);
-  transform-origin: left center;
+#auto-bake-label br {
+  display: none !important;
+}
+#auto-bake-label .checkbox-decorator {
+  position: absolute !important;
+  left: 2px !important;
+  top: 50% !important;
+  transform: translateY(-50%) scale(0.82) !important;
+  transform-origin: left center !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 /* Korean Operation Hover Popover Styling */
@@ -334,7 +422,11 @@ BRIDGE_JS = """\
 
   if (isEmbed || isHeadlessRunner) {
     var st = document.createElement('style');
-    st.textContent = '#banner { display: none !important; } #workspace-wrapper { height: 100vh !important; top: 0 !important; }';
+    st.textContent = [
+      'html, body { height: 100% !important; max-height: 100vh !important; overflow: hidden !important; margin: 0 !important; }',
+      '#banner { display: none !important; }',
+      '#workspace-wrapper { height: 100% !important; max-height: 100vh !important; top: 0 !important; overflow: hidden !important; }'
+    ].join(' ');
     document.head.appendChild(st);
   }
 
@@ -635,15 +727,27 @@ BRIDGE_JS = """\
     function syncBakeLabel() {
       var sp = document.querySelector('#bake span');
       if (!sp) return;
-      var t = sp.textContent.trim();
-      if (t === 'Bake!') sp.textContent = '변환 실행';
-      else if (t === 'Cancel') sp.textContent = '실행 중지';
-      else if (t === 'Loading...') sp.textContent = '로딩 중…';
+      var raw = sp.textContent.trim();
+      if (raw === 'Bake!') sp.textContent = '변환 실행';
+      else if (raw === 'Cancel') sp.textContent = '실행 중지';
+      else if (raw === 'Loading...') sp.textContent = '로딩 중…';
     }
     syncBakeLabel();
     if (bakeBtn && window.MutationObserver && !bakeBtn.dataset.tbObserved) {
       bakeBtn.dataset.tbObserved = '1';
       new MutationObserver(syncBakeLabel).observe(bakeBtn, { childList: true, subtree: true, characterData: true });
+      bakeBtn.addEventListener('click', function (ev) {
+        if (!window.app || !window.app.manager) return;
+        var sp = bakeBtn.querySelector('span');
+        var label = sp ? sp.textContent.trim() : '';
+        if (label === '변환 실행') {
+          ev.stopImmediatePropagation();
+          window.app.manager.input.bakeAll();
+        } else if (label === '실행 중지') {
+          ev.stopImmediatePropagation();
+          window.app.manager.worker.cancelBake(false, true);
+        }
+      }, true);
     }
     var autoLabel = document.getElementById('auto-bake-label');
     if (autoLabel) {
@@ -848,18 +952,209 @@ BRIDGE_JS = """\
     if (ev.data.type === 'toolbox:set-recipe') window.__cyberchefToolBox.setRecipeOnly(ev.data.recipe);
   });
 
+  function enhanceSingleOperationCard(li) {
+    if (!li || !li.querySelector) return;
+    try {
+      if (li.isConnected && window.jQuery && window.jQuery.fn && window.jQuery.fn.bootstrapMaterialDesign && !li.dataset.tbBmdInit) {
+        li.dataset.tbBmdInit = '1';
+        window.jQuery(li).bootstrapMaterialDesign();
+      }
+      li.querySelectorAll('.ingredients .form-group').forEach(function (fg) {
+        var sel = fg.querySelector('select');
+        var inp = fg.querySelector('input, textarea');
+        if (sel || (inp && inp.value)) {
+          fg.classList.add('bmd-form-group', 'is-filled');
+        }
+      });
+    } catch (e) {}
+    var iconBox = li.querySelector('.recip-icons');
+    if (!iconBox) return;
+
+    // Localize built-in action icons on each recipe card
+    var bp = iconBox.querySelector('.breakpoint');
+    if (bp) {
+      bp.setAttribute('title', '이 연산에서 일시정지 (중단점)');
+      bp.setAttribute('data-original-title', '이 연산에서 일시정지 (중단점)');
+    }
+    var dis = iconBox.querySelector('.disable-icon');
+    if (dis) {
+      dis.setAttribute('title', '이 연산 건너뛰기 (비활성화)');
+      dis.setAttribute('data-original-title', '이 연산 건너뛰기 (비활성화)');
+    }
+    var hide = iconBox.querySelector('.hide-args-icon');
+    if (hide) {
+      hide.setAttribute('title', '인자 접기 / 펼치기');
+      hide.setAttribute('data-original-title', '인자 접기 / 펼치기');
+    }
+
+    // Fix any inline `display: grid` left over from upstream hideArgsClick
+    var ing = li.querySelector('.ingredients');
+    if (ing && ing.style.display === 'grid') {
+      ing.style.display = '';
+    }
+
+    // Inject individual per-operation delete button (`✕`) if not already present
+    if (!iconBox.querySelector('.tb-remove-op-icon')) {
+      var delBtn = document.createElement('i');
+      delBtn.className = 'material-icons tb-remove-op-icon';
+      delBtn.setAttribute('title', '이 연산 삭제');
+      delBtn.setAttribute('data-original-title', '이 연산 삭제');
+      delBtn.setAttribute('role', 'button');
+      delBtn.setAttribute('tabindex', '0');
+      delBtn.setAttribute('aria-label', '이 연산 삭제');
+      delBtn.textContent = 'close';
+
+      var handleRemove = function (ev) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        try {
+          if (window.jQuery) {
+            window.jQuery(li).find('[data-toggle="tooltip"], .tb-remove-op-icon').tooltip('dispose');
+            window.jQuery('.tooltip').remove();
+          }
+        } catch (err) {}
+        var parentList = li.parentNode;
+        li.remove();
+        if (window.app) {
+          window.app.progress = 0;
+          if (window.app.manager) {
+            if (window.app.baking && window.app.manager.worker && typeof window.app.manager.worker.cancelBake === 'function') {
+              try { window.app.manager.worker.cancelBake(true, false); } catch (err) {}
+            }
+            if (window.app.manager.recipe) {
+              if (typeof window.app.manager.recipe.opRemove === 'function') {
+                window.app.manager.recipe.opRemove(ev);
+              } else {
+                window.dispatchEvent(window.app.manager.statechange);
+              }
+            }
+          }
+        }
+        if (parentList && !parentList.querySelector('li.operation')) {
+          var globalHide = document.getElementById('hide-icon');
+          if (globalHide && globalHide.getAttribute('hide-args') === 'true') {
+            globalHide.setAttribute('hide-args', 'false');
+          }
+        }
+      };
+
+      delBtn.addEventListener('click', handleRemove);
+      delBtn.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') handleRemove(ev);
+      });
+      iconBox.appendChild(delBtn);
+    }
+  }
+
+  function enhanceRecipeOperations(root) {
+    if (isHeadlessRunner) return;
+    var scope = root || document.getElementById('rec-list') || document;
+    var cards = scope.querySelectorAll('#rec-list li.operation, li.operation');
+    cards.forEach(function (li) {
+      if (!li.closest('#rec-list')) return;
+      enhanceSingleOperationCard(li);
+    });
+  }
+
+  function installWaiterPatches() {
+    if (!window.app || !window.app.manager || window.app.__tbWaitersPatched) return;
+    window.app.__tbWaitersPatched = true;
+
+    // 1. Fix manual Bake / Cancel button click when localized to Korean ('변환 실행' / '실행 중지')
+    var controls = window.app.manager.controls;
+    if (controls) {
+      controls.bakeClick = function () {
+        var btnBake = document.getElementById('bake');
+        if (!btnBake) return;
+        var txt = btnBake.textContent || '';
+        if (btnBake.classList.contains('btn-danger') || txt.indexOf('Cancel') >= 0 || txt.indexOf('중지') >= 0) {
+          this.manager.worker.cancelBake(false, true);
+        } else if (!btnBake.classList.contains('btn-warning')) {
+          this.app.manager.input.bakeAll();
+        }
+      };
+
+      if (typeof controls.calcControlsHeight === 'function') {
+        var origCalc = controls.calcControlsHeight.bind(controls);
+        controls.calcControlsHeight = function () {
+          var cc = document.getElementById('controls-content');
+          if (cc) cc.style.transform = 'none';
+          origCalc();
+        };
+      }
+    }
+
+    // 2. Prevent RecipeWaiter.adjustWidth & hideArgsClick from breaking button scale or flex layout
+    var recipeWaiter = window.app.manager.recipe;
+    if (recipeWaiter) {
+      if (typeof recipeWaiter.buildRecipeOperation === 'function') {
+        var origBuildOp = recipeWaiter.buildRecipeOperation.bind(recipeWaiter);
+        recipeWaiter.buildRecipeOperation = function (el) {
+          var res = origBuildOp(el);
+          if (!isHeadlessRunner) enhanceSingleOperationCard(el);
+          return res;
+        };
+      }
+      if (typeof recipeWaiter.adjustWidth === 'function') {
+        var origAdjustWidth = recipeWaiter.adjustWidth.bind(recipeWaiter);
+        recipeWaiter.adjustWidth = function () {
+          origAdjustWidth();
+          var cc = document.getElementById('controls-content');
+          if (cc) cc.style.transform = 'none';
+        };
+      }
+      if (typeof recipeWaiter.hideArgsClick === 'function') {
+        var origHideArgs = recipeWaiter.hideArgsClick.bind(recipeWaiter);
+        recipeWaiter.hideArgsClick = function (ev) {
+          origHideArgs(ev);
+          var icon = ev && ev.target;
+          var ing = icon && icon.parentNode && icon.parentNode.previousElementSibling;
+          if (ing && ing.style.display === 'grid') {
+            ing.style.display = '';
+          }
+        };
+      }
+    }
+
+    // 3. Localize built-in worker module loading status messages so users know no external install is needed
+    var outWaiter = window.app.manager.output;
+    if (outWaiter && typeof outWaiter.updateOutputMessage === 'function') {
+      var origUpdateMsg = outWaiter.updateOutputMessage.bind(outWaiter);
+      outWaiter.updateOutputMessage = function (msg, inputNum, showSpinner) {
+        var translated = String(msg || '');
+        var m = translated.match(/^Loading\s+(.+?)\s+module$/i);
+        if (m) {
+          translated = '내장 ' + m[1] + ' 연산 모듈 불러오는 중…';
+        } else if (/^Loading\s+(.+)\.\.\.$/i.test(translated)) {
+          translated = '내장 ' + RegExp.$1 + ' 엔진 준비 중…';
+        } else if (/Spinning up Tesseract worker/i.test(translated)) {
+          translated = '내장 OCR 엔진 초기화 중…';
+        } else if (/Finding text/i.test(translated)) {
+          translated = '이미지 텍스트 인식 중…';
+        }
+        return origUpdateMsg(translated, inputNum, showSpinner);
+      };
+    }
+  }
+
   waitReady(function () {
+    installWaiterPatches();
     if (isEmbed) {
       window.app.options.updateUrl = false;
       localizeStudioChrome();
       localizeOperationTooltips(document);
-      // Re-localize categories & operation tooltips when categories/search/recipe lists re-render
+      enhanceRecipeOperations(document);
+      if (window.app.adjustComponentSizes) {
+        window.app.adjustComponentSizes();
+      }
+      // Re-localize categories, operation tooltips & per-op delete buttons when lists re-render
       ['categories', 'search-results', 'rec-list'].forEach(function (id) {
         var box = document.getElementById(id);
         if (box && window.MutationObserver) {
           new MutationObserver(function () {
             if (id === 'categories') localizeCategories();
             localizeOperationTooltips(box);
+            if (id === 'rec-list') enhanceRecipeOperations(box);
           }).observe(box, { childList: true, subtree: true });
         }
       });
@@ -871,6 +1166,67 @@ BRIDGE_JS = """\
   });
 })();
 """
+
+
+def _patch_bundled_modules(target_dir: Path) -> None:
+    """Fix sub-worker relative URLs, external CDN references, LAN HTTP WebCrypto fallback,
+    and bundle Korean OCR language data so all CyberChef modules run 100% locally."""
+    modules_dir = target_dir / "modules"
+    patched_files: list[Path] = []
+
+    # 1. Fix Generate RSA Key Pair sub-worker URL inside blob: ChefWorker (`modules/Ciphers.js`)
+    for js_path in modules_dir.glob("*.js"):
+        txt = js_path.read_text(encoding="utf-8")
+        orig = txt
+        if 'workerScript:"assets/forge/prime.worker.min.js"' in txt:
+            txt = txt.replace(
+                'workerScript:"assets/forge/prime.worker.min.js"',
+                'workerScript:(self.docURL||".")+"/assets/forge/prime.worker.min.js"',
+            )
+        # 2. Remove external jsdelivr CDN workerPath fallback in OCR.js & enable Korean+English OCR
+        if "https://cdn.jsdelivr.net/npm/tesseract.js" in txt:
+            txt = re.sub(
+                r"workerPath:`https://cdn\.jsdelivr\.net/npm/tesseract\.js@v\$\{[^}]+\}/dist/worker\.min\.js`",
+                'workerPath:`${self.docURL||"."}/assets/tesseract/worker.min.js`',
+                txt,
+            )
+            txt = txt.replace('createWorker)("eng",', 'createWorker)("eng+kor",')
+        # 3. Allow OpenPGP (`PGP.js`) to fall back cleanly instead of throwing uncaught error on HTTP LAN IP
+        if 'if(!t)throw Error("The WebCrypto API is not available");return t' in txt:
+            txt = txt.replace(
+                'if(!t)throw Error("The WebCrypto API is not available");return t',
+                "if(!t)return undefined;return t",
+            )
+        if txt != orig:
+            js_path.write_text(txt, encoding="utf-8")
+            # Remove pre-compressed .gz / .br siblings so web servers never serve unpatched precompressed bytes
+            for ext in (".gz", ".br"):
+                comp = js_path.with_name(js_path.name + ext)
+                if comp.exists():
+                    comp.unlink()
+            patched_files.append(js_path)
+
+    # 4. Bundle Korean Tesseract traineddata (`kor.traineddata.gz`) alongside `eng.traineddata.gz` if available locally
+    lang_dir = target_dir / "assets" / "tesseract" / "lang-data"
+    kor_gz_dst = lang_dir / "kor.traineddata.gz"
+    if lang_dir.exists() and not kor_gz_dst.exists():
+        kor_candidates = [
+            ROOT / "tool-box" / "public" / "tool-integrations" / "pdf-write" / "tesseract" / "lang" / "kor.traineddata.gz",
+            ROOT / "upstreams" / "folio" / "public" / "tesseract" / "lang" / "kor.traineddata.gz",
+            ROOT / "tool-box" / "public" / "tool-integrations" / "pdf-write" / "tessdata" / "kor.traineddata.gz",
+            ROOT / "upstreams" / "folio" / "public" / "tessdata" / "kor.traineddata",
+        ]
+        for cand in kor_candidates:
+            if cand.exists():
+                if cand.name.endswith(".gz"):
+                    shutil.copyfile(cand, kor_gz_dst)
+                else:
+                    kor_gz_dst.write_bytes(gzip.compress(cand.read_bytes(), compresslevel=6))
+                print(f"[build_cyberchef] Bundled Korean OCR traineddata: {kor_gz_dst.name}")
+                break
+
+    if patched_files:
+        print("[build_cyberchef] Patched modules for offline/worker compatibility:", [p.name for p in patched_files])
 
 
 def main() -> None:
@@ -892,6 +1248,8 @@ def main() -> None:
     with zipfile.ZipFile(zip_path, "r") as zf:
         zf.extractall(TARGET_DIR)
 
+    _patch_bundled_modules(TARGET_DIR)
+
     html_candidates = list(TARGET_DIR.glob("CyberChef_*.html"))
     if not html_candidates and (TARGET_DIR / "index.html").exists():
         html_candidates = [TARGET_DIR / "index.html"]
@@ -904,12 +1262,16 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko3" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko4" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko3"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko4"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
+    for ext in (".gz", ".br"):
+        stale_idx = TARGET_DIR / f"index.html{ext}"
+        if stale_idx.exists():
+            stale_idx.unlink()
 
     if UPSTREAM_LICENSE.exists():
         shutil.copyfile(UPSTREAM_LICENSE, TARGET_DIR / "LICENSE-CyberChef-Apache-2.0.txt")

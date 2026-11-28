@@ -34,11 +34,14 @@ from auth import (
 )
 from db import ensure_db_initialized, get_db
 
-# Ensure .mjs / .wasm MIME types are properly registered on Windows
+# Ensure .mjs / .wasm / font / data MIME types are properly registered on Windows
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("font/ttf", ".ttf")
+mimetypes.add_type("font/woff", ".woff")
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("text/plain", ".fnt")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -130,9 +133,13 @@ def create_app() -> FastAPI:
         if not str(target).startswith(str(base_dir)) or not target.is_file():
             raise HTTPException(status_code=404, detail="정적 자산을 찾을 수 없습니다.")
 
-        media_type, _ = mimetypes.guess_type(str(target))
+        media_type, encoding = mimetypes.guess_type(str(target))
+        if target.name.endswith(".traineddata.gz"):
+            media_type = "application/gzip"
         headers = {
             "X-Content-Type-Options": "nosniff",
+            "X-Download-Options": "noopen",
+            "Content-Disposition": "inline",
             "X-Frame-Options": "SAMEORIGIN",
             "Referrer-Policy": "same-origin",
         }
