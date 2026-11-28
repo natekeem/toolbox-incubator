@@ -13,24 +13,24 @@ export function getFileStyleMeta(name = '') {
   const rawExt = (name.split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
   const ext = rawExt.toLowerCase();
   if (ext === 'pdf') {
-    return { badge: 'PDF', category: '문서', hex: '#ef4444', lightTint: '#fff1f2', lightAccent: '#fca5a5', threeColor: 0xef4444 };
+    return { badge: 'PDF', category: '문서', hex: '#ef4444', lightTint: '#fff1f2', threeColor: 0xef4444 };
   }
   if (['doc', 'docx', 'hwp', 'hwpx', 'txt', 'md', 'rtf'].includes(ext)) {
-    return { badge: rawExt, category: '문서', hex: '#2563eb', lightTint: '#eff6ff', lightAccent: '#93c5fd', threeColor: 0x2563eb };
+    return { badge: rawExt, category: '문서', hex: '#2563eb', lightTint: '#eff6ff', threeColor: 0x2563eb };
   }
   if (['ppt', 'pptx'].includes(ext)) {
-    return { badge: rawExt, category: '문서', hex: '#ea580c', lightTint: '#fff7ed', lightAccent: '#fdba74', threeColor: 0xea580c };
+    return { badge: rawExt, category: '문서', hex: '#ea580c', lightTint: '#fff7ed', threeColor: 0xea580c };
   }
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'mov', 'webm'].includes(ext)) {
-    return { badge: rawExt, category: '미디어', hex: '#7c3aed', lightTint: '#f5f3ff', lightAccent: '#c4b5fd', threeColor: 0x7c3aed };
+    return { badge: rawExt, category: '미디어', hex: '#7c3aed', lightTint: '#f5f3ff', threeColor: 0x7c3aed };
   }
   if (['xls', 'xlsx', 'csv', 'tsv', 'json', 'sql'].includes(ext)) {
-    return { badge: rawExt, category: '데이터', hex: '#059669', lightTint: '#ecfdf5', lightAccent: '#6ee7b7', threeColor: 0x059669 };
+    return { badge: rawExt, category: '데이터', hex: '#059669', lightTint: '#ecfdf5', threeColor: 0x059669 };
   }
   if (['zip', '7z', 'rar', 'gz', 'tar', 'tgz'].includes(ext)) {
-    return { badge: rawExt, category: '압축·기타', hex: '#d97706', lightTint: '#fffbeb', lightAccent: '#fcd34d', threeColor: 0xd97706 };
+    return { badge: rawExt, category: '압축·기타', hex: '#d97706', lightTint: '#fffbeb', threeColor: 0xd97706 };
   }
-  return { badge: rawExt || 'BIN', category: '압축·기타', hex: '#0284c7', lightTint: '#f0f9ff', lightAccent: '#7dd3fc', threeColor: 0x0284c7 };
+  return { badge: rawExt || 'BIN', category: '압축·기타', hex: '#0284c7', lightTint: '#f0f9ff', threeColor: 0x0284c7 };
 }
 
 function middleEllipsis(str = '', maxLen = 22) {
@@ -42,7 +42,6 @@ function middleEllipsis(str = '', maxLen = 22) {
 
 /**
  * True 3D Rounded-Corner Extruded Card Geometry with normalized [0..1] planar UVs.
- * Eliminates sharp rectangular box corners completely so rounded cards have real 3D curved edges!
  */
 function createRoundedCardGeometry(w, h, depth, r) {
   const x = -w / 2;
@@ -82,9 +81,7 @@ function createRoundedCardGeometry(w, h, depth, r) {
 }
 
 /**
- * Paints an opaque edge-to-edge high-DPI Apple-style document card texture.
- * Because the 3D geometry itself has rounded corners, filling edge-to-edge leaves ZERO black corner pixels,
- * and `toneMapped: false` keeps Light Mode paper crisp pure snow-white (#ffffff) instead of muddy gray!
+ * High-DPI document card texture with crisp paper border so shingled side stacks clearly separate sheet-by-sheet!
  */
 function buildCardCanvasTexture(file, formatBytes, isLight) {
   const meta = getFileStyleMeta(file.name);
@@ -93,7 +90,6 @@ function buildCardCanvasTexture(file, formatBytes, isLight) {
   c.height = 672;
   const g = c.getContext('2d');
 
-  // Edge-to-edge crisp paper fill (no transparent corner pixels!)
   const bgGrad = g.createLinearGradient(0, 0, 0, c.height);
   if (isLight) {
     bgGrad.addColorStop(0, '#ffffff');
@@ -106,11 +102,11 @@ function buildCardCanvasTexture(file, formatBytes, isLight) {
   g.fillStyle = bgGrad;
   g.fillRect(0, 0, c.width, c.height);
 
-  // Subtle top sheen + inner rounded border matching the 3D card silhouette
-  g.strokeStyle = isLight ? 'rgba(37, 99, 235, 0.14)' : 'rgba(148, 182, 245, 0.28)';
-  g.lineWidth = 4;
+  // Crisp outer paper hairline so overlapping stacked documents show distinct individual sheet edges!
+  g.strokeStyle = isLight ? 'rgba(100, 116, 139, 0.28)' : 'rgba(148, 182, 245, 0.34)';
+  g.lineWidth = 5;
   g.beginPath();
-  g.roundRect(10, 10, c.width - 20, c.height - 20, 38);
+  g.roundRect(8, 8, c.width - 16, c.height - 16, 38);
   g.stroke();
 
   // Top accent badge
@@ -131,7 +127,6 @@ function buildCardCanvasTexture(file, formatBytes, isLight) {
   g.font = '600 20px -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif';
   g.fillText(meta.category, c.width - 44, 66);
 
-  // Center tactile preview panel (vivid clean tint in Light Mode, rich deep glass in Dark Mode)
   const previewTop = 126;
   const previewH = 312;
   g.fillStyle = isLight ? meta.lightTint : 'rgba(11, 18, 34, 0.62)';
@@ -144,7 +139,6 @@ function buildCardCanvasTexture(file, formatBytes, isLight) {
   g.stroke();
 
   if (meta.category === '문서') {
-    // Clean white mini page sheet floating inside pastel tint in Light mode
     if (isLight) {
       g.fillStyle = '#ffffff';
       g.beginPath();
@@ -221,7 +215,6 @@ function buildCardCanvasTexture(file, formatBytes, isLight) {
     g.stroke();
   }
 
-  // Bottom filename & size
   g.textAlign = 'left';
   g.fillStyle = isLight ? '#0f172a' : '#f8fafc';
   g.font = '700 25px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif';
@@ -245,20 +238,109 @@ function buildCardCanvasTexture(file, formatBytes, isLight) {
   return tex;
 }
 
+/**
+ * Refined Architectural 3D Studio Floor Texture (replaces the flat 1D oval cylinder!).
+ * Renders a soft radial-feathered perspective grid + delicate concentric stage rings + spotlight reflection pool
+ * that fades seamlessly into the background with zero harsh cutoff edges.
+ */
+function buildStudioFloorTexture(isLight) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 1024;
+  const g = c.getContext('2d');
+  const cx = 512;
+  const cy = 512;
+
+  // 1. Soft ambient studio reflection pool in the center
+  const baseGlow = g.createRadialGradient(cx, cy, 20, cx, cy, 480);
+  if (isLight) {
+    baseGlow.addColorStop(0, 'rgba(59, 130, 246, 0.11)');
+    baseGlow.addColorStop(0.38, 'rgba(148, 163, 184, 0.08)');
+    baseGlow.addColorStop(0.75, 'rgba(203, 213, 225, 0.03)');
+    baseGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  } else {
+    baseGlow.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+    baseGlow.addColorStop(0.36, 'rgba(37, 99, 235, 0.09)');
+    baseGlow.addColorStop(0.72, 'rgba(15, 23, 42, 0.04)');
+    baseGlow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  }
+  g.fillStyle = baseGlow;
+  g.fillRect(0, 0, 1024, 1024);
+
+  // 2. Delicate architectural perspective grid lines
+  g.strokeStyle = isLight ? 'rgba(71, 85, 105, 0.085)' : 'rgba(148, 163, 184, 0.09)';
+  g.lineWidth = 1.25;
+  const step = 48;
+  for (let p = step; p < 1024; p += step) {
+    g.beginPath();
+    g.moveTo(p, 0);
+    g.lineTo(p, 1024);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, p);
+    g.lineTo(1024, p);
+    g.stroke();
+  }
+
+  // 3. Subtle concentric studio precision rings
+  [145, 265, 390].forEach((r, idx) => {
+    g.strokeStyle = isLight
+      ? `rgba(37, 99, 235, ${0.12 - idx * 0.03})`
+      : `rgba(96, 165, 250, ${0.16 - idx * 0.04})`;
+    g.lineWidth = idx === 0 ? 1.8 : 1.2;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.stroke();
+  });
+
+  // 4. Smooth radial alpha feather mask (`destination-in`) so the floor melts seamlessly into infinity!
+  g.globalCompositeOperation = 'destination-in';
+  const mask = g.createRadialGradient(cx, cy, 90, cx, cy, 495);
+  mask.addColorStop(0, 'rgba(0,0,0,1)');
+  mask.addColorStop(0.58, 'rgba(0,0,0,0.75)');
+  mask.addColorStop(0.84, 'rgba(0,0,0,0.22)');
+  mask.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = mask;
+  g.fillRect(0, 0, 1024, 1024);
+  g.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createContactShadowTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(64, 64, 4, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(15, 23, 42, 0.42)');
-  grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.14)');
+  grad.addColorStop(0, 'rgba(15, 23, 42, 0.44)');
+  grad.addColorStop(0.52, 'rgba(15, 23, 42, 0.15)');
   grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Computes progressive shingled Cover Flow X offset so real adjacent documents overlap naturally
+ * like a fanned physical deck of papers on both left and right wings (no fake blank blocks!).
+ */
+function computeShingledOffset(absRel) {
+  if (absRel === 0) return 0;
+  let x = 1.28; // first side card offset from center spotlight
+  let step = 0.58;
+  for (let k = 2; k <= absRel; k++) {
+    x += step;
+    // Smooth geometric compression: side documents overlap tighter & tighter into a realistic paper stack!
+    step = Math.max(0.085, step * 0.68);
+  }
+  return x;
 }
 
 export default function FloatingSpace3D({
@@ -372,8 +454,8 @@ export default function FloatingSpace3D({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 80);
-    camera.position.set(0, 1.48, 8.35);
-    camera.lookAt(0, 0.12, 0);
+    camera.position.set(0, 1.42, 8.35);
+    camera.lookAt(0, 0.10, 0);
 
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.45);
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
@@ -382,44 +464,31 @@ export default function FloatingSpace3D({
     fillLight.position.set(-6, 4, 4);
     scene.add(hemiLight, keyLight, fillLight);
 
-    // Studio Desk Surface & Subtle Luminous Rim
-    const deskGroup = new THREE.Group();
-    scene.add(deskGroup);
-
-    const deskGeo = new THREE.CylinderGeometry(6.8, 7.1, 0.14, 72);
-    const deskMat = new THREE.MeshBasicMaterial({
-      color: 0x111a2e,
+    // Seamless Feathered Architectural 3D Perspective Studio Floor (replaces flat 1D oval cylinder!)
+    const floorGeo = new THREE.PlaneGeometry(14.5, 8.2);
+    const floorTexLight = buildStudioFloorTexture(true);
+    const floorTexDark = buildStudioFloorTexture(false);
+    const floorMat = new THREE.MeshBasicMaterial({
+      map: liveRef.current.theme === 'light' ? floorTexLight : floorTexDark,
       transparent: true,
-      opacity: 0.92,
+      depthWrite: false,
+      toneMapped: false,
     });
-    const deskMesh = new THREE.Mesh(deskGeo, deskMat);
-    deskMesh.position.set(0, -1.26, -0.4);
-    deskMesh.scale.set(1.35, 1, 0.60);
-    deskGroup.add(deskMesh);
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI * 0.5;
+    floorMesh.position.set(0, -1.16, -0.35);
+    scene.add(floorMesh);
+    let currentFloorTheme = liveRef.current.theme;
 
-    const rimGeo = new THREE.TorusGeometry(6.82, 0.018, 12, 96);
-    const rimMat = new THREE.MeshBasicMaterial({
-      color: 0x60a5fa,
-      transparent: true,
-      opacity: 0.25,
-    });
-    const rimMesh = new THREE.Mesh(rimGeo, rimMat);
-    rimMesh.rotation.x = Math.PI * 0.5;
-    rimMesh.position.set(0, -1.19, -0.4);
-    rimMesh.scale.set(1.35, 0.60, 1);
-    deskGroup.add(rimMesh);
-
-    // True 3D Rounded Card Geometry (shared across active cards, stacks, and empty-state fanned preview!)
     const cardWidth = 1.60;
     const cardHeight = 2.10;
     const cardDepth = 0.032;
     const cardGeo = createRoundedCardGeometry(cardWidth, cardHeight, cardDepth, 0.125);
 
     const cardsGroup = new THREE.Group();
-    const stacksGroup = new THREE.Group();
     const idleFanGroup = new THREE.Group();
     const transferGroup = new THREE.Group();
-    scene.add(cardsGroup, stacksGroup, idleFanGroup, transferGroup);
+    scene.add(cardsGroup, idleFanGroup, transferGroup);
 
     const shadowGeo = new THREE.PlaneGeometry(2.15, 0.72);
     const shadowTex = createContactShadowTexture();
@@ -430,7 +499,7 @@ export default function FloatingSpace3D({
       depthWrite: false,
     });
 
-    // Sculpted 3D Fanned Placeholder Sheets for Empty Tray State (`files.length === 0`)
+    // Empty-state 3D fanned frosted document silhouettes
     const idleFanCards = [-1, 0, 1].map((slot) => {
       const mat = new THREE.MeshBasicMaterial({
         color: 0x1e293b,
@@ -450,28 +519,6 @@ export default function FloatingSpace3D({
       return { mesh: m, mat, edgeMat, slot };
     });
 
-    // Left & Right Overflow Paper Stacks (using rounded card geometry!)
-    const makeStackPile = (side) => {
-      const grp = new THREE.Group();
-      const sheets = [];
-      for (let i = 0; i < 5; i++) {
-        const faceM = new THREE.MeshBasicMaterial({ color: 0x1e293b });
-        const rimM = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.1 });
-        const s = new THREE.Mesh(cardGeo, [faceM, rimM]);
-        s.position.set(i * side * 0.036, i * 0.018, -i * 0.055);
-        s.rotation.y = side * -0.68;
-        grp.add(s);
-        sheets.push({ faceM, rimM });
-      }
-      grp.position.set(side * 4.55, -0.08, -1.55);
-      grp.visible = false;
-      stacksGroup.add(grp);
-      return { grp, sheets };
-    };
-    const leftPile = makeStackPile(-1);
-    const rightPile = makeStackPile(1);
-
-    // 3D Flying Courier Sheet during active WebRTC P2P transfer
     const courierGeo = createRoundedCardGeometry(0.62, 0.82, 0.02, 0.06);
     const courierMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const courierSheet = new THREE.Mesh(courierGeo, [courierMat, courierMat]);
@@ -503,7 +550,6 @@ export default function FloatingSpace3D({
       const h = Math.max(200, rect.height);
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      // Adapt camera distance gently when stage is shorter so cards never clip top/bottom dock!
       const hScale = h < 310 ? 1.12 : h < 360 ? 1.05 : 1.0;
       camera.position.z = 8.35 * hScale;
       camera.updateProjectionMatrix();
@@ -604,10 +650,12 @@ export default function FloatingSpace3D({
       const st = liveRef.current;
       const isLight = st.theme === 'light';
 
-      // Clean luminous porcelain desk in Light Mode (#edf2fa) vs deep studio navy in Dark Mode
-      deskMat.color.setHex(isLight ? 0xe9eff8 : 0x10192d);
-      rimMat.color.setHex(st.dragging ? 0x2563eb : isLight ? 0x93c5fd : 0x60a5fa);
-      rimMat.opacity = st.dragging ? 0.78 : isLight ? 0.45 : 0.26;
+      if (currentFloorTheme !== st.theme) {
+        floorMat.map = isLight ? floorTexLight : floorTexDark;
+        floorMat.needsUpdate = true;
+        currentFloorTheme = st.theme;
+      }
+      floorMat.opacity = st.dragging ? 1.0 : 0.92;
 
       const targetPan = pointerNdc.x > -10 ? pointerNdc.x * 0.16 : 0;
       cameraPanOffset += (targetPan - cameraPanOffset) * 0.06;
@@ -629,9 +677,12 @@ export default function FloatingSpace3D({
         });
       }
 
+      // Render up to ±9 real textured documents around focusedIndex with progressive shingling!
+      // Every overlapping card in the left & right stack is an actual document from the room (no fake blank blocks!).
+      const MAX_WING = 9;
       const focusIdx = st.focusedIndex;
-      const winStart = isEmpty ? 0 : Math.max(0, focusIdx - 5);
-      const winEnd = isEmpty ? -1 : Math.min(list.length - 1, focusIdx + 5);
+      const winStart = isEmpty ? 0 : Math.max(0, focusIdx - MAX_WING);
+      const winEnd = isEmpty ? -1 : Math.min(list.length - 1, focusIdx + MAX_WING);
       const visibleIds = new Set();
       for (let i = winStart; i <= winEnd; i++) {
         if (list[i]) visibleIds.add(list[i].fileId);
@@ -655,25 +706,26 @@ export default function FloatingSpace3D({
         const absRel = Math.abs(rel);
         const sign = Math.sign(rel);
 
-        const targetX = rel === 0 ? 0 : sign * (1.26 + absRel * 0.60);
-        const targetY = rel === 0 ? 0.16 : 0.0;
-        const targetZ = rel === 0 ? 1.02 : -0.32 - absRel * 0.24;
-        const targetRotY = rel === 0 ? 0 : -sign * 0.56;
-        const targetRotX = rel === 0 ? -0.03 : -0.015;
-        const targetScale = rel === 0 ? 1.04 : Math.max(0.76, 0.93 - absRel * 0.03);
+        // Progressive shingled document fan: readable near center, tightly overlapping like real stacked papers further out!
+        const targetX = sign * computeShingledOffset(absRel);
+        const targetY = rel === 0 ? 0.15 : -0.01 - Math.min(0.06, absRel * 0.006);
+        const targetZ = rel === 0 ? 1.04 : -0.24 - absRel * 0.145;
+        const targetRotY = rel === 0 ? 0 : -sign * Math.min(0.74, 0.48 + absRel * 0.045);
+        const targetRotX = rel === 0 ? -0.025 : -0.015;
+        const targetRotZ = rel === 0 ? 0 : -sign * Math.min(0.022, absRel * 0.0028);
+        const targetScale = rel === 0 ? 1.04 : Math.max(0.78, 0.94 - absRel * 0.018);
 
         let entry = cardMeshMap.get(f.fileId);
         const tex = getOrCreateTexture(f, st.theme);
 
         if (!entry) {
           const group = new THREE.Group();
-          // ExtrudeGeometry material[0] = front/back faces (un-mudded crisp sRGB!), material[1] = 3D rounded bevel rim!
           const faceMat = new THREE.MeshBasicMaterial({
             map: tex,
             toneMapped: false,
           });
           const edgeMat = new THREE.MeshStandardMaterial({
-            color: isLight ? 0xdbe4f0 : 0x3b4f74,
+            color: isLight ? 0xcbd5e1 : 0x3b4f74,
             roughness: 0.35,
             metalness: 0.08,
           });
@@ -682,13 +734,13 @@ export default function FloatingSpace3D({
           group.add(mesh);
 
           group.position.set(targetX, targetY, targetZ);
-          group.rotation.set(targetRotX, targetRotY, 0);
+          group.rotation.set(targetRotX, targetRotY, targetRotZ);
           group.scale.setScalar(targetScale);
 
           const shadowMat = shadowBaseMat.clone();
           const shadow = new THREE.Mesh(shadowGeo, shadowMat);
           shadow.rotation.x = -Math.PI * 0.5;
-          shadow.position.set(targetX, -1.16, targetZ);
+          shadow.position.set(targetX, -1.14, targetZ);
 
           cardsGroup.add(group, shadow);
           entry = { group, mesh, edgeMat, faceMat, shadow, themeKey: st.theme };
@@ -696,35 +748,34 @@ export default function FloatingSpace3D({
         } else if (entry.themeKey !== st.theme) {
           entry.faceMat.map = tex;
           entry.faceMat.needsUpdate = true;
-          entry.edgeMat.color.setHex(isLight ? 0xdbe4f0 : 0x3b4f74);
+          entry.edgeMat.color.setHex(isLight ? 0xcbd5e1 : 0x3b4f74);
           entry.themeKey = st.theme;
         }
 
-        // Dim side cards very subtly in Light/Dark so center spotlight pops cleanly without muddy gray!
-        const sideTint = rel === 0 ? 0xffffff : isLight ? 0xf6f9fe : 0xd8e2f2;
-        entry.faceMat.color.setHex(sideTint);
+        // Gentle depth shading across overlapping stacked sheets so each document boundary reads crisply!
+        if (rel === 0) {
+          entry.faceMat.color.setHex(0xffffff);
+        } else if (isLight) {
+          const shade = Math.max(236, 253 - absRel * 2);
+          entry.faceMat.color.setRGB(shade / 255, (shade + 1) / 255, 255 / 255);
+        } else {
+          const shade = Math.max(165, 228 - absRel * 7);
+          entry.faceMat.color.setRGB((shade - 12) / 255, shade / 255, (shade + 18) / 255);
+        }
 
         entry.group.position.x += (targetX - entry.group.position.x) * damp;
         entry.group.position.y += (targetY - entry.group.position.y) * damp;
         entry.group.position.z += (targetZ - entry.group.position.z) * damp;
         entry.group.rotation.y += (targetRotY - entry.group.rotation.y) * damp;
         entry.group.rotation.x += (targetRotX - entry.group.rotation.x) * damp;
+        entry.group.rotation.z += (targetRotZ - entry.group.rotation.z) * damp;
         const nextS = entry.group.scale.x + (targetScale - entry.group.scale.x) * damp;
         entry.group.scale.setScalar(nextS);
 
         entry.shadow.position.x = entry.group.position.x;
         entry.shadow.position.z = entry.group.position.z;
-        entry.shadow.material.opacity = (isLight ? 0.16 : 0.42) * (rel === 0 ? 1.0 : 0.6);
+        entry.shadow.material.opacity = (isLight ? 0.16 : 0.4) * (rel === 0 ? 1.0 : Math.max(0.22, 0.62 - absRel * 0.05));
       }
-
-      leftPile.grp.visible = !isEmpty && winStart > 0;
-      rightPile.grp.visible = !isEmpty && winEnd < list.length - 1;
-      [leftPile, rightPile].forEach((pile) => {
-        pile.sheets.forEach(({ faceM, rimM }) => {
-          faceM.color.setHex(isLight ? 0xffffff : 0x1e293b);
-          rimM.color.setHex(isLight ? 0xcbd5e1 : 0x334155);
-        });
-      });
 
       if (st.activeTransfer) {
         courierSheet.visible = true;
@@ -760,10 +811,10 @@ export default function FloatingSpace3D({
       shadowGeo.dispose();
       shadowTex.dispose();
       shadowBaseMat.dispose();
-      deskGeo.dispose();
-      deskMat.dispose();
-      rimGeo.dispose();
-      rimMat.dispose();
+      floorGeo.dispose();
+      floorTexLight.dispose();
+      floorTexDark.dispose();
+      floorMat.dispose();
       renderer.dispose();
     };
   }, [formatBytes, onFocusFile, onSelectFile]);
@@ -802,7 +853,6 @@ export default function FloatingSpace3D({
     >
       <div ref={canvasHostRef} className="fd-studio-canvas" aria-hidden="true" />
 
-      {/* Top Bar: Segmented Stack Filter + Peer Status Pills */}
       <div className="fd-studio-topbar">
         <div className="fd-stack-tabs" role="tablist" aria-label="파일 유형 스택 필터">
           {['전체', '문서', '미디어', '데이터', '압축·기타'].map((cat) => {
@@ -848,7 +898,6 @@ export default function FloatingSpace3D({
         </div>
       </div>
 
-      {/* Refined Interactive Empty Studio Tray Card */}
       {files.length === 0 && (
         <div className="fd-studio-empty">
           <div
@@ -889,7 +938,6 @@ export default function FloatingSpace3D({
         </div>
       )}
 
-      {/* Calm Apple Finder Cover Flow Bottom Dock */}
       {focusedFile && (
         <div className="fd-studio-dock">
           <div className="fd-dock-nav">

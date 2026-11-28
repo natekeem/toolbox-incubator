@@ -230,7 +230,33 @@ label[for="output-text"] {
   filter: brightness(1.08);
 }
 
-/* Operation items & Recipe cards — unified 12.5px / 12px compact scale */
+/* Operation items & Recipe cards — unified 12.5px / 12px compact scale + Category Color Palette */
+:root,
+:root.classic {
+  --cat-format-bg: #eff6ff;   --cat-format-bd: #bfdbfe;   --cat-format-ac: #2563eb;
+  --cat-crypto-bg: #f5f3ff;   --cat-crypto-bd: #ddd6fe;   --cat-crypto-ac: #7c3aed;
+  --cat-hash-bg: #ecfdf5;     --cat-hash-bd: #a7f3d0;     --cat-hash-ac: #059669;
+  --cat-extract-bg: #fffbeb;  --cat-extract-bd: #fde68a;  --cat-extract-ac: #d97706;
+  --cat-tidy-bg: #ecfeff;     --cat-tidy-bd: #a5f3fc;     --cat-tidy-ac: #0891b2;
+  --cat-time-bg: #fff7ed;     --cat-time-bd: #fed7aa;     --cat-time-ac: #ea580c;
+  --cat-compress-bg: #fdf2f8; --cat-compress-bd: #fbcfe8; --cat-compress-ac: #db2777;
+  --cat-flow-bg: #eef2ff;     --cat-flow-bd: #c7d2fe;     --cat-flow-ac: #4f46e5;
+  --bool-cell-bg: rgba(255, 255, 255, 0.66);
+  --bool-cell-bd: rgba(148, 163, 184, 0.30);
+}
+:root.dark {
+  --cat-format-bg: rgba(37, 99, 235, 0.14);   --cat-format-bd: rgba(96, 165, 250, 0.34);  --cat-format-ac: #60a5fa;
+  --cat-crypto-bg: rgba(124, 58, 237, 0.15);  --cat-crypto-bd: rgba(167, 139, 250, 0.35); --cat-crypto-ac: #a78bfa;
+  --cat-hash-bg: rgba(16, 185, 129, 0.13);    --cat-hash-bd: rgba(52, 211, 153, 0.34);    --cat-hash-ac: #34d399;
+  --cat-extract-bg: rgba(245, 158, 11, 0.13); --cat-extract-bd: rgba(251, 191, 36, 0.34);  --cat-extract-ac: #fbbf24;
+  --cat-tidy-bg: rgba(6, 182, 212, 0.13);     --cat-tidy-bd: rgba(34, 211, 238, 0.34);    --cat-tidy-ac: #22d3ee;
+  --cat-time-bg: rgba(234, 88, 12, 0.14);     --cat-time-bd: rgba(251, 146, 60, 0.35);    --cat-time-ac: #fb923c;
+  --cat-compress-bg: rgba(219, 39, 119, 0.13);--cat-compress-bd: rgba(244, 114, 182, 0.34);--cat-compress-ac: #f472b6;
+  --cat-flow-bg: rgba(79, 70, 229, 0.17);     --cat-flow-bd: rgba(129, 140, 248, 0.38);   --cat-flow-ac: #818cf8;
+  --bool-cell-bg: rgba(15, 23, 42, 0.38);
+  --bool-cell-bd: rgba(148, 163, 184, 0.20);
+}
+
 .op-list li.operation {
   border-radius: 7px !important;
   margin: 4px 8px !important;
@@ -238,45 +264,92 @@ label[for="output-text"] {
   font-weight: 600 !important;
   font-size: 12.5px !important;
   line-height: 1.4 !important;
+  border-left-width: 3px !important;
   transition: transform 0.1s, border-color 0.12s !important;
 }
+.op-list li.operation[data-tb-cat="format"]   { border-left-color: var(--cat-format-ac) !important; }
+.op-list li.operation[data-tb-cat="crypto"]   { border-left-color: var(--cat-crypto-ac) !important; }
+.op-list li.operation[data-tb-cat="hash"]     { border-left-color: var(--cat-hash-ac) !important; }
+.op-list li.operation[data-tb-cat="extract"]  { border-left-color: var(--cat-extract-ac) !important; }
+.op-list li.operation[data-tb-cat="tidy"]     { border-left-color: var(--cat-tidy-ac) !important; }
+.op-list li.operation[data-tb-cat="time"]     { border-left-color: var(--cat-time-ac) !important; }
+.op-list li.operation[data-tb-cat="compress"] { border-left-color: var(--cat-compress-ac) !important; }
+.op-list li.operation[data-tb-cat="flow"]     { border-left-color: var(--cat-flow-ac) !important; }
 .op-list li.operation:hover {
   border-color: #3b82f6 !important;
 }
 
 #rec-list li.operation {
-  border-radius: 9px !important;
-  margin: 6px 9px !important;
-  padding: 8px 11px !important;
+  --op-bg: var(--rec-list-operation-bg-colour);
+  --op-bd: var(--rec-list-operation-border-colour);
+  --op-ac: #3b82f6;
+  background-color: var(--op-bg) !important;
+  border: 1px solid var(--op-bd) !important;
+  border-left: 3.5px solid var(--op-ac) !important;
+  border-radius: 10px !important;
+  margin: 7px 9px !important;
+  padding: 9px 12px 10px !important;
   font-size: 12.5px !important;
   line-height: 1.4 !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06) !important;
 }
+#rec-list li.operation[data-tb-cat="format"]   { --op-bg: var(--cat-format-bg);   --op-bd: var(--cat-format-bd);   --op-ac: var(--cat-format-ac); }
+#rec-list li.operation[data-tb-cat="crypto"]   { --op-bg: var(--cat-crypto-bg);   --op-bd: var(--cat-crypto-bd);   --op-ac: var(--cat-crypto-ac); }
+#rec-list li.operation[data-tb-cat="hash"]     { --op-bg: var(--cat-hash-bg);     --op-bd: var(--cat-hash-bd);     --op-ac: var(--cat-hash-ac); }
+#rec-list li.operation[data-tb-cat="extract"]  { --op-bg: var(--cat-extract-bg);  --op-bd: var(--cat-extract-bd);  --op-ac: var(--cat-extract-ac); }
+#rec-list li.operation[data-tb-cat="tidy"]     { --op-bg: var(--cat-tidy-bg);     --op-bd: var(--cat-tidy-bd);     --op-ac: var(--cat-tidy-ac); }
+#rec-list li.operation[data-tb-cat="time"]     { --op-bg: var(--cat-time-bg);     --op-bd: var(--cat-time-bd);     --op-ac: var(--cat-time-ac); }
+#rec-list li.operation[data-tb-cat="compress"] { --op-bg: var(--cat-compress-bg); --op-bd: var(--cat-compress-bd); --op-ac: var(--cat-compress-ac); }
+#rec-list li.operation[data-tb-cat="flow"]     { --op-bg: var(--cat-flow-bg);     --op-bd: var(--cat-flow-bd);     --op-ac: var(--cat-flow-ac); }
+
 #rec-list li.operation .op-title {
+  display: inline-block !important;
   font-size: 12.5px !important;
   font-weight: 700 !important;
   line-height: 1.35 !important;
   letter-spacing: -0.1px !important;
+  color: var(--rec-list-operation-font-colour) !important;
+  vertical-align: middle !important;
+}
+#rec-list li.operation .tb-op-cat-pill {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.45;
+  vertical-align: middle;
+  color: var(--op-ac);
+  background: color-mix(in srgb, var(--op-ac) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--op-ac) 30%, transparent);
 }
 
-/* Preserve multi-column horizontal flex layout when collapsing/unfolding (^) operation arguments!
-   Upstream CyberChef's hideArgsClick sets inline `display: grid` without columns, which stacked args into 1 column. */
+/* Preserve multi-column horizontal flex layout when collapsing/unfolding (^) operation arguments! */
 #rec-list .ingredients:not([style*="display: none"]) {
   display: flex !important;
   flex-flow: row wrap !important;
-  align-items: center !important;
+  align-items: flex-end !important;
   justify-content: flex-start !important;
   column-gap: 10px !important;
-  row-gap: 4px !important;
-  margin-top: 6px !important;
+  row-gap: 8px !important;
+  margin-top: 8px !important;
 }
 
-/* Compact Recipe Pipeline argument inputs, selects, dropdowns & checkboxes (replaces bloated 16px BMD defaults) */
-#rec-list .ingredients .form-group,
-#rec-list .ingredients .bmd-form-group {
-  margin-bottom: 3px !important;
-  padding-top: 13px !important;
+/* Generous 6px breathing gap between every argument label and its dropdown/input box below! */
+#rec-list .ingredients .form-group:not(.boolean-arg),
+#rec-list .ingredients .bmd-form-group:not(.boolean-arg) {
+  margin: 0 !important;
+  padding-top: 19px !important;
   position: relative !important;
+  flex: 1 1 130px;
+}
+#rec-list .ingredients .form-group.ing-wide:not(.boolean-arg) {
+  flex: 1 1 100%;
+}
+#rec-list .ingredients .form-group.input-group .toggle-string {
+  position: static !important;
+  flex: 1 1 auto !important;
 }
 #rec-list .ingredients .bmd-label-floating,
 #rec-list .ingredients .bmd-label-static,
@@ -284,11 +357,16 @@ label[for="output-text"] {
 #rec-list .ingredients .arg-label {
   font-size: 11px !important;
   font-weight: 600 !important;
-  line-height: 1.15 !important;
-  top: 1px !important;
-  left: 0 !important;
+  line-height: 13px !important;
+  top: 0px !important;
+  left: 1px !important;
   margin: 0 !important;
-  color: var(--arg-label-colour) !important;
+  padding: 0 !important;
+  color: var(--op-ac, var(--arg-label-colour)) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
 }
 #rec-list .ingredients input.form-control,
 #rec-list .ingredients textarea.form-control,
@@ -296,18 +374,26 @@ label[for="output-text"] {
 #rec-list .ingredients .custom-select {
   font-size: 12px !important;
   line-height: 1.35 !important;
-  min-height: 28px !important;
+  min-height: 30px !important;
   height: auto !important;
-  padding: 4px 8px !important;
+  padding: 5px 9px !important;
   border-radius: 6px !important;
+  border: 1px solid var(--arg-border-colour) !important;
   color: var(--arg-font-colour) !important;
   background-color: var(--arg-background) !important;
+  box-sizing: border-box !important;
 }
 #rec-list .ingredients select.form-control {
-  padding-right: 22px !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 4px 24px 4px 9px !important;
+  line-height: 1.4 !important;
 }
-#rec-list .ingredients .input-group > .form-control {
-  min-height: 28px !important;
+#rec-list .ingredients .input-group > .form-control,
+#rec-list .ingredients .toggle-string > input.form-control {
+  min-height: 30px !important;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
 }
 #rec-list .ingredients .input-group-append .btn,
 #rec-list .ingredients .input-group-prepend .btn,
@@ -315,21 +401,42 @@ label[for="output-text"] {
   font-size: 11.5px !important;
   font-weight: 600 !important;
   line-height: 1.2 !important;
-  padding: 4px 8px !important;
-  min-height: 28px !important;
-  height: auto !important;
+  padding: 5px 9px !important;
+  min-height: 30px !important;
+  height: 30px !important;
+  border: 1px solid var(--arg-border-colour) !important;
+  background-color: var(--btn-default-bg-colour) !important;
+  color: var(--btn-default-font-colour) !important;
+}
+
+/* Clean Aligned 2-Column Checkbox Grid inside Recipe Cards */
+#rec-list .ingredients .tb-bool-group {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px 8px !important;
+  margin-top: 2px !important;
+}
+#rec-list .ingredients .tb-bool-group.single-bool {
+  grid-template-columns: minmax(0, 1fr) !important;
 }
 #rec-list .ingredients .boolean-arg,
 #rec-list .ingredients .form-group.boolean-arg {
-  padding-top: 2px !important;
-  margin: 2px 4px 2px 0 !important;
-  display: inline-flex !important;
+  padding: 4px 8px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  background: var(--bool-cell-bg) !important;
+  border: 1px solid var(--bool-cell-bd) !important;
+  display: flex !important;
   align-items: center !important;
+  min-width: 0 !important;
 }
 #rec-list .ingredients .checkbox {
   margin: 0 !important;
   padding: 0 !important;
-  display: inline-flex !important;
+  width: 100% !important;
+  display: flex !important;
   align-items: center !important;
 }
 #rec-list .ingredients .checkbox label,
@@ -337,15 +444,17 @@ label[for="output-text"] {
   font-size: 12px !important;
   font-weight: 500 !important;
   line-height: 1.35 !important;
-  min-height: 24px !important;
+  min-height: 22px !important;
   height: auto !important;
-  padding: 2px 4px 2px 21px !important;
+  width: 100% !important;
+  padding: 1px 2px 1px 22px !important;
   margin: 0 !important;
   position: relative !important;
   display: inline-flex !important;
   align-items: center !important;
   cursor: pointer !important;
   color: var(--rec-list-operation-font-colour) !important;
+  word-break: keep-all !important;
 }
 #rec-list .ingredients .checkbox label .checkbox-decorator,
 #rec-list .ingredients .boolean-arg label .checkbox-decorator {
@@ -601,26 +710,29 @@ label[for="output-text"] {
 /* Keep #rec-list full-height absolute drop zone between header and 46px #controls bar (never override .list-area position: absolute!) */
 #rec-list {
   position: absolute !important;
-  top: var(--title-height, 39px) !important;
+  top: var(--title-height, 40px) !important;
   bottom: 46px !important;
   left: 0 !important;
   right: 0 !important;
 }
 #recipe:not(:has(#rec-list li.operation))::after {
-  content: "좌측 카탈로그에서 연산을 더블클릭·드래그하여 추가하거나,\\A상단의 「💡 샘플 조합 미리보기」에서 자주 쓰는 조합을 불러오세요.";
+  content: "좌측 연산을 더블클릭·드래그해 추가하거나,\\A상단 「💡 샘플 조합 미리보기」를 눌러보세요.";
   white-space: pre-wrap;
+  word-break: keep-all !important;
+  overflow-wrap: break-word !important;
   position: absolute;
-  top: 40%;
+  top: 42%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(86%, 330px);
+  width: min(88%, 352px);
   padding: 16px 18px;
   border-radius: 12px;
   border: 1px dashed var(--primary-border-colour);
-  background: rgba(59, 130, 246, 0.04);
+  background: rgba(59, 130, 246, 0.045);
   color: var(--subtext-font-colour);
   font-size: 12.5px;
-  line-height: 1.65;
+  font-weight: 500;
+  line-height: 1.7;
   text-align: center;
   pointer-events: none !important;
   z-index: 1;
@@ -787,7 +899,8 @@ BRIDGE_JS = """\
     'Label name': '이동 라벨 이름',
     'Maximum jumps (if jumping backwards)': '최대 반복 분기 횟수',
     'Bytes per row': '줄당 바이트 수',
-    'Depth': '탐색 깊이'
+    'Depth': '탐색 깊이',
+    'Crib (known plaintext string or regex)': '알려진 평문 힌트 (문자열·정규식)'
   };
 
   // Natural Korean translations for Recipe pipeline boolean checkboxes
@@ -829,6 +942,12 @@ BRIDGE_JS = """\
     'Include final length': '최종 길이 줄 포함',
     'UNIX format': 'UNIX 포맷 출력',
     'Intensive mode': '정밀 탐색 모드',
+    'Extensive language support': '다국어 확장 탐색',
+    'Autoconvert URLs to links': 'URL 자동 링크 변환',
+    'Enable syntax highlighting': '코드 구문 강조 적용',
+    'Open links in new tab.': '링크를 새 탭에서 열기',
+    'Open links in new tab': '링크를 새 탭에서 열기',
+    'Null preserving': 'Null(0x00) 바이트 유지',
     'Verify result': '결과 검증 수행'
   };
 
@@ -1087,6 +1206,86 @@ BRIDGE_JS = """\
     return '<div class="tb-op-ko-desc">' + ko + '</div>' + exHtml;
   }
 
+  var CATEGORY_THEME_MAP = {
+    'Data format': { slug: 'format', badge: '데이터 포맷' },
+    'Encryption / Encoding': { slug: 'crypto', badge: '암호·인코딩' },
+    'Public Key': { slug: 'crypto', badge: '공개키·인증서' },
+    'Hashing': { slug: 'hash', badge: '해시·체크섬' },
+    'Arithmetic / Logic': { slug: 'hash', badge: '산술·비트' },
+    'Extractors': { slug: 'extract', badge: '패턴 추출' },
+    'Forensics': { slug: 'extract', badge: '파일·포렌식' },
+    'Code tidy': { slug: 'tidy', badge: '코드·서식' },
+    'Utils': { slug: 'tidy', badge: '텍스트 정리' },
+    'Language': { slug: 'tidy', badge: '문자·다국어' },
+    'Date / Time': { slug: 'time', badge: '날짜·시간' },
+    'Compression': { slug: 'compress', badge: '압축·아카이브' },
+    'Networking': { slug: 'crypto', badge: '네트워크·주소' },
+    'Multimedia': { slug: 'compress', badge: '미디어' },
+    'Flow control': { slug: 'flow', badge: '흐름 제어' },
+    'Other': { slug: 'flow', badge: '기타 도구' }
+  };
+
+  var CATEGORY_PRIORITY_ORDER = [
+    'Flow control',
+    'Date / Time',
+    'Hashing',
+    'Compression',
+    'Extractors',
+    'Encryption / Encoding',
+    'Public Key',
+    'Networking',
+    'Code tidy',
+    'Forensics',
+    'Multimedia',
+    'Language',
+    'Arithmetic / Logic',
+    'Utils',
+    'Data format',
+    'Other'
+  ];
+
+  var opCategoryLookup = null;
+  function getOpCategoryMeta(opName) {
+    if (opName === 'Magic') return { slug: 'flow', badge: '자동 추론' };
+    if (!opCategoryLookup && window.app && Array.isArray(window.app.categories)) {
+      opCategoryLookup = {};
+      var catByName = {};
+      window.app.categories.forEach(function (cat) {
+        if (cat && cat.name && Array.isArray(cat.ops)) {
+          catByName[cat.name] = cat.ops;
+        }
+      });
+      CATEGORY_PRIORITY_ORDER.forEach(function (catName) {
+        var ops = catByName[catName];
+        var theme = CATEGORY_THEME_MAP[catName];
+        if (!ops || !theme) return;
+        ops.forEach(function (op) {
+          if (!opCategoryLookup[op]) opCategoryLookup[op] = theme;
+        });
+      });
+      window.app.categories.forEach(function (cat) {
+        if (!cat || cat.name === 'Favourites' || !Array.isArray(cat.ops)) return;
+        var theme = CATEGORY_THEME_MAP[cat.name];
+        if (!theme) return;
+        cat.ops.forEach(function (op) {
+          if (!opCategoryLookup[op]) opCategoryLookup[op] = theme;
+        });
+      });
+    }
+    return (opCategoryLookup && opCategoryLookup[opName]) || { slug: 'format', badge: '기본 연산' };
+  }
+
+  function extractLiOpName(li) {
+    var titleEl = li.querySelector('.op-title');
+    if (titleEl) return titleEl.textContent.trim();
+    for (var i = 0; i < li.childNodes.length; i++) {
+      if (li.childNodes[i].nodeType === 3 && li.childNodes[i].nodeValue.trim()) {
+        return li.childNodes[i].nodeValue.trim();
+      }
+    }
+    return '';
+  }
+
   function localizeOperationTooltips(root) {
     // 1. Update app.operations master dictionary once so newly rendered search/recipe items inherit Korean tooltips!
     if (window.app && window.app.operations && !window.app.__tbKoOpsApplied) {
@@ -1098,29 +1297,21 @@ BRIDGE_JS = """\
         }
       });
     }
-    // 2. Update any already-mounted <li class="operation"> elements while keeping their English text untouched!
+    // 2. Update any already-mounted <li class="operation"> elements while keeping their English text untouched + tag category color!
     var scope = root || document;
     var items = scope.querySelectorAll('li.operation');
     items.forEach(function (li) {
-      if (li.dataset.tbKoTip === '1') return;
-      // Extract clean English operation name (first text node in #categories/#search-results, or .op-title in #rec-list)
-      var titleEl = li.querySelector('.op-title');
-      var opName = titleEl ? titleEl.textContent.trim() : '';
-      if (!opName) {
-        for (var i = 0; i < li.childNodes.length; i++) {
-          if (li.childNodes[i].nodeType === 3 && li.childNodes[i].nodeValue.trim()) {
-            opName = li.childNodes[i].nodeValue.trim();
-            break;
-          }
-        }
-      }
+      var opName = extractLiOpName(li);
       if (!opName) return;
+      if (!li.dataset.tbCat) {
+        li.dataset.tbCat = getOpCategoryMeta(opName).slug;
+      }
+      if (li.dataset.tbKoTip === '1') return;
       var orig = li.getAttribute('data-content') || '';
       var koHtml = (window.app && window.app.operations && window.app.operations[opName] && window.app.operations[opName].description)
         || buildKoreanOpPopover(opName, orig);
       li.setAttribute('data-content', koHtml);
       li.dataset.tbKoTip = '1';
-      // Sync Bootstrap jQuery popover cache if initialized
       try {
         if (window.jQuery) {
           var pop = window.jQuery(li).data('bs.popover');
@@ -1555,9 +1746,46 @@ BRIDGE_JS = """\
     });
   }
 
+  function groupConsecutiveBooleans(ing) {
+    if (!ing || ing.dataset.tbBoolGrouped === '1') return;
+    ing.dataset.tbBoolGrouped = '1';
+    var children = Array.from(ing.children);
+    var run = [];
+    function flushRun() {
+      if (!run.length) return;
+      var wrap = document.createElement('div');
+      wrap.className = 'tb-bool-group' + (run.length === 1 ? ' single-bool' : '');
+      ing.insertBefore(wrap, run[0]);
+      run.forEach(function (el) { wrap.appendChild(el); });
+      run = [];
+    }
+    children.forEach(function (ch) {
+      if (ch.classList && ch.classList.contains('boolean-arg')) {
+        run.push(ch);
+      } else {
+        flushRun();
+      }
+    });
+    flushRun();
+  }
+
   function enhanceSingleOperationCard(li) {
     if (!li || !li.querySelector) return;
+    var opName = extractLiOpName(li);
+    if (opName) {
+      var catMeta = getOpCategoryMeta(opName);
+      li.dataset.tbCat = catMeta.slug;
+      var titleEl = li.querySelector('.op-title');
+      if (titleEl && !li.querySelector('.tb-op-cat-pill')) {
+        var pill = document.createElement('span');
+        pill.className = 'tb-op-cat-pill';
+        pill.textContent = catMeta.badge;
+        titleEl.insertAdjacentElement('afterend', pill);
+      }
+    }
     localizeOperationIngredients(li);
+    var ingBox = li.querySelector('.ingredients');
+    if (ingBox) groupConsecutiveBooleans(ingBox);
     try {
       if (li.isConnected && window.jQuery && window.jQuery.fn && window.jQuery.fn.bootstrapMaterialDesign && !li.dataset.tbBmdInit) {
         li.dataset.tbBmdInit = '1';
@@ -1868,10 +2096,10 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko10" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko12" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko10"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko12"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
     for ext in (".gz", ".br"):
