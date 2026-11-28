@@ -412,15 +412,19 @@ THEME_CSS = """\
   background-color: var(--primary-border-colour) !important;
 }
 
-/* Helpful Korean empty-state guide when no operations are in the Recipe pipeline */
+/* Keep #rec-list full-height absolute drop zone between header and 46px #controls bar (never override .list-area position: absolute!) */
 #rec-list {
-  position: relative;
+  position: absolute !important;
+  top: var(--title-height, 39px) !important;
+  bottom: 46px !important;
+  left: 0 !important;
+  right: 0 !important;
 }
-#rec-list:not(:has(li.operation))::before {
+#recipe:not(:has(#rec-list li.operation))::after {
   content: "좌측 카탈로그에서 연산을 더블클릭·드래그하여 추가하거나,\\A상단의 「💡 샘플 조합 미리보기」에서 자주 쓰는 조합을 불러오세요.";
   white-space: pre-wrap;
   position: absolute;
-  top: 38%;
+  top: 40%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(86%, 330px);
@@ -432,7 +436,8 @@ THEME_CSS = """\
   font-size: 12.5px;
   line-height: 1.65;
   text-align: center;
-  pointer-events: none;
+  pointer-events: none !important;
+  z-index: 1;
 }
 """
 
@@ -1672,10 +1677,10 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko7" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko8" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko7"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko8"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
     for ext in (".gz", ".br"):
