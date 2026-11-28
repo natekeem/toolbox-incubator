@@ -43,31 +43,35 @@ def main() -> None:
 
         # --- PART 1: Floating Drop 3D Shingled Document Stacks & Studio Floor ---
         page.goto("http://127.0.0.1:8000/tools/floating-drop")
-        page.get_by_role("button", name="방 만들기 (초대 코드 생성) →").click()
-        page.locator(".fd-toolbar code").wait_for(timeout=10000)
-
-        page.evaluate(
-            """() => {
-                const dt = new DataTransfer();
-                const extCycle = [
-                    ['예방접종증명서.pdf', 'application/pdf'],
-                    ['프로필_촬영본.png', 'image/png'],
-                    ['분분기별_매출지표.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-                    ['시스템_아키텍처.md', 'text/markdown'],
-                    ['릴리즈_아카이브.zip', 'application/zip'],
-                    ['사업계획_발표안.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
-                    ['건강보험_확인서.pdf', 'application/pdf'],
-                    ['햇살_공원_포트레이트.png', 'image/png'],
-                ];
-                for (let i = 1; i <= 21; i++) {
-                    const [base, mime] = extCycle[(i - 1) % extCycle.length];
-                    dt.items.add(new File([new Uint8Array(12000 * (i % 7 + 1))], `${String(i).padStart(2, '0')}_${base}`, { type: mime }));
-                }
-                const inp = document.querySelector('.fd-toolbar input[type="file"]');
-                inp.files = dt.files;
-                inp.dispatchEvent(new Event('change', { bubbles: true }));
-            }"""
+        create_btn = page.get_by_role("button", name="방 만들기 (초대 코드 생성) →")
+        create_btn.wait_for(state="visible", timeout=10000)
+        page.wait_for_function(
+            "() => { const b = [...document.querySelectorAll('button')].find(el => el.textContent.includes('방 만들기')); return b && !b.disabled; }",
+            timeout=10000,
         )
+        create_btn.click()
+        page.locator(".fd-toolbar code").wait_for(timeout=10000)
+        page.wait_for_function("() => Boolean(document.querySelector('.fd-toolbar input[type=\"file\"]'))", timeout=10000)
+
+        ext_cycle = [
+            ("예방접종증명서.pdf", "application/pdf"),
+            ("프로필_촬영본.png", "image/png"),
+            ("분분기별_매출지표.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("시스템_아키텍처.md", "text/markdown"),
+            ("릴리즈_아카이브.zip", "application/zip"),
+            ("사업계획_발표안.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            ("건강보험_확인서.pdf", "application/pdf"),
+            ("햇살_공원_포트레이트.png", "image/png"),
+        ]
+        virtual_files = [
+            {
+                "name": f"{i:02d}_{ext_cycle[(i - 1) % len(ext_cycle)][0]}",
+                "mimeType": ext_cycle[(i - 1) % len(ext_cycle)][1],
+                "buffer": b"A" * (12000 * (i % 7 + 1)),
+            }
+            for i in range(1, 22)
+        ]
+        page.locator('.fd-toolbar input[type="file"]').set_input_files(virtual_files)
         page.wait_for_function("() => document.querySelectorAll('.fd-file-row').length === 21", timeout=10000)
         # Focus middle item (11 / 21) so 10 real documents fan & stack on BOTH left and right wings!
         page.locator(".fd-file-row").nth(10).click()
@@ -84,11 +88,13 @@ def main() -> None:
         page.wait_for_function(
             """() => {
                 const f = document.querySelector('iframe[title="CyberChef Studio Workbench"]')?.contentWindow;
-                return f && f.__cyberchefToolBox && f.__cyberchefToolBox.isReady();
+                if (!f || !f.__cyberchefToolBox || !f.__cyberchefToolBox.isReady()) return false;
+                const lw = f.document.getElementById('loader-wrapper');
+                return !lw || getComputedStyle(lw).display === 'none' || getComputedStyle(lw).opacity === '0';
             }""",
             timeout=25000,
         )
-        page.wait_for_timeout(450)
+        page.wait_for_timeout(350)
         # Screenshot empty state in Light Mode (comparable to user's Screenshot 2!)
         page.screenshot(path=str(ARTIFACTS / "cc_cards_01_empty_light.png"))
 
@@ -149,7 +155,9 @@ def main() -> None:
                         catSlug: li.dataset.tbCat,
                         catBadge: li.querySelector('.tb-op-cat-pill')?.textContent,
                         bgColor: cs.backgroundColor,
+                        borderLeftWidth: cs.borderLeftWidth,
                         borderLeftColor: cs.borderLeftColor,
+                        borderTopColor: cs.borderTopColor,
                         labelControlGaps: pairs,
                         boolBoxes,
                     };
@@ -172,6 +180,9 @@ def main() -> None:
         bgs = {c["bgColor"] for c in cc_metrics["cardDetails"]}
         assert slugs == ["format", "flow", "format", "crypto", "time", "tidy"], f"Unexpected category slugs: {slugs}"
         assert len(bgs) >= 5, f"Expected >= 5 distinct category background colors, got: {bgs}"
+        for c in cc_metrics["cardDetails"]:
+            assert c["borderLeftWidth"] == "1px", f"Expected uniform 1px border without heavy left accent on {c['opTitle']}: {c}"
+            assert c["borderLeftColor"] == c["borderTopColor"], f"Expected uniform border color all around {c['opTitle']}: {c}"
 
         # 3. Verify EVERY label-to-dropdown/input vertical gap is >= 4.5px (zero touching!)
         for c in cc_metrics["cardDetails"]:
@@ -184,6 +195,32 @@ def main() -> None:
                 b0, b1 = c["boolBoxes"][0], c["boolBoxes"][1]
                 assert abs(b0["top"] - b1["top"]) <= 1, f"Row 1 checkboxes misaligned vertically in {c['opTitle']}: {c['boolBoxes']}"
                 assert abs(b0["width"] - b1["width"]) <= 2, f"2-col checkboxes have unequal widths in {c['opTitle']}: {c['boolBoxes']}"
+
+        # 5. Trigger Output Loader (`toggleLoader(true)`) after previous 500ms hide-timer settles to verify & screenshot the Single Rotating Baking Dish!
+        loader_check = cf.evaluate(
+            """async () => {
+                await new Promise(r => setTimeout(r, 600));
+                const out = window.app.manager.output;
+                document.querySelector('#output-loader .loading-msg').textContent = '데이터 베이킹(변환) 중…';
+                out.toggleLoader(true);
+                await new Promise(r => setTimeout(r, 320));
+                const loader = document.getElementById('output-loader');
+                const dish = document.querySelector('#output-loader #bombe.tb-baking-dish');
+                const oldObject = document.querySelector('#output-loader object#bombe');
+                const msg = document.querySelector('#output-loader .loading-msg')?.textContent?.trim();
+                const plateAnim = dish ? getComputedStyle(dish.querySelector('.tb-bake-plate')).animationName : '';
+                return {
+                    visible: getComputedStyle(loader).visibility === 'visible',
+                    hasSingleDish: Boolean(dish),
+                    hasOldBombeObject: Boolean(oldObject),
+                    msg,
+                    plateAnim,
+                };
+            }"""
+        )
+        page.screenshot(path=str(ARTIFACTS / "cc_cards_04_baking_loader.png"))
+        assert loader_check["visible"] and loader_check["hasSingleDish"] and not loader_check["hasOldBombeObject"], loader_check
+        assert loader_check["plateAnim"] == "tb-single-dish-bake", loader_check
 
         browser.close()
         print("ALL FLOATING DROP 3D STACKS & CYBERCHEF CARD CHECKS PASSED!")

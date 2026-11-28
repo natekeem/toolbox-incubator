@@ -257,25 +257,16 @@ label[for="output-text"] {
   --bool-cell-bd: rgba(148, 163, 184, 0.20);
 }
 
-.op-list li.operation {
+.op-list:not(#rec-list) li.operation {
   border-radius: 7px !important;
   margin: 4px 8px !important;
   padding: 6px 10px !important;
   font-weight: 600 !important;
   font-size: 12.5px !important;
   line-height: 1.4 !important;
-  border-left-width: 3px !important;
   transition: transform 0.1s, border-color 0.12s !important;
 }
-.op-list li.operation[data-tb-cat="format"]   { border-left-color: var(--cat-format-ac) !important; }
-.op-list li.operation[data-tb-cat="crypto"]   { border-left-color: var(--cat-crypto-ac) !important; }
-.op-list li.operation[data-tb-cat="hash"]     { border-left-color: var(--cat-hash-ac) !important; }
-.op-list li.operation[data-tb-cat="extract"]  { border-left-color: var(--cat-extract-ac) !important; }
-.op-list li.operation[data-tb-cat="tidy"]     { border-left-color: var(--cat-tidy-ac) !important; }
-.op-list li.operation[data-tb-cat="time"]     { border-left-color: var(--cat-time-ac) !important; }
-.op-list li.operation[data-tb-cat="compress"] { border-left-color: var(--cat-compress-ac) !important; }
-.op-list li.operation[data-tb-cat="flow"]     { border-left-color: var(--cat-flow-ac) !important; }
-.op-list li.operation:hover {
+.op-list:not(#rec-list) li.operation:hover {
   border-color: #3b82f6 !important;
 }
 
@@ -285,13 +276,12 @@ label[for="output-text"] {
   --op-ac: #3b82f6;
   background-color: var(--op-bg) !important;
   border: 1px solid var(--op-bd) !important;
-  border-left: 3.5px solid var(--op-ac) !important;
   border-radius: 10px !important;
   margin: 7px 9px !important;
   padding: 9px 12px 10px !important;
   font-size: 12.5px !important;
   line-height: 1.4 !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
 }
 #rec-list li.operation[data-tb-cat="format"]   { --op-bg: var(--cat-format-bg);   --op-bd: var(--cat-format-bd);   --op-ac: var(--cat-format-ac); }
 #rec-list li.operation[data-tb-cat="crypto"]   { --op-bg: var(--cat-crypto-bg);   --op-bd: var(--cat-crypto-bd);   --op-ac: var(--cat-crypto-ac); }
@@ -496,10 +486,73 @@ label[for="output-text"] {
   font-size: 11.5px !important;
   line-height: 1.35 !important;
 }
+/* Calm Single-Ring Preloader & Single Rotating Baking Dish in Output Loader (replaces 36-wheel Bombe) */
+.loader {
+  width: 44px !important;
+  height: 44px !important;
+  margin: -22px 0 0 -22px !important;
+  border: 3px solid rgba(59, 130, 246, 0.16) !important;
+  border-top-color: #3b82f6 !important;
+  border-radius: 50% !important;
+  animation: spin 1.15s linear infinite !important;
+}
+.loader:before,
+.loader:after {
+  display: none !important;
+}
+
+#output-loader {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  transition: opacity 0.22s ease, visibility 0.22s ease !important;
+}
+#output-loader-animation {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  width: 86px !important;
+  height: 86px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+#output-loader .tb-baking-dish {
+  width: 86px;
+  height: 86px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary-font-colour);
+}
+@keyframes tb-oven-arc-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes tb-single-dish-bake {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+#output-loader .tb-bake-arc {
+  transform-origin: 44px 44px;
+  animation: tb-oven-arc-spin 2.4s linear infinite;
+}
+#output-loader .tb-bake-plate {
+  transform-origin: 44px 44px;
+  animation: tb-single-dish-bake 6.5s linear infinite;
+}
 #output-loader .loading-msg,
 #output-status-msg {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  margin: 0 !important;
+  text-align: center !important;
   font-size: 13px !important;
   font-weight: 600 !important;
+  color: var(--subtext-font-colour) !important;
 }
 
 /* Recipe card action icons (Breakpoint, Disable, Collapse, Delete) */
@@ -1957,17 +2010,31 @@ BRIDGE_JS = """\
         var m = translated.match(/^Loading\s+(.+?)\s+module$/i);
         if (m) {
           translated = '내장 ' + m[1] + ' 연산 모듈 불러오는 중…';
+        } else if (/^Loading\s+output\s*\d*$/i.test(translated)) {
+          translated = '변환 결과 불러오는 중…';
         } else if (/^Loading\s+(.+)\.\.\.$/i.test(translated)) {
           translated = '내장 ' + RegExp.$1 + ' 엔진 준비 중…';
         } else if (/Spinning up Tesseract worker/i.test(translated)) {
           translated = '내장 OCR 엔진 초기화 중…';
         } else if (/^Baking input\s*(\d+)?\.\.\.$/i.test(translated)) {
-          translated = '데이터 변환 실행 중…';
+          translated = '데이터 베이킹(변환) 중…';
         } else if (/Finding text/i.test(translated)) {
           translated = '이미지 텍스트 인식 중…';
         }
         return origUpdateMsg(translated, inputNum, showSpinner);
       };
+    }
+    var outLoaderMsg = document.querySelector('#output-loader .loading-msg');
+    if (outLoaderMsg && window.MutationObserver && !outLoaderMsg.dataset.tbMsgObs) {
+      outLoaderMsg.dataset.tbMsgObs = '1';
+      new MutationObserver(function () {
+        var raw = (outLoaderMsg.textContent || '').trim();
+        if (/^Loading\s+output/i.test(raw)) {
+          outLoaderMsg.textContent = '변환 결과 준비 중…';
+        } else if (/^Baking/i.test(raw)) {
+          outLoaderMsg.textContent = '데이터 베이킹(변환) 중…';
+        }
+      }).observe(outLoaderMsg, { childList: true, characterData: true, subtree: true });
     }
   }
 
@@ -2093,13 +2160,34 @@ def main() -> None:
     (TARGET_DIR / "cyberchef-toolbox-theme.css").write_text(THEME_CSS, encoding="utf-8")
     (TARGET_DIR / "cyberchef-toolbox-bridge.js").write_text(BRIDGE_JS, encoding="utf-8")
 
+    single_dish_html = (
+        '<div id="bombe" class="tb-baking-dish" role="img" aria-label="변환 요리 베이킹 중">'
+        '<svg viewBox="0 0 88 88" width="82" height="82" fill="none" xmlns="http://www.w3.org/2000/svg">'
+        '<circle cx="44" cy="44" r="38" stroke="currentColor" stroke-opacity="0.12" stroke-width="3"/>'
+        '<circle class="tb-bake-arc" cx="44" cy="44" r="38" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" stroke-dasharray="64 176"/>'
+        '<g class="tb-bake-plate">'
+        '<circle cx="44" cy="44" r="27" fill="var(--primary-background-colour, #ffffff)" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.8"/>'
+        '<circle cx="44" cy="44" r="22.5" stroke="currentColor" stroke-opacity="0.09" stroke-width="1"/>'
+        '<circle cx="44" cy="44" r="16.5" fill="#fbbf24" fill-opacity="0.26" stroke="#d97706" stroke-width="2"/>'
+        '<circle cx="44" cy="44" r="13" fill="#f59e0b" fill-opacity="0.18"/>'
+        '<path d="M33.5 40.5L47.5 54.5M40.5 33.5L54.5 47.5M33.5 47.5L47.5 33.5M40.5 54.5L54.5 40.5" stroke="#d97706" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.72"/>'
+        '<circle cx="44" cy="37.5" r="2" fill="#ef4444" fill-opacity="0.85"/>'
+        '<circle cx="49.6" cy="47.2" r="2" fill="#10b981" fill-opacity="0.85"/>'
+        '<circle cx="38.4" cy="47.2" r="2" fill="#f59e0b"/>'
+        '</g>'
+        '</svg>'
+        '</div>'
+    )
     src_html = html_candidates[0].read_text(encoding="utf-8")
+    src_html, bombe_subs = re.subn(r"<object\s+id=bombe\b[\s\S]*?</object>", single_dish_html, src_html, count=1)
+    if bombe_subs == 0:
+        raise RuntimeError("Failed to replace #bombe loading animation in CyberChef HTML")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko12" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko14" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko12"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko14"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
     for ext in (".gz", ".br"):
