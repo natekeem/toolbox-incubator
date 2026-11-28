@@ -411,6 +411,29 @@ THEME_CSS = """\
 .gutter {
   background-color: var(--primary-border-colour) !important;
 }
+
+/* Helpful Korean empty-state guide when no operations are in the Recipe pipeline */
+#rec-list {
+  position: relative;
+}
+#rec-list:not(:has(li.operation))::before {
+  content: "좌측 카탈로그에서 연산을 더블클릭·드래그하여 추가하거나,\\A상단의 「💡 샘플 조합 미리보기」에서 자주 쓰는 조합을 불러오세요.";
+  white-space: pre-wrap;
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 330px);
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--primary-border-colour);
+  background: rgba(59, 130, 246, 0.04);
+  color: var(--subtext-font-colour);
+  font-size: 12.5px;
+  line-height: 1.65;
+  text-align: center;
+  pointer-events: none;
+}
 """
 
 BRIDGE_JS = """\
@@ -432,23 +455,23 @@ BRIDGE_JS = """\
 
   // Korean UI Localization dictionary for CyberChef chrome & categories
   var CATEGORY_KO = {
-    'Favourites': '⭐ 즐겨찾기 (Favourites)',
-    'Data format': '데이터 포맷 변환 (Data format)',
-    'Encryption / Encoding': '암호화 · 인코딩 (Encryption)',
-    'Public Key': '공개키 · 인증서 (Public Key)',
-    'Arithmetic / Logic': '산술 · 비트 논리 (Logic)',
-    'Networking': '네트워크 · 프로토콜 (Network)',
-    'Language': '문자셋 · 다국어 (Language)',
-    'Utils': '유틸리티 (Utils)',
-    'Date / Time': '날짜 · 타임스탬프 (Date/Time)',
-    'Extractors': '데이터 추출 · 정규식 (Extractors)',
-    'Compression': '압축 · 해제 (Compression)',
-    'Hashing': '해시 · 체크섬 (Hashing)',
-    'Code tidy': '코드 · JSON 정렬 (Code tidy)',
-    'Forensics': '포렌식 · 파일분석 (Forensics)',
-    'Multimedia': '이미지 · 미디어 (Multimedia)',
-    'Other': '기타 도구 (Other)',
-    'Flow control': '흐름 제어 (Flow control)'
+    'Favourites': '⭐ 즐겨찾기',
+    'Data format': '데이터 포맷 변환',
+    'Encryption / Encoding': '암호화 · 인코딩',
+    'Public Key': '공개키 · 인증서',
+    'Arithmetic / Logic': '산술 · 비트 논리',
+    'Networking': '네트워크 · 주소 분석',
+    'Language': '문자 인코딩 · 다국어',
+    'Utils': '텍스트 정리 · 유틸리티',
+    'Date / Time': '날짜 · 시간 변환',
+    'Extractors': '패턴 추출 · 정규식',
+    'Compression': '압축 · 압축 해제',
+    'Hashing': '해시 · 무결성 체크섬',
+    'Code tidy': '코드 · JSON 정렬',
+    'Forensics': '포렌식 · 파일 분석',
+    'Multimedia': '이미지 · 미디어',
+    'Other': '기타 도구',
+    'Flow control': '흐름 제어 (반복·분기)'
   };
 
   var KO_SEARCH_MAP = [
@@ -466,9 +489,237 @@ BRIDGE_JS = """\
     ['암호화', 'Encrypt'],
     ['헥스', 'Hex'],
     ['날짜', 'UNIX Timestamp'],
+    ['시간', 'Translate DateTime Format'],
     ['타임스탬프', 'Timestamp'],
-    ['유니코드', 'Unescape Unicode']
+    ['유니코드', 'Unescape Unicode'],
+    ['한글', 'Decode text'],
+    ['깨짐', 'Unescape Unicode'],
+    ['엔티티', 'HTML Entity'],
+    ['이메일', 'Extract email addresses'],
+    ['아이피', 'Extract IP addresses'],
+    ['치환', 'Find / Replace'],
+    ['바꾸기', 'Find / Replace'],
+    ['마스킹', 'Find / Replace'],
+    ['비교', 'Diff'],
+    ['차이', 'Diff'],
+    ['중복', 'Unique'],
+    ['중복제거', 'Unique'],
+    ['가나다', 'Sort'],
+    ['엑셀', 'CSV'],
+    ['표', 'CSV'],
+    ['토큰', 'JWT Decode'],
+    ['분할', 'Split'],
+    ['반복', 'Fork'],
+    ['대문자', 'To Upper case'],
+    ['소문자', 'To Lower case'],
+    ['공백', 'Remove whitespace']
   ];
+
+  // Natural Korean translations for Recipe pipeline ingredient labels (keeping technical terms like JSON/HEX/UTF-8/Regex intact)
+  var ARG_LABEL_KO = {
+    'Delimiter': '구분자',
+    'Input Delimiter': '입력 구분자',
+    'Input delimiter': '입력 구분자',
+    'Output Delimiter': '출력 구분자',
+    'Output delimiter': '출력 구분자',
+    'Item delimiter': '항목 구분자',
+    'Split delimiter': '분리 기준 구분자',
+    'Merge delimiter': '결합 구분자',
+    'Cell delimiter': '열(셀) 구분자',
+    'Cell delimiters': '열(셀) 구분자',
+    'Field delimiter': '열(필드) 구분자',
+    'Row delimiter': '행(줄) 구분자',
+    'Row delimiters': '행(줄) 구분자',
+    'Record delimiter': '행(레코드) 구분자',
+    'Sample delimiter': '비교 본문 구분선',
+    'Result delimiter': '결과 줄 구분자',
+    'Key': '암호 키 (Key)',
+    'Key (KEK)': '키 암호화 키 (KEK)',
+    'Passphrase': '암호 구문',
+    'Password': '비밀번호',
+    'Salt': '솔트 (Salt)',
+    'Mode': '운용 모드',
+    'Padding': '패딩 방식',
+    'Rounds': '라운드 수',
+    'Iterations': '반복 횟수',
+    'Size': '비트 크기',
+    'Length': '길이',
+    'Minimum length': '최소 글자 수',
+    'Offset': '시작 위치 (Offset)',
+    'Amount': '수량 / 크기',
+    'Width': '가로 너비',
+    'Height': '세로 높이',
+    'Input': '입력 형식',
+    'Output': '출력 형식',
+    'Input format': '입력 형식',
+    'Input Format': '입력 형식',
+    'Output format': '출력 형식',
+    'Output Format': '출력 형식',
+    'Input type': '입력 데이터 타입',
+    'Output type': '출력 데이터 타입',
+    'Input units': '입력 단위',
+    'Output units': '출력 단위',
+    'Units': '시간 단위',
+    'Alphabet': '문자표 (Alphabet)',
+    'Indent string': '들여쓰기 문자',
+    'Encoding': '문자 인코딩',
+    'Output Encoding': '출력 인코딩',
+    'Input character encoding': '입력 문자 인코딩',
+    'Output character encoding': '출력 문자 인코딩',
+    'Format': '데이터 구조',
+    'Order': '정렬 기준',
+    'Find': '찾을 문자열 / 패턴',
+    'Replace': '바꿀 문자열',
+    'Built in regexes': '자주 쓰는 정규식 선택',
+    'Regex': '정규표현식 (Regex)',
+    'Built in formats': '기본 날짜 형식 선택',
+    'Input format string': '입력 날짜 포맷',
+    'Output format string': '출력 날짜 포맷',
+    'Input timezone': '입력 시간대',
+    'Output timezone': '출력 시간대',
+    'Query': '추출 경로식 (Query)',
+    'Diff by': '비교 단위',
+    'Match': '추출 문자 범위',
+    'Hashing function': '해시 알고리즘',
+    'Message Digest Algorithm': '해시 알고리즘',
+    'Algorithm': '알고리즘',
+    'Endianness': '바이트 순서 (Endian)',
+    'Scheme': '인코딩 체계',
+    'Compression type': '압축 방식',
+    'Filename': '파일 이름',
+    'Comment': '메모 / 주석',
+    'Radix': '진법 (Radix)',
+    'Base': '진법 (Base)',
+    'Prefix': '접두 표기 형식',
+    'Scope': '변환 범위',
+    'Label name': '이동 라벨 이름',
+    'Maximum jumps (if jumping backwards)': '최대 반복 분기 횟수',
+    'Bytes per row': '줄당 바이트 수',
+    'Depth': '탐색 깊이'
+  };
+
+  // Natural Korean translations for Recipe pipeline boolean checkboxes
+  var ARG_CHECKBOX_KO = {
+    'Remove non-alphabet chars': '문자표 외 공백·줄바꿈 무시',
+    'Strict mode': '엄격 검증 모드',
+    'Sort Object Keys': '객체 키(Key) 이름순 정렬',
+    'Formatted': '트리 뷰어 서식 적용',
+    'Reverse': '역순(내림차순) 정렬',
+    'Display count': '중복 횟수 함께 표시',
+    'Display total': '총 추출 개수 표시',
+    'Sort': '결과 자동 정렬',
+    'Unique': '중복 항목 제거',
+    'Global match': '전체 반복 찾기',
+    'Case insensitive': '대소문자 구분 안 함',
+    'Multiline matching': '여러 줄 매칭 (^/$)',
+    '^ and $ match at newlines': '줄마다 시작·끝(^/$) 매칭',
+    'Dot matches all': '줄바꿈도 점(.)에 포함',
+    'Unicode support': '유니코드(한글) 정규식 지원',
+    'Astral support': '확장 문자(이모지) 지원',
+    'Treat "+" as space': '"+" 기호를 공백으로 처리',
+    'Encode all special chars': '모든 특수문자 인코딩',
+    'Remove local IPv4 addresses': '내부·사설 IPv4 제외',
+    'Ignore errors': '오류 발생 줄 건너뛰기',
+    'Apply to each line': '각 줄마다 개별 적용',
+    'Show added': '추가된 부분 표시',
+    'Show removed': '삭제된 부분 표시',
+    'Show subtraction': '일치 부분 숨기기 (차집합)',
+    'Ignore whitespace': '공백 차이 무시',
+    'Include spaces': '공백 제거',
+    'Remove spaces': '스페이스(공백) 제거',
+    'Remove carriage returns (\\\\r)': '캐리지 리턴(\\\\r) 제거',
+    'Remove line feeds (\\\\n)': '줄바꿈(\\\\n) 제거',
+    'Remove tabs': '탭(\\\\t) 제거',
+    'Remove form feeds (\\\\f)': '폼 피드(\\\\f) 제거',
+    'Remove full stops': '마침표(.) 제거',
+    'Upper case hex': '대문자 HEX로 출력',
+    'Include 0x': '0x 접두사 포함',
+    'Intensive mode': '정밀 탐색 모드',
+    'Verify result': '결과 검증 수행'
+  };
+
+  // Natural Korean translations for <select> <option> texts (original English value attribute is preserved for engine!)
+  var ARG_OPTION_KO = {
+    'Line feed': '줄바꿈 (LF)',
+    'CRLF': '윈도우 줄바꿈 (CRLF)',
+    'Space': '공백 (Space)',
+    'Comma': '쉼표 (,)',
+    'Semi-colon': '세미콜론 (;)',
+    'Colon': '콜론 (:)',
+    'Forward slash': '슬래시 (/)',
+    'Backslash': '역슬래시 (\\\\)',
+    'Nothing (separate chars)': '구분자 없음 (글자별 분리)',
+    'None': '없음 (None)',
+    'Auto': '자동 (Auto)',
+    'Automatic': '자동 감지',
+    'All': '전체 (All)',
+    'Word': '단어 첫 글자만',
+    'Sentence': '문장 첫 글자만',
+    'Paragraph': '문단 첫 글자만',
+    'Character': '글자 단위',
+    'Line': '줄(Line) 단위',
+    'Alphabetical (case sensitive)': '가나다·알파벳순 (대소문자 구분)',
+    'Alphabetical (case insensitive)': '가나다·알파벳순 (대소문자 무시)',
+    'IP address': 'IPv4 주소 대역순',
+    'Numeric': '숫자 크기순',
+    'Numeric (hexadecimal)': '16진수 값 크기순',
+    'Length': '글자 길이순',
+    'User defined': '직접 입력 (사용자 정의)',
+    'IPv4 address': 'IPv4 주소',
+    'IPv6 address': 'IPv6 주소',
+    'Email address': '이메일 주소',
+    'Domain': '도메인 이름',
+    'Windows file path': 'Windows 파일 경로',
+    'UNIX file path': '리눅스/UNIX 파일 경로',
+    'MAC address': 'MAC 주소',
+    'Date (yyyy-mm-dd)': '날짜 (YYYY-MM-DD)',
+    'Date (dd/mm/yyyy)': '날짜 (DD/MM/YYYY)',
+    'Date (mm/dd/yyyy)': '날짜 (MM/DD/YYYY)',
+    'Strings': '출력 가능 문자열',
+    'Highlight matches': '본문에서 일치 항목 하이라이트',
+    'List matches': '일치 항목만 목록으로 추출',
+    'List capture groups': '캡처 그룹만 추출',
+    'List matches with capture groups': '일치 항목 + 캡처 그룹 추출',
+    'Array of dictionaries': '객체 배열 (첫 줄 헤더를 Key로 사용)',
+    'Array of arrays': '2차원 배열 (단순 행·열 배열)',
+    'Seconds (s)': '초 (Seconds, 10자리)',
+    'Milliseconds (ms)': '밀리초 (ms, 13자리)',
+    'Microseconds (μs)': '마이크로초 (μs, 16자리)',
+    'Nanoseconds (ns)': '나노초 (ns, 19자리)',
+    'Standard date and time': '유럽식 날짜·시각 (DD/MM/YYYY)',
+    'American-style date and time': '미국식 날짜·시각 (MM/DD/YYYY)',
+    'International date and time': '표준 날짜·시각 (YYYY-MM-DD HH:mm:ss)',
+    'Verbose date and time': '요일 포함 상세 날짜·시간대',
+    'UNIX timestamp (seconds)': '유닉스 타임스탬프 (초, X)',
+    'UNIX timestamp offset (milliseconds)': '유닉스 타임스탬프 (밀리초, x)',
+    'Single byte': '1바이트 문자 (ASCII)',
+    '16-bit littleendian': '16비트 유니코드 (UTF-16LE)',
+    '16-bit bigendian': '16비트 유니코드 (UTF-16BE)',
+    'Alphanumeric + punctuation (A)': '영문·숫자·기호 (ASCII)',
+    'All printable chars (A)': '모든 출력 가능 문자 (ASCII)',
+    'Null-terminated strings (A)': 'Null 종료 문자열 (ASCII)',
+    'Alphanumeric + punctuation (U)': '유니코드 문자·숫자·기호 (한글 포함)',
+    'All printable chars (U)': '모든 출력 가능 유니코드 (한글 포함)',
+    'Null-terminated strings (U)': 'Null 종료 유니코드 문자열',
+    'Valid domains and full URLs': '유효 도메인 및 전체 URL',
+    'Only full URLs': '전체 URL만 대상',
+    'Everything': '모든 패턴 대상',
+    'Little endian': '리틀 엔디안 (Little Endian)',
+    'Big endian': '빅 엔디안 (Big Endian)'
+  };
+
+  var OPTGROUP_KO = {
+    'ASCII': 'ASCII (영문·기본기호)',
+    'Unicode': 'Unicode (한글·다국어 포함)'
+  };
+
+  var EDITABLE_OPT_KO = {
+    'Standard (A-Za-z0-9+/=)': '표준 Base64 (A-Za-z0-9+/=)',
+    'URL safe (A-Za-z0-9-_)': 'URL 안전형 (A-Za-z0-9-_)',
+    'Filename safe (A-Za-z0-9+-=)': '파일명 안전형 (A-Za-z0-9+-=)',
+    'itoa64 (./0-9A-Za-z=)': 'itoa64 (./0-9A-Za-z=)',
+    'XML (A-Za-z0-9_.)': 'XML 호환 (A-Za-z0-9_.)'
+  };
 
   // Keep CyberChef operation names in English while providing clear Korean hover descriptions!
   var OP_KO_DESC = {
@@ -760,18 +1011,23 @@ BRIDGE_JS = """\
 
     // Tooltips on action icons
     var tips = {
-      'save': '레시피 내보내기/저장',
+      'edit-favourites': '즐겨찾기 연산 편집',
+      'save': '레시피 포맷 확인 / 로컬 저장',
       'load': '레시피 불러오기',
-      'clr-recipe': '레시피 비우기',
-      'hide-icon': '인자 접기/펼치기',
+      'clr-recipe': '레시피 파이프라인 비우기',
+      'hide-icon': '모든 연산 옵션 접기/펼치기',
       'btn-new-tab': '새 입력 탭 추가',
-      'btn-open-file': '로컬 파일 불러오기 (서버 미전송)',
-      'btn-open-folder': '로컬 폴더 불러오기',
-      'clr-io': '입력/출력 모두 비우기',
-      'reset-layout': '화면 분할 비율 초기화',
-      'save-to-file': '결과를 파일로 다운로드',
-      'copy-output': '결과 클립보드 복사',
-      'switch': '결과값을 입력창으로 이동'
+      'btn-open-file': '내 PC 파일 불러오기 (서버 미전송)',
+      'btn-open-folder': '내 PC 폴더 불러오기',
+      'clr-io': '입력/출력 내용 모두 지우기',
+      'reset-layout': '화면 분할 크기 초기화',
+      'save-all-to-file': '모든 탭 결과를 ZIP으로 다운로드',
+      'save-to-file': '변환 결과를 파일로 다운로드',
+      'copy-output': '변환 결과 클립보드 복사',
+      'switch': '변환 결과를 입력창으로 가져오기',
+      'maximise-output': '변환 결과창 최대화 / 원래대로',
+      'magic': '자동 포맷 감지 추천 (Magic)! 클릭 시 추천 연산 추가',
+      'stale-indicator': '입력값 또는 레시피가 변경되었습니다. 변환 실행을 눌러 갱신하세요.'
     };
     Object.keys(tips).forEach(function (id) {
       var el = document.getElementById(id);
@@ -781,10 +1037,56 @@ BRIDGE_JS = """\
       }
     });
 
+    // Localize built-in tab menus & CyberChef modals for Korean users
+    var textById = {
+      'btn-go-to-input-tab': '탭 번호로 이동',
+      'btn-find-input-tab': '입력 탭 검색',
+      'btn-close-all-tabs': '모든 탭 닫기',
+      'btn-go-to-output-tab': '탭 번호로 이동',
+      'btn-find-output-tab': '출력 탭 검색',
+      'save-button': '브라우저에 저장',
+      'load-button': '불러오기',
+      'load-delete-button': '저장본 삭제',
+      'reset-options': '기본 설정으로 복원',
+      'reset-favourites': '기본 즐겨찾기로 초기화',
+      'save-favourites': '저장',
+      'confirm-yes': '예',
+      'confirm-no': '아니오',
+      'input-filter-refresh': '새로고침',
+      'output-filter-refresh': '새로고침',
+      'help-ok': '확인'
+    };
+    Object.keys(textById).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = textById[id];
+    });
+
+    var modalTitles = {
+      '#save-modal .modal-title': '레시피 코드 확인 및 브라우저 저장',
+      '#load-modal .modal-title': '레시피 불러오기',
+      '#options-modal .modal-title': '작업대 환경설정',
+      '#favourites-modal .modal-title': '즐겨찾기 연산 편집',
+      '#input-tab-modal .modal-title': '입력 탭 검색',
+      '#output-tab-modal .modal-title': '출력 탭 검색',
+      'label[for="save-name"]': '레시피 저장 이름',
+      'label[for="load-name"]': '브라우저에 저장된 레시피 선택',
+      'label[for="load-text"]': '레시피 정의 붙여넣기 (Chef format / JSON)'
+    };
+    Object.keys(modalTitles).forEach(function (sel) {
+      var el = document.querySelector(sel);
+      if (el) el.textContent = modalTitles[sel];
+    });
+    document.querySelectorAll('.modal-footer button[data-dismiss="modal"]').forEach(function (btn) {
+      var t = btn.textContent.trim();
+      if (t === 'Cancel') btn.textContent = '취소';
+      else if (t === 'Close' || t === 'Done') btn.textContent = '닫기';
+      else if (t === 'Ok') btn.textContent = '확인';
+    });
+
     // Search placeholder + Quick Korean Filter Chips + Korean keyword alias
     var search = document.getElementById('search');
     if (search && !document.getElementById('tb-cc-quickchips')) {
-      search.placeholder = '연산 검색 (예: Base64, JSON, Gunzip, 정규식, 해시)…';
+      search.placeholder = '연산 검색 (예: 한글, 치환, 비교, 이메일, Base64, JSON)…';
       search.addEventListener('input', function () {
         var val = search.value.trim();
         for (var i = 0; i < KO_SEARCH_MAP.length; i++) {
@@ -802,12 +1104,13 @@ BRIDGE_JS = """\
       var presets = [
         ['Base64', 'Base64'],
         ['JSON 정렬', 'JSON Beautify'],
-        ['Gzip 해제', 'Gunzip'],
-        ['URL 디코드', 'URL Decode'],
+        ['한글·유니코드', 'Unescape Unicode'],
+        ['치환·마스킹', 'Find / Replace'],
+        ['비교(Diff)', 'Diff'],
         ['정규식', 'Regular expression'],
-        ['SHA2 해시', 'SHA2'],
-        ['Hex 변환', 'Hex'],
-        ['날짜 변환', 'UNIX Timestamp']
+        ['URL 디코드', 'URL Decode'],
+        ['CSV↔JSON', 'CSV'],
+        ['날짜·시간', 'DateTime']
       ];
       presets.forEach(function (pair) {
         var chip = document.createElement('button');
@@ -999,8 +1302,68 @@ BRIDGE_JS = """\
     if (ev.data.type === 'toolbox:load-sample') window.__cyberchefToolBox.loadSample(ev.data.recipe, ev.data.input);
   });
 
+  function localizeOperationIngredients(li) {
+    if (!li || !li.querySelector) return;
+
+    // 1. Floating & inline argument labels (does not touch arg-name or .op-title)
+    li.querySelectorAll('.ingredients label.bmd-label-floating, .ingredients .form-group > label').forEach(function (lbl) {
+      if (lbl.dataset.tbKoLbl === '1') return;
+      var raw = lbl.textContent.trim();
+      if (ARG_LABEL_KO[raw]) {
+        lbl.textContent = ARG_LABEL_KO[raw];
+      }
+      lbl.dataset.tbKoLbl = '1';
+    });
+
+    // 2. Boolean checkbox labels (preserve <input type="checkbox"> and BMD decorator span)
+    li.querySelectorAll('.ingredients .boolean-arg .checkbox label').forEach(function (lbl) {
+      if (lbl.dataset.tbKoChk === '1') return;
+      Array.from(lbl.childNodes).forEach(function (node) {
+        if (node.nodeType === 3) {
+          var raw = node.nodeValue.trim();
+          if (raw && ARG_CHECKBOX_KO[raw]) {
+            node.nodeValue = ' ' + ARG_CHECKBOX_KO[raw];
+          }
+        }
+      });
+      lbl.dataset.tbKoChk = '1';
+    });
+
+    // 3. <select> <option> & <optgroup> labels — lock original English `value` attribute first so engine args stay 100% intact!
+    li.querySelectorAll('.ingredients select').forEach(function (sel) {
+      Array.from(sel.options).forEach(function (opt) {
+        if (opt.dataset.tbKoOpt === '1') return;
+        var raw = opt.hasAttribute('value') ? opt.getAttribute('value') : opt.textContent.trim();
+        if (!opt.hasAttribute('value')) {
+          opt.setAttribute('value', raw);
+        }
+        if (ARG_OPTION_KO[raw]) {
+          opt.textContent = ARG_OPTION_KO[raw];
+        }
+        opt.dataset.tbKoOpt = '1';
+      });
+      Array.from(sel.querySelectorAll('optgroup')).forEach(function (og) {
+        if (og.dataset.tbKoOg === '1') return;
+        var rawOg = og.getAttribute('label') || '';
+        if (OPTGROUP_KO[rawOg]) og.setAttribute('label', OPTGROUP_KO[rawOg]);
+        og.dataset.tbKoOg = '1';
+      });
+    });
+
+    // 4. Editable preset dropdown items (e.g. Base64 Alphabet presets; value="..." attribute is already separate)
+    li.querySelectorAll('.ingredients .editable-option-menu a.dropdown-item').forEach(function (a) {
+      if (a.dataset.tbKoEd === '1') return;
+      var raw = a.textContent.trim();
+      if (EDITABLE_OPT_KO[raw]) {
+        a.textContent = EDITABLE_OPT_KO[raw];
+      }
+      a.dataset.tbKoEd = '1';
+    });
+  }
+
   function enhanceSingleOperationCard(li) {
     if (!li || !li.querySelector) return;
+    localizeOperationIngredients(li);
     try {
       if (li.isConnected && window.jQuery && window.jQuery.fn && window.jQuery.fn.bootstrapMaterialDesign && !li.dataset.tbBmdInit) {
         li.dataset.tbBmdInit = '1';
@@ -1309,10 +1672,10 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko5" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko7" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko5"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko7"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
     for ext in (".gz", ".br"):
