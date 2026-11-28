@@ -134,23 +134,73 @@ THEME_CSS = """\
   --tb-chip-border: rgba(79, 140, 255, 0.32);
 }
 
-/* Pane headers & typography polish */
+/* Pane headers & unified 4-pane typography scale */
+:root {
+  --title-height: 40px !important;
+}
 .title {
-  font-size: 13.5px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  font-size: 13px !important;
   font-weight: 700 !important;
+  line-height: 1.3 !important;
   letter-spacing: -0.2px !important;
-  padding: 9px 12px !important;
+  padding: 0 12px !important;
   border-bottom: 1px solid var(--primary-border-colour) !important;
+}
+.title > label,
+label[for="input-text"],
+label[for="output-text"] {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.2px !important;
+  color: var(--title-colour) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.title .op-count {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: var(--subtext-font-colour) !important;
+  margin-left: auto !important;
+}
+.title .pane-controls {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  float: none !important;
+  margin-left: auto !important;
+}
+.title .pane-controls .bmd-btn-icon {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.title .pane-controls .material-icons {
+  font-size: 17px !important;
+  line-height: 1 !important;
 }
 
 #search {
   border-radius: 8px !important;
   margin: 8px 10px 4px !important;
   width: calc(100% - 20px) !important;
-  padding: 7px 11px !important;
+  padding: 6px 10px !important;
+  height: 33px !important;
   border: 1px solid var(--primary-border-colour) !important;
   background: var(--primary-background-colour) !important;
-  font-size: 13px !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
 }
 #search:focus {
   border-color: #3b82f6 !important;
@@ -180,13 +230,14 @@ THEME_CSS = """\
   filter: brightness(1.08);
 }
 
-/* Operation items & Recipe cards */
+/* Operation items & Recipe cards — unified 12.5px / 12px compact scale */
 .op-list li.operation {
   border-radius: 7px !important;
   margin: 4px 8px !important;
-  padding: 7px 10px !important;
+  padding: 6px 10px !important;
   font-weight: 600 !important;
   font-size: 12.5px !important;
+  line-height: 1.4 !important;
   transition: transform 0.1s, border-color 0.12s !important;
 }
 .op-list li.operation:hover {
@@ -194,10 +245,18 @@ THEME_CSS = """\
 }
 
 #rec-list li.operation {
-  border-radius: 10px !important;
-  margin: 8px 10px !important;
-  padding: 10px 12px !important;
+  border-radius: 9px !important;
+  margin: 6px 9px !important;
+  padding: 8px 11px !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+#rec-list li.operation .op-title {
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -0.1px !important;
 }
 
 /* Preserve multi-column horizontal flex layout when collapsing/unfolding (^) operation arguments!
@@ -205,9 +264,133 @@ THEME_CSS = """\
 #rec-list .ingredients:not([style*="display: none"]) {
   display: flex !important;
   flex-flow: row wrap !important;
+  align-items: center !important;
   justify-content: flex-start !important;
-  column-gap: 14px !important;
-  row-gap: 0 !important;
+  column-gap: 10px !important;
+  row-gap: 4px !important;
+  margin-top: 6px !important;
+}
+
+/* Compact Recipe Pipeline argument inputs, selects, dropdowns & checkboxes (replaces bloated 16px BMD defaults) */
+#rec-list .ingredients .form-group,
+#rec-list .ingredients .bmd-form-group {
+  margin-bottom: 3px !important;
+  padding-top: 13px !important;
+  position: relative !important;
+}
+#rec-list .ingredients .bmd-label-floating,
+#rec-list .ingredients .bmd-label-static,
+#rec-list .ingredients .form-group > label:not(.checkbox-inline),
+#rec-list .ingredients .arg-label {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+  top: 1px !important;
+  left: 0 !important;
+  margin: 0 !important;
+  color: var(--arg-label-colour) !important;
+}
+#rec-list .ingredients input.form-control,
+#rec-list .ingredients textarea.form-control,
+#rec-list .ingredients select.form-control,
+#rec-list .ingredients .custom-select {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+  min-height: 28px !important;
+  height: auto !important;
+  padding: 4px 8px !important;
+  border-radius: 6px !important;
+  color: var(--arg-font-colour) !important;
+  background-color: var(--arg-background) !important;
+}
+#rec-list .ingredients select.form-control {
+  padding-right: 22px !important;
+}
+#rec-list .ingredients .input-group > .form-control {
+  min-height: 28px !important;
+}
+#rec-list .ingredients .input-group-append .btn,
+#rec-list .ingredients .input-group-prepend .btn,
+#rec-list .ingredients .dropdown-toggle {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  padding: 4px 8px !important;
+  min-height: 28px !important;
+  height: auto !important;
+}
+#rec-list .ingredients .boolean-arg,
+#rec-list .ingredients .form-group.boolean-arg {
+  padding-top: 2px !important;
+  margin: 2px 4px 2px 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+#rec-list .ingredients .checkbox {
+  margin: 0 !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+#rec-list .ingredients .checkbox label,
+#rec-list .ingredients .boolean-arg label {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  min-height: 24px !important;
+  height: auto !important;
+  padding: 2px 4px 2px 21px !important;
+  margin: 0 !important;
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  cursor: pointer !important;
+  color: var(--rec-list-operation-font-colour) !important;
+}
+#rec-list .ingredients .checkbox label .checkbox-decorator,
+#rec-list .ingredients .boolean-arg label .checkbox-decorator {
+  position: absolute !important;
+  left: 0 !important;
+  top: 50% !important;
+  transform: translateY(-50%) scale(0.8) !important;
+  transform-origin: left center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.dropdown-menu .dropdown-item {
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  padding: 5px 12px !important;
+}
+
+/* Unified Input & Output workspace font size (12.5px) & status bar (11.5px) */
+#input-text,
+#output-text,
+#input-text .cm-editor,
+#output-text .cm-editor,
+#input-text .cm-scroller,
+#output-text .cm-scroller,
+#input-text .cm-content,
+#output-text .cm-content,
+#input-text textarea,
+#output-text textarea,
+#output-html {
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+  font-family: var(--fixed-width-font-family) !important;
+}
+#input .cm-panels,
+#output .cm-panels,
+.io-info,
+#input-files-info,
+#bake-info {
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+}
+#output-loader .loading-msg,
+#output-status-msg {
+  font-size: 13px !important;
+  font-weight: 600 !important;
 }
 
 /* Recipe card action icons (Breakpoint, Disable, Collapse, Delete) */
@@ -219,7 +402,7 @@ THEME_CSS = """\
 #rec-list .recip-icons > i.material-icons {
   border-radius: 5px !important;
   padding: 2px !important;
-  font-size: 17px !important;
+  font-size: 16px !important;
   line-height: 1 !important;
   cursor: pointer !important;
   transition: background-color 0.12s, color 0.12s !important;
@@ -233,10 +416,13 @@ THEME_CSS = """\
   background-color: rgba(239, 68, 68, 0.15) !important;
 }
 
+#categories a[data-toggle="collapse"],
+#categories .card-header a,
 #categories .panel-heading a {
   font-weight: 700 !important;
-  font-size: 13px !important;
-  padding: 9px 12px !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  padding: 8px 12px !important;
 }
 
 /* Bake control bar — disable CyberChef's dynamic inline `transform: scale(...)` zoom and keep crisp sizing */
@@ -540,6 +726,7 @@ BRIDGE_JS = """\
     'Result delimiter': '결과 줄 구분자',
     'Key': '암호 키 (Key)',
     'Key (KEK)': '키 암호화 키 (KEK)',
+    'IV from input': '입력에서 IV 추출',
     'Passphrase': '암호 구문',
     'Password': '비밀번호',
     'Salt': '솔트 (Salt)',
@@ -639,6 +826,8 @@ BRIDGE_JS = """\
     'Remove full stops': '마침표(.) 제거',
     'Upper case hex': '대문자 HEX로 출력',
     'Include 0x': '0x 접두사 포함',
+    'Include final length': '최종 길이 줄 포함',
+    'UNIX format': 'UNIX 포맷 출력',
     'Intensive mode': '정밀 탐색 모드',
     'Verify result': '결과 검증 수행'
   };
@@ -1544,6 +1733,8 @@ BRIDGE_JS = """\
           translated = '내장 ' + RegExp.$1 + ' 엔진 준비 중…';
         } else if (/Spinning up Tesseract worker/i.test(translated)) {
           translated = '내장 OCR 엔진 초기화 중…';
+        } else if (/^Baking input\s*(\d+)?\.\.\.$/i.test(translated)) {
+          translated = '데이터 변환 실행 중…';
         } else if (/Finding text/i.test(translated)) {
           translated = '이미지 텍스트 인식 중…';
         }
@@ -1677,10 +1868,10 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko8" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko10" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko8"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko10"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
     for ext in (".gz", ".br"):

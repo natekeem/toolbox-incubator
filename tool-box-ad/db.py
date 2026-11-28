@@ -56,7 +56,7 @@ SEED_TOOLS: List[Dict[str, Any]] = [
         "description": "GCHQ CyberChef 원본 데이터 변환 스튜디오 및 입력 원문을 제외한 사내 안전 레시피 공유·실행 플랫폼",
         "route_path": "/tools/cyberchef",
         "static_path": "/tool-integrations/cyberchef/",
-        "icon": "🧪",
+        "icon": "👨‍🍳",
         "upstream_repo": "https://github.com/gchq/CyberChef",
         "upstream_sha": "f464d62c7c943cda9749a765932a7548ba9bfb16",
         "license_spdx": "Apache-2.0",
@@ -178,6 +178,7 @@ def ensure_db_initialized() -> None:
                       enabled, min_role, sort_order, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(slug) DO UPDATE SET
+                      icon = excluded.icon,
                       upstream_sha = excluded.upstream_sha,
                       license_spdx = excluded.license_spdx,
                       data_boundary = excluded.data_boundary

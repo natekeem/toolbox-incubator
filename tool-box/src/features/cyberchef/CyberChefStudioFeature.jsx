@@ -211,7 +211,7 @@ export default function CyberChefStudioFeature() {
     }
   };
 
-  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&v=ko8&theme=${encodeURIComponent(theme)}`);
+  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&v=ko10&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">
@@ -219,7 +219,7 @@ export default function CyberChefStudioFeature() {
         <div className="tb-subbar-info">
           <span className="tb-badge ok">로컬 브라우저 연산 (입력 서버 미전송)</span>
           <span>
-            <strong>CyberChef Studio (v11.6.0 원본)</strong>
+            <strong>👨‍🍳 CyberChef Studio (v11.6.0 원본)</strong>
             {editingRecipe && (
               <>
                 {' '}· 편집 중: <strong>{editingRecipe.title}</strong> (현재 v{editingRecipe.version})
