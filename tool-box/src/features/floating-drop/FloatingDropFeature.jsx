@@ -2,32 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { TransferUIAdapter } from './TransferUIAdapter';
-import FloatingSpace3D from './FloatingSpace3D';
+import FloatingSpace3D, { classifyFileCategory, getFileStyleMeta } from './FloatingSpace3D';
 import './FloatingDrop.css';
 
 function formatBytes(n) {
   const bytes = Number(n || 0);
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1048576).toFixed(2)} MB`;
-}
-
-function fileEmoji(name = '') {
-  const ext = name.split('.').pop().toLowerCase();
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return '🖼️';
-  if (ext === 'pdf') return '📕';
-  if (['mp4', 'mov', 'webm'].includes(ext)) return '🎞️';
-  if (['zip', '7z', 'rar', 'gz'].includes(ext)) return '🗜️';
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return '📊';
-  if (['doc', 'docx', 'txt', 'md'].includes(ext)) return '📄';
-  return '📦';
+  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(2)} MB`;
+  return `${(bytes / 1073741824).toFixed(2)} GB`;
 }
 
 function transportLabel(transport) {
   if (!transport) return 'P2P 연결 대기';
   if (transport.mode === 'webrtc-p2p') {
-    return `WebRTC P2P 직접 연결 (${transport.candidateType || 'host'})` +
-      (transport.rttMs !== null && transport.rttMs !== undefined ? ` · ${transport.rttMs}ms` : '');
+    return (
+      `WebRTC P2P 직접 연결 (${transport.candidateType || 'host'})` +
+      (transport.rttMs !== null && transport.rttMs !== undefined ? ` · ${transport.rttMs}ms` : '')
+    );
   }
   if (transport.mode === 'webrtc-turn') {
     return `WebRTC TURN 중계 (${transport.candidateType || 'relay'})`;
@@ -46,13 +38,12 @@ export default function FloatingDropFeature() {
   const engineFrameRef = useRef(null);
   const adapterRef = useRef(null);
   const fileInputRef = useRef(null);
-  const orbRefs = useRef({});
-  const peerRefs = useRef({});
   const autoJoinedRef = useRef('');
 
   const [engineReady, setEngineReady] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsFallbackActive, setWsFallbackActive] = useState(false);
+  const [connectSlow, setConnectSlow] = useState(false);
   const [selfInfo, setSelfInfo] = useState({ peerId: '', displayName: '' });
 
   const [room, setRoom] = useState(null);
@@ -63,51 +54,29 @@ export default function FloatingDropFeature() {
   const [hostReconnectingMsg, setHostReconnectingMsg] = useState('');
   const [dragging, setDragging] = useState(false);
 
-  // Host pending approval requests: [{ claim, receivedAt }]
+  // 3D Desk Cover Flow & Scalable File List Filter/Search State (supports 100+ files cleanly)
+  const [activeCategory, setActiveCategory] = useState('전체');
+  const [focusedFileId, setFocusedFileId] = useState('');
+  const [fileQuery, setFileQuery] = useState('');
+
+  // Host pending approval requests
   const [pendingClaims, setPendingClaims] = useState([]);
-  // Transfer tracking by claimId: { claimId, fileId, fileName, peerId, status, percent, bytesTransferred, totalBytes, transport, sha256, sha256Verified, blobUrl, error }
+  // Transfer tracking by claimId
   const [transfers, setTransfers] = useState({});
-  // Completed downloads persisted in receiver UI even if host later closes room!
+  // Completed downloads persisted in receiver UI even if host later closes room
   const [completedDownloads, setCompletedDownloads] = useState([]);
   // Peer channel status: peerId -> { connected, transport }
   const [peerChannels, setPeerChannels] = useState({});
 
-  const prefersReducedMotion = useMemo(
-    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    []
-  );
-
-  // Trigger real flight animation ONLY when actual transfer begins (`offerSent` / `offerAccepted`)
-  const triggerOrbFlight = useCallback(
-    (fileId, targetKey, emoji = '📦') => {
-      if (prefersReducedMotion) return;
-      const sourceEl = orbRefs.current[fileId];
-      const targetEl = peerRefs.current[targetKey] || peerRefs.current.self;
-      if (!sourceEl || !targetEl || !sourceEl.animate) return;
-      const start = sourceEl.getBoundingClientRect();
-      const end = targetEl.getBoundingClientRect();
-      const token = document.createElement('div');
-      token.className = 'fd-flight-token';
-      token.textContent = emoji;
-      token.style.left = `${start.left + start.width / 2 - 29}px`;
-      token.style.top = `${start.top + start.height / 2 - 27}px`;
-      document.body.appendChild(token);
-      const dx = end.left + end.width / 2 - (start.left + start.width / 2);
-      const dy = end.top + end.height / 2 - (start.top + start.height / 2);
-      token
-        .animate(
-          [
-            { transform: 'translate(0, 0) scale(0.85)', opacity: 1 },
-            { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 26}px) scale(1.12)`, opacity: 1 },
-            { transform: `translate(${dx}px, ${dy}px) scale(0.55)`, opacity: 0.25 },
-          ],
-          { duration: 1100, easing: 'ease-in-out' }
-        )
-        .finished.then(() => token.remove(), () => token.remove());
-      setTimeout(() => token.remove(), 1300);
-    },
-    [prefersReducedMotion]
-  );
+  // Show retry button inside centered signaling modal if connection takes > 5s
+  useEffect(() => {
+    if (wsConnected) {
+      setConnectSlow(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setConnectSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, [wsConnected]);
 
   const upsertTransfer = useCallback((claimId, patch) => {
     if (!claimId) return;
@@ -146,7 +115,10 @@ export default function FloatingDropFeature() {
         case 'peerChannelState':
           setPeerChannels((prev) => ({
             ...prev,
-            [payload.peerId]: { connected: payload.connected, transport: payload.transport || prev[payload.peerId]?.transport },
+            [payload.peerId]: {
+              connected: payload.connected,
+              transport: payload.transport || prev[payload.peerId]?.transport,
+            },
           }));
           break;
         case 'roomUpdated':
@@ -225,7 +197,7 @@ export default function FloatingDropFeature() {
           break;
         case 'offerSent':
           upsertTransfer(payload.claimId, { status: 'transferring' });
-          triggerOrbFlight(payload.fileId, payload.peerId, '📤');
+          if (payload.fileId) setFocusedFileId(payload.fileId);
           break;
         case 'offerAccepted':
           upsertTransfer(payload.claimId, {
@@ -234,7 +206,7 @@ export default function FloatingDropFeature() {
             totalBytes: payload.totalBytes,
             status: 'transferring',
           });
-          triggerOrbFlight(payload.fileId, 'self', '📥');
+          if (payload.fileId) setFocusedFileId(payload.fileId);
           break;
         case 'transferProgress':
           upsertTransfer(payload.claimId, {
@@ -268,7 +240,6 @@ export default function FloatingDropFeature() {
               },
               ...prev,
             ]);
-            // Trigger native browser file download cleanly
             const a = document.createElement('a');
             a.href = payload.blobUrl;
             a.download = payload.fileName;
@@ -295,6 +266,8 @@ export default function FloatingDropFeature() {
           setIsHost(false);
           setPendingClaims([]);
           setHostReconnectingMsg('');
+          setFileQuery('');
+          setActiveCategory('전체');
           if (searchParams.get('room')) {
             searchParams.delete('room');
             setSearchParams(searchParams, { replace: true });
@@ -312,7 +285,7 @@ export default function FloatingDropFeature() {
           break;
       }
     },
-    [searchParams, setSearchParams, triggerOrbFlight, upsertTransfer]
+    [searchParams, setSearchParams, upsertTransfer]
   );
 
   const bindAdapter = useCallback(() => {
@@ -348,6 +321,18 @@ export default function FloatingDropFeature() {
     adapterRef.current?.joinRoom({ roomToken: roomTokenFromUrl });
   }, [engineReady, wsConnected, roomTokenFromUrl, room]);
 
+  // Keep focusedFileId valid when files are added/removed
+  useEffect(() => {
+    const list = room?.files || [];
+    if (!list.length) {
+      setFocusedFileId('');
+      return;
+    }
+    if (!list.some((f) => f.fileId === focusedFileId)) {
+      setFocusedFileId(list[0].fileId);
+    }
+  }, [room?.files, focusedFileId]);
+
   const otherMembers = useMemo(
     () => (room?.members || []).filter((m) => m.peerId !== selfInfo.peerId),
     [room, selfInfo.peerId]
@@ -366,6 +351,21 @@ export default function FloatingDropFeature() {
     return map;
   }, [transfers]);
 
+  const filteredListFiles = useMemo(() => {
+    const all = room?.files || [];
+    const q = fileQuery.trim().toLowerCase();
+    return all.filter((f) => {
+      if (activeCategory !== '전체' && classifyFileCategory(f.name) !== activeCategory) return false;
+      if (q && !f.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [room?.files, activeCategory, fileQuery]);
+
+  const totalRoomBytes = useMemo(
+    () => (room?.files || []).reduce((acc, f) => acc + Number(f.size || 0), 0),
+    [room?.files]
+  );
+
   const inviteUrl = room
     ? `${window.location.origin}/tools/floating-drop?room=${encodeURIComponent(room.roomToken)}`
     : '';
@@ -375,7 +375,6 @@ export default function FloatingDropFeature() {
     setBannerError('');
     const raw = joinCodeInput.trim();
     if (!raw) return;
-    // Accept either full invite URL, 32-char roomToken, or 8-char XXXX-XXXX code
     if (raw.includes('room=')) {
       const token = new URL(raw, window.location.origin).searchParams.get('room');
       adapterRef.current?.joinRoom({ roomToken: token });
@@ -386,14 +385,29 @@ export default function FloatingDropFeature() {
     }
   };
 
-  const handleOrbAction = (fileMeta) => {
+  const handleOrbAction = useCallback(
+    (fileMeta) => {
+      if (!fileMeta) return;
+      setFocusedFileId(fileMeta.fileId);
+      if (isHost) return;
+      const cur = fileStatusMap[fileMeta.fileId];
+      if (cur && ['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring'].includes(cur.status)) {
+        return;
+      }
+      setBannerError('');
+      adapterRef.current?.requestFileClaim(fileMeta.fileId);
+    },
+    [isHost, fileStatusMap]
+  );
+
+  const handleRequestAllVisible = () => {
     if (isHost) return;
-    const cur = fileStatusMap[fileMeta.fileId];
-    if (cur && ['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring'].includes(cur.status)) {
-      return;
-    }
-    setBannerError('');
-    adapterRef.current?.requestFileClaim(fileMeta.fileId);
+    filteredListFiles.forEach((f) => {
+      const cur = fileStatusMap[f.fileId];
+      if (!cur || !['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring', 'completed'].includes(cur.status)) {
+        adapterRef.current?.requestFileClaim(f.fileId);
+      }
+    });
   };
 
   const handleDecision = (claim, approved) => {
@@ -410,12 +424,35 @@ export default function FloatingDropFeature() {
     adapterRef.current?.respondToClaim(claim, approved);
   };
 
+  const handleApproveAllClaims = () => {
+    const list = [...pendingClaims];
+    setPendingClaims([]);
+    list.forEach((claim) => {
+      upsertTransfer(claim.claimId, {
+        fileId: claim.fileId,
+        fileName: claim.fileName,
+        peerId: claim.requesterPeerId,
+        totalBytes: claim.fileSize,
+        status: 'approved',
+      });
+      adapterRef.current?.respondToClaim(claim, true);
+    });
+  };
+
   const addSampleFiles = async () => {
     const samples = [
-      new File(['사내 아키텍처 검토 샘플 문서 본문 (P2P 테스트용)\n'.repeat(120)], '사내_아키텍처_검토안.txt', { type: 'text/plain' }),
+      new File(['사내 아키텍처 검토 샘플 문서 본문 (P2P 테스트용)\n'.repeat(120)], '사내_아키텍처_검토안.pdf', { type: 'application/pdf' }),
       new File(['id,name,dept\n1001,김민수,플랫폼보안팀\n1002,이서연,데이터인텔리전스팀\n'], '참석자_명단_샘플.csv', { type: 'text/csv' }),
+      new File(['PNG_PREVIEW_SAMPLE'.repeat(400)], '서비스_화면_시안.png', { type: 'image/png' }),
     ];
     await adapterRef.current?.addHostFiles(samples);
+  };
+
+  const retrySignalingConnection = () => {
+    setConnectSlow(false);
+    if (engineFrameRef.current) {
+      engineFrameRef.current.src = `/pairdrop/engine.html?t=${Date.now()}`;
+    }
   };
 
   return (
@@ -429,425 +466,503 @@ export default function FloatingDropFeature() {
         onLoad={bindAdapter}
       />
 
-      {wsFallbackActive && (
-        <div className="tb-alert warn" role="alert">
-          ⚠️ <strong>WebSocket 중계 모드 활성화됨 (`WS_FALLBACK=true`):</strong> P2P 연결 불가 시 파일 바이트가 중계 서버 메모리를 통과할 수 있습니다. 민감/대용량 자료 전송 시 회사 보안 정책을 반드시 확인하세요.
-        </div>
-      )}
+      {/* Centered Signaling Connection Modal — prevents showing dead/disabled main UI while connecting */}
+      {!wsConnected && !room ? (
+        <div className="fd-connecting-stage" role="status" aria-live="polite">
+          <div className="fd-connecting-popup">
+            <div className="fd-sonar-wrap" aria-hidden="true">
+              <span className="fd-sonar-ring r1" />
+              <span className="fd-sonar-ring r2" />
+              <span className="fd-sonar-core">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                  <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                  <line x1="12" y1="20" x2="12.01" y2="20" />
+                </svg>
+              </span>
+            </div>
 
-      {hostReconnectingMsg && (
-        <div className="tb-alert warn" role="alert">
-          ⏳ {hostReconnectingMsg}
-        </div>
-      )}
+            <h2>보안 P2P 시그널링 채널 연결 중…</h2>
+            <p>
+              사내 인증 세션을 확인하고 동료 기기와 직접 통신할 WebRTC 채널을 준비하고 있습니다.
+              <br />
+              연결이 완료되면 자동으로 공유 화면이 열립니다.
+            </p>
 
-      {bannerError && (
-        <div className="tb-alert error" role="alert">
-          {bannerError}
-        </div>
-      )}
+            <div className="fd-connecting-steps">
+              <div className="fd-step-row done">
+                <span className="fd-step-check">✓</span>
+                <span>사내 SSO 사용자 인증 세션 확인 완료</span>
+              </div>
+              <div className={`fd-step-row ${engineReady ? 'done' : 'active'}`}>
+                <span className="fd-step-check">{engineReady ? '✓' : '•'}</span>
+                <span>PairDrop 로컬 P2P 엔진 초기화 {engineReady ? '완료' : '중…'}</span>
+              </div>
+              <div className="fd-step-row active">
+                <span className="fd-step-spinner" />
+                <span>실시간 시그널링 서버 핸드셰이크 연결 중…</span>
+              </div>
+            </div>
 
-      {bannerInfo && (
-        <div className="tb-alert ok" role="status">
-          {bannerInfo}
+            {connectSlow && (
+              <div style={{ marginTop: 14 }}>
+                <button type="button" className="tb-btn tb-btn-primary" onClick={retrySignalingConnection}>
+                  ↻ 연결 다시 시도
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      )}
-
-      {/* Lobby View when not inside a private room */}
-      {!room ? (
+      ) : (
         <>
-          <div className="tb-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
-                  <span className="tb-badge ok">WebRTC P2P 직접 전송 기본</span>
-                  <span className="tb-badge">서버 파일 저장 0 · 전사 자동 노출 차단됨</span>
-                  <span className={`tb-badge ${wsConnected ? 'ok' : 'warn'}`}>
-                    {wsConnected ? `🟢 시그널링 연결됨 (${selfInfo.displayName})` : '⏳ 시그널링 연결 중…'}
-                  </span>
+          {wsFallbackActive && (
+            <div className="tb-alert warn" role="alert">
+              ⚠️ <strong>WebSocket 중계 모드 활성화됨:</strong> P2P 직접 연결 불가 시 파일 바이트가 중계 서버 메모리를 경유할 수 있습니다. 민감 자료 전송 시 보안 정책을 확인하세요.
+            </div>
+          )}
+
+          {hostReconnectingMsg && (
+            <div className="tb-alert warn" role="alert">
+              ⏳ {hostReconnectingMsg}
+            </div>
+          )}
+
+          {bannerError && (
+            <div className="tb-alert error" role="alert">
+              {bannerError}
+            </div>
+          )}
+
+          {bannerInfo && (
+            <div className="tb-alert ok" role="status">
+              {bannerInfo}
+            </div>
+          )}
+
+          {/* Lobby View (only shown once wsConnected === true, so buttons are immediately responsive!) */}
+          {!room ? (
+            <>
+              <div className="tb-card fd-lobby-hero">
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span className="tb-badge ok">🟢 시그널링 연결됨 ({selfInfo.displayName || '인증 완료'})</span>
+                  <span className="tb-badge">종단간 WebRTC P2P 직접 전송</span>
+                  <span className="tb-badge">서버 파일 저장 0</span>
                 </div>
-                <h1 style={{ margin: '4px 0', fontSize: 24 }}>Floating Drop — 사내 비공개 파일 공유 공간</h1>
-                <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                  호스트가 로컬 파일을 띄워 놓으면 초대된 동료만 들어와 원하는 파일 버블을 클릭해 <strong>가져가기 요청 → 호스트 승인 → WebRTC P2P 직접 전송</strong>으로 받습니다. 호스트가 탭을 닫거나 공유를 종료하면 방은 즉시 폐기됩니다.
+                <h1 style={{ margin: '2px 0 6px', fontSize: 24, letterSpacing: '-0.4px' }}>
+                  Floating Drop — 사내 비공개 파일 공유 데스크
+                </h1>
+                <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  호스트가 책상 트레이에 파일을 올려두면 초대된 동료만 입장해 카드를 넘겨보며{' '}
+                  <strong>받기 요청 → 호스트 승인 → P2P 직접 전송</strong>으로 안전하게 전달받습니다.
                 </p>
               </div>
-            </div>
-          </div>
 
-          <div className="fd-lobby-grid">
-            <section className="tb-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <span className="tb-badge">호스트 (파일 공유자)</span>
-              <h2 style={{ margin: 0, fontSize: 19 }}>🪐 새 임시 공유방 만들기</h2>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                192-bit 보안 초대 링크와 일회성 8자리 입장 코드를 발급합니다. 선택한 파일은 브라우저 메모리에만 유지되며 서버 디스크/DB에 업로드되지 않습니다.
-              </p>
-              <button
-                type="button"
-                className="tb-btn tb-btn-primary"
-                style={{ marginTop: 'auto', padding: '12px 16px' }}
-                disabled={!wsConnected}
-                onClick={() => {
-                  setBannerError('');
-                  adapterRef.current?.createRoom();
-                }}
-              >
-                방 만들기 (초대 코드 생성) →
-              </button>
-            </section>
-
-            <section className="tb-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <span className="tb-badge">참여자 (파일 받는 동료)</span>
-              <h2 style={{ margin: 0, fontSize: 19 }}>🔑 초대 코드 또는 링크로 입장</h2>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                동료에게 전달받은 입장 코드(예: <code>K7MP-4X9Q</code>) 또는 초대 토큰/링크를 입력하세요. 사내 SSO 인증된 계정만 입장할 수 있습니다.
-              </p>
-              <form onSubmit={handleJoinByCode} style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-                <input
-                  aria-label="공유방 입장 코드 입력"
-                  value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value)}
-                  placeholder="입장 코드 (예: ABCD-1234) 또는 초대 링크"
-                  style={{
-                    flex: 1,
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--background-color)',
-                    color: 'var(--text-color)',
-                  }}
-                />
-                <button type="submit" className="tb-btn tb-btn-primary" disabled={!wsConnected || !joinCodeInput.trim()}>
-                  코드로 입장
-                </button>
-              </form>
-            </section>
-          </div>
-        </>
-      ) : (
-        /* Active Share Room View */
-        <>
-          <section className="fd-toolbar" aria-label="공유방 제어 및 초대 정보">
-            <div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span className="tb-badge ok">{isHost ? '방장 (호스트)' : '참여자'}</span>
-                <strong>입장 코드: <code style={{ fontSize: 15 }}>{room.joinCode}</code></strong>
-                <button
-                  type="button"
-                  className="tb-btn"
-                  style={{ padding: '4px 9px', fontSize: 12 }}
-                  onClick={() => {
-                    navigator.clipboard?.writeText(inviteUrl);
-                    setBannerInfo('보안 초대 URL이 클립보드에 복사되었습니다.');
-                  }}
-                >
-                  🔗 초대 URL 복사
-                </button>
-                <span className="tb-badge">
-                  참여자 {room.members?.length || 1}명 · 파일 {room.files?.length || 0}개
-                </span>
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 5 }}>
-                {isHost
-                  ? '전송할 파일을 선택하세요 (서버 업로드 없음). 동료가 파일 버블을 클릭하면 승인 요청이 도착합니다.'
-                  : `호스트(${room.hostUser?.name || '동료'})가 공유한 파일 버블을 클릭하면 가져가기를 요청합니다.`}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {isHost && (
-                <>
-                  <label
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontSize: 12,
-                      padding: '7px 10px',
-                      borderRadius: 8,
-                      border: '1px solid var(--border-color)',
-                      cursor: 'pointer',
-                    }}
-                    title="기본값 OFF. 켜면 이 초대방에 들어온 인증된 동료의 가져가기 요청을 즉시 승인합니다."
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(room.autoApprove)}
-                      onChange={(e) => adapterRef.current?.setAutoApprove(e.target.checked)}
-                    />
-                    <span>방 참여자 자동 승인</span>
-                  </label>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    hidden
-                    onChange={(e) => {
-                      if (e.target.files?.length) adapterRef.current?.addHostFiles(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                  <button type="button" className="tb-btn" onClick={addSampleFiles}>
-                    샘플 파일
-                  </button>
-                  <button
-                    type="button"
-                    className="tb-btn"
-                    disabled={!room.files?.length}
-                    onClick={() => adapterRef.current?.clearHostFiles()}
-                  >
-                    목록 비우기
-                  </button>
+              <div className="fd-lobby-grid">
+                <section className="tb-card fd-lobby-option">
+                  <span className="tb-badge">보내는 사람 (호스트)</span>
+                  <h2>새 공유 데스크 열기</h2>
+                  <p>
+                    일회성 8자리 입장 코드와 보안 초대 링크를 생성합니다. 수십~수백 개의 파일도 서버 업로드 없이 브라우저 메모리에서 바로 공유할 수 있습니다.
+                  </p>
                   <button
                     type="button"
                     className="tb-btn tb-btn-primary"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    ＋ 전송할 파일 선택
-                  </button>
-                  <button
-                    type="button"
-                    className="tb-btn tb-btn-danger"
-                    onClick={() => adapterRef.current?.closeRoom()}
-                  >
-                    공유 종료 (방 닫기)
-                  </button>
-                </>
-              )}
-
-              {!isHost && (
-                <button
-                  type="button"
-                  className="tb-btn"
-                  onClick={() => {
-                    adapterRef.current?.leaveRoom();
-                    setRoom(null);
-                    if (searchParams.get('room')) {
-                      searchParams.delete('room');
-                      setSearchParams(searchParams, { replace: true });
-                    }
-                  }}
-                >
-                  방 나가기
-                </button>
-              )}
-            </div>
-          </section>
-
-          {/* Host Approval Banner Queue */}
-          {isHost && pendingClaims.length > 0 && (
-            <div className="tb-card" style={{ marginTop: 14, borderColor: 'var(--primary-color)' }} role="region" aria-label="전송 승인 대기 요청">
-              <h2 style={{ margin: '0 0 10px', fontSize: 15 }}>
-                🔔 수신 승인 요청 ({pendingClaims.length}건) — 승인 전에는 파일 바이트가 전송되지 않습니다
-              </h2>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {pendingClaims.map((claim) => (
-                  <div
-                    key={claim.claimId}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      background: 'var(--card-elevated)',
-                      border: '1px solid var(--border-color)',
+                    style={{ marginTop: 'auto', padding: '12px 16px' }}
+                    onClick={() => {
+                      setBannerError('');
+                      adapterRef.current?.createRoom();
                     }}
                   >
-                    <div>
-                      <strong>{claim.requesterName}</strong>님이{' '}
-                      <strong>{claim.fileName}</strong> ({formatBytes(claim.fileSize)}) 가져가기를 요청했습니다.
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    방 만들기 (초대 코드 생성) →
+                  </button>
+                </section>
+
+                <section className="tb-card fd-lobby-option">
+                  <span className="tb-badge">받는 사람 (참여자)</span>
+                  <h2>초대 코드 또는 링크로 입장</h2>
+                  <p>
+                    동료에게 전달받은 8자리 입장 코드(예: <code>K7MP-4X9Q</code>) 또는 초대 링크를 입력해 공유 데스크로 들어갑니다.
+                  </p>
+                  <form onSubmit={handleJoinByCode} style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
+                    <input
+                      aria-label="공유방 입장 코드 입력"
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value)}
+                      placeholder="입장 코드 (예: ABCD-1234) 또는 초대 링크"
+                      className="fd-code-input"
+                    />
+                    <button type="submit" className="tb-btn tb-btn-primary" disabled={!joinCodeInput.trim()}>
+                      코드로 입장
+                    </button>
+                  </form>
+                </section>
+              </div>
+            </>
+          ) : (
+            /* Active Share Room View */
+            <>
+              <section className="fd-toolbar" aria-label="공유방 제어 및 초대 정보">
+                <div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className="tb-badge ok">{isHost ? '방장 (호스트)' : '참여자'}</span>
+                    <strong>
+                      입장 코드: <code style={{ fontSize: 15 }}>{room.joinCode}</code>
+                    </strong>
+                    <button
+                      type="button"
+                      className="tb-btn"
+                      style={{ padding: '4px 9px', fontSize: 12 }}
+                      onClick={() => {
+                        navigator.clipboard?.writeText(inviteUrl);
+                        setBannerInfo('보안 초대 URL이 클립보드에 복사되었습니다.');
+                      }}
+                    >
+                      🔗 초대 URL 복사
+                    </button>
+                    <span className="tb-badge">
+                      참여자 {room.members?.length || 1}명 · 파일 {room.files?.length || 0}개 ({formatBytes(totalRoomBytes)})
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 5 }}>
+                    {isHost
+                      ? '파일을 여러 개 선택하거나 아래 데스크에 끌어다 놓으세요. 동료가 요청하면 승인 알림이 표시됩니다.'
+                      : `호스트(${room.hostUser?.name || '동료'})의 공유 데스크입니다. 카드를 넘겨보거나 아래 목록에서 필요한 파일을 선택하세요.`}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {isHost && (
+                    <>
+                      <label
+                        className="fd-auto-approve"
+                        title="켜면 초대 코드로 입장한 동료의 파일 요청을 별도 확인 없이 즉시 승인합니다."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(room.autoApprove)}
+                          onChange={(e) => adapterRef.current?.setAutoApprove(e.target.checked)}
+                        />
+                        <span>참여자 자동 승인</span>
+                      </label>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        hidden
+                        onChange={(e) => {
+                          if (e.target.files?.length) adapterRef.current?.addHostFiles(e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button type="button" className="tb-btn" onClick={addSampleFiles}>
+                        샘플 파일
+                      </button>
+                      <button
+                        type="button"
+                        className="tb-btn"
+                        disabled={!room.files?.length}
+                        onClick={() => adapterRef.current?.clearHostFiles()}
+                      >
+                        목록 비우기
+                      </button>
                       <button
                         type="button"
                         className="tb-btn tb-btn-primary"
-                        onClick={() => handleDecision(claim, true)}
+                        onClick={() => fileInputRef.current?.click()}
                       >
-                        ✓ 전송 승인
+                        ＋ 전송할 파일 선택
                       </button>
                       <button
                         type="button"
                         className="tb-btn tb-btn-danger"
-                        onClick={() => handleDecision(claim, false)}
+                        onClick={() => adapterRef.current?.closeRoom()}
                       >
-                        거절
+                        공유 종료 (방 닫기)
                       </button>
-                    </div>
+                    </>
+                  )}
+
+                  {!isHost && (
+                    <button
+                      type="button"
+                      className="tb-btn"
+                      onClick={() => {
+                        adapterRef.current?.leaveRoom();
+                        setRoom(null);
+                        if (searchParams.get('room')) {
+                          searchParams.delete('room');
+                          setSearchParams(searchParams, { replace: true });
+                        }
+                      }}
+                    >
+                      방 나가기
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              {/* Host Approval Banner Queue (with Approve-All button when multiple files requested!) */}
+              {isHost && pendingClaims.length > 0 && (
+                <div
+                  className="tb-card fd-approval-card"
+                  role="region"
+                  aria-label="전송 승인 대기 요청"
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+                    <h2 style={{ margin: 0, fontSize: 15 }}>
+                      🔔 수신 승인 요청 ({pendingClaims.length}건) — 승인 전에는 파일이 전송되지 않습니다
+                    </h2>
+                    {pendingClaims.length > 1 && (
+                      <button type="button" className="tb-btn tb-btn-primary" onClick={handleApproveAllClaims}>
+                        ✓ 전체 일괄 승인 ({pendingClaims.length}건)
+                      </button>
+                    )}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Interactive Three.js 3D Orbital File Space */}
-          <FloatingSpace3D
-            theme={theme}
-            isHost={isHost}
-            wsFallbackActive={wsFallbackActive}
-            dragging={dragging}
-            files={room.files || []}
-            fileStatusMap={fileStatusMap}
-            selfInfo={selfInfo}
-            hostName={room.hostUser?.name}
-            otherMembers={otherMembers}
-            peerChannels={peerChannels}
-            formatBytes={formatBytes}
-            onSelectFile={handleOrbAction}
-            onRemoveFile={(fileId) => adapterRef.current?.removeHostFile(fileId)}
-            onDropFiles={(droppedFiles) => adapterRef.current?.addHostFiles(droppedFiles)}
-            onDragStateChange={setDragging}
-            orbRefs={orbRefs}
-            peerRefs={peerRefs}
-            prefersReducedMotion={prefersReducedMotion}
-          />
-
-          {/* Accessible File List + Real-Time Byte Progress & Integrity Panel */}
-          <div className="fd-bottom-grid">
-            <section className="tb-card">
-              <h2 style={{ margin: '0 0 12px', fontSize: 15 }}>
-                공유방 파일 목록 ({room.files?.length || 0}개 · 키보드/모바일 접근 지원)
-              </h2>
-              {(!room.files || room.files.length === 0) ? (
-                <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>게시된 파일이 없습니다.</div>
-              ) : (
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {room.files.map((f) => {
-                    const st = fileStatusMap[f.fileId];
-                    return (
-                      <div
-                        key={f.fileId}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '9px 12px',
-                          borderRadius: 10,
-                          background: 'var(--card-elevated)',
-                          border: '1px solid var(--border-color)',
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {fileEmoji(f.name)} {f.name}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                            {formatBytes(f.size)}
-                            {f.sha256 ? ` · SHA-256: ${f.sha256.slice(0, 12)}…` : ''}
-                          </div>
+                  <div className="fd-approval-list">
+                    {pendingClaims.map((claim) => (
+                      <div key={claim.claimId} className="fd-approval-item">
+                        <div className="fd-approval-text">
+                          <strong>{claim.requesterName}</strong>님이{' '}
+                          <strong title={claim.fileName}>{claim.fileName}</strong> ({formatBytes(claim.fileSize)}) 전송을 요청했습니다.
                         </div>
-
-                        {!isHost ? (
+                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                           <button
                             type="button"
                             className="tb-btn tb-btn-primary"
-                            disabled={
-                              st && ['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring'].includes(st.status)
-                            }
-                            onClick={() => handleOrbAction(f)}
+                            onClick={() => handleDecision(claim, true)}
                           >
-                            {st?.status === 'awaiting-approval'
-                              ? '승인 대기 중'
-                              : st?.status === 'transferring'
-                              ? `전송 ${st.percent}%`
-                              : '가져가기 요청'}
+                            ✓ 전송 승인
                           </button>
-                        ) : (
                           <button
                             type="button"
-                            className="tb-btn"
-                            onClick={() => adapterRef.current?.removeHostFile(f.fileId)}
+                            className="tb-btn tb-btn-danger"
+                            onClick={() => handleDecision(claim, false)}
                           >
-                            제거
+                            거절
                           </button>
-                        )}
+                        </div>
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               )}
-            </section>
 
-            <section className="tb-card">
-              <h2 style={{ margin: '0 0 12px', fontSize: 15 }}>실시간 전송 상태 및 연결 경로</h2>
-              {activeTransferList.length === 0 ? (
-                <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                  아직 시작된 파일 전송이 없습니다. 승인 전에는 진행률이나 완료 애니메이션이 작동하지 않습니다.
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gap: 10, maxHeight: 260, overflowY: 'auto' }}>
-                  {activeTransferList.map((t) => (
-                    <div
-                      key={t.claimId}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: 10,
-                        background: 'var(--card-elevated)',
-                        border: '1px solid var(--border-color)',
-                        fontSize: 12,
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                        <strong>{t.fileName || t.fileId}</strong>
-                        <span
-                          className={`tb-badge ${
-                            t.status === 'completed'
-                              ? 'ok'
-                              : t.status === 'failed' || t.status === 'rejected'
-                              ? 'danger'
-                              : 'warn'
-                          }`}
-                        >
-                          {t.status === 'awaiting-approval' && '호스트 승인 대기'}
-                          {t.status === 'approved' && '수락됨'}
-                          {t.status === 'queued' && `대기열 #${t.queuePosition}`}
-                          {t.status === 'connecting' && 'P2P 연결 중'}
-                          {t.status === 'transferring' && `전송 ${t.percent}%`}
-                          {t.status === 'completed' && '전송 완료 ✓'}
-                          {t.status === 'rejected' && '요청 거절됨'}
-                          {t.status === 'failed' && '전송 실패/중단'}
-                        </span>
-                      </div>
+              {/* Apple Studio Desk & 3D Cover Flow Tray */}
+              <FloatingSpace3D
+                theme={theme}
+                isHost={isHost}
+                wsFallbackActive={wsFallbackActive}
+                dragging={dragging}
+                files={room.files || []}
+                activeCategory={activeCategory}
+                onCategoryChange={setActiveCategory}
+                focusedFileId={focusedFileId}
+                onFocusFile={setFocusedFileId}
+                fileStatusMap={fileStatusMap}
+                selfInfo={selfInfo}
+                hostName={room.hostUser?.name}
+                otherMembers={otherMembers}
+                peerChannels={peerChannels}
+                formatBytes={formatBytes}
+                onSelectFile={handleOrbAction}
+                onRemoveFile={(fileId) => adapterRef.current?.removeHostFile(fileId)}
+                onDropFiles={(droppedFiles) => adapterRef.current?.addHostFiles(droppedFiles)}
+                onDragStateChange={setDragging}
+              />
 
-                      <div style={{ color: 'var(--text-secondary)', marginTop: 4, fontSize: 11 }}>
-                        경로: {transportLabel(t.transport)}
-                        {t.totalBytes > 0 && (
-                          <> · {formatBytes(t.bytesTransferred || 0)} / {formatBytes(t.totalBytes)}</>
-                        )}
-                      </div>
+              {/* Scalable Finder-Style File List (handles 100+ files & 200-char filenames with zero overflow!) + Real-Time Transfer Panel */}
+              <div className="fd-bottom-grid">
+                <section className="tb-card fd-files-panel">
+                  <div className="fd-panel-header">
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: 15 }}>
+                        공유 파일 목록 ({filteredListFiles.length}
+                        {filteredListFiles.length !== (room.files?.length || 0) ? ` / 전체 ${room.files?.length || 0}` : ''}개)
+                      </h2>
+                    </div>
 
-                      <div
-                        className="fd-progress-track"
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={t.percent || 0}
-                      >
-                        <span className="fd-progress-fill" style={{ width: `${t.percent || 0}%` }} />
-                      </div>
-
-                      {t.sha256Verified && (
-                        <div style={{ color: 'var(--success-color)', fontSize: 11, marginTop: 4 }}>
-                          ✓ 수신 바이트 SHA-256 무결성 일치 확인 ({t.sha256?.slice(0, 16)}…)
-                        </div>
+                    <div className="fd-panel-tools">
+                      {(room.files?.length || 0) > 4 && (
+                        <input
+                          type="search"
+                          value={fileQuery}
+                          onChange={(e) => setFileQuery(e.target.value)}
+                          placeholder="파일명 검색…"
+                          aria-label="공유 파일 검색"
+                          className="fd-file-search"
+                        />
                       )}
-                      {t.error && (
-                        <div style={{ color: 'var(--danger-color)', fontSize: 11, marginTop: 4 }}>
-                          {t.error}
-                        </div>
+                      {!isHost && filteredListFiles.length > 1 && (
+                        <button
+                          type="button"
+                          className="tb-btn"
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                          onClick={handleRequestAllVisible}
+                        >
+                          전체 받기 요청
+                        </button>
                       )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
+                  </div>
+
+                  {filteredListFiles.length === 0 ? (
+                    <div className="fd-empty-list">
+                      {(room.files?.length || 0) === 0
+                        ? '아직 올려둔 파일이 없습니다.'
+                        : '검색 조건에 맞는 파일이 없습니다.'}
+                    </div>
+                  ) : (
+                    <div className="fd-file-scroll" role="list">
+                      {filteredListFiles.map((f) => {
+                        const st = fileStatusMap[f.fileId];
+                        const meta = getFileStyleMeta(f.name);
+                        const isFocused = f.fileId === focusedFileId;
+                        const busy =
+                          st && ['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring'].includes(st.status);
+
+                        return (
+                          <div
+                            key={f.fileId}
+                            role="listitem"
+                            className={`fd-orb fd-file-row ${isFocused ? 'focused' : ''} ${!isHost ? 'interactive' : ''}`}
+                            onMouseEnter={() => setFocusedFileId(f.fileId)}
+                            onClick={(e) => {
+                              if (e.target.closest('button')) return;
+                              if (!isHost) {
+                                handleOrbAction(f);
+                              } else {
+                                setFocusedFileId(f.fileId);
+                              }
+                            }}
+                          >
+                            <span
+                              className="fd-row-ext"
+                              style={{ '--ext-color': meta.hex }}
+                              aria-hidden="true"
+                            >
+                              {meta.badge}
+                            </span>
+
+                            <div className="fd-row-main">
+                              <div className="fd-row-title" title={f.name}>
+                                {f.name}
+                              </div>
+                              <div className="fd-row-sub">
+                                {formatBytes(f.size)}
+                                {f.sha256 ? ` · SHA-256 ${f.sha256.slice(0, 10)}…` : ''}
+                              </div>
+                            </div>
+
+                            <div className="fd-row-action">
+                              {!isHost ? (
+                                <button
+                                  type="button"
+                                  className="tb-btn tb-btn-primary fd-row-btn"
+                                  disabled={busy}
+                                  onClick={() => handleOrbAction(f)}
+                                >
+                                  {st?.status === 'awaiting-approval'
+                                    ? '승인 대기'
+                                    : st?.status === 'queued'
+                                    ? `대기 #${st.queuePosition}`
+                                    : st?.status === 'transferring'
+                                    ? `${st.percent}%`
+                                    : st?.status === 'completed'
+                                    ? '완료 ✓'
+                                    : '받기'}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="tb-btn fd-row-btn"
+                                  aria-label={`${f.name} 목록에서 제거`}
+                                  onClick={() => adapterRef.current?.removeHostFile(f.fileId)}
+                                >
+                                  제거
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                <section className="tb-card fd-transfer-panel">
+                  <h2 style={{ margin: '0 0 12px', fontSize: 15 }}>실시간 전송 상태 및 연결 경로</h2>
+                  {activeTransferList.length === 0 ? (
+                    <div className="fd-empty-list">
+                      아직 시작된 파일 전송이 없습니다. 동료가 요청하고 호스트가 승인하면 P2P 전송 진행률이 표시됩니다.
+                    </div>
+                  ) : (
+                    <div className="fd-transfer-scroll">
+                      {activeTransferList.map((t) => (
+                        <div key={t.claimId} className="fd-transfer-card">
+                          <div className="fd-transfer-top">
+                            <strong className="fd-transfer-name" title={t.fileName || t.fileId}>
+                              {t.fileName || t.fileId}
+                            </strong>
+                            <span
+                              className={`tb-badge ${
+                                t.status === 'completed'
+                                  ? 'ok'
+                                  : t.status === 'failed' || t.status === 'rejected'
+                                  ? 'danger'
+                                  : 'warn'
+                              }`}
+                            >
+                              {t.status === 'awaiting-approval' && '승인 대기'}
+                              {t.status === 'approved' && '수락됨'}
+                              {t.status === 'queued' && `대기열 #${t.queuePosition}`}
+                              {t.status === 'connecting' && 'P2P 연결 중'}
+                              {t.status === 'transferring' && `전송 ${t.percent}%`}
+                              {t.status === 'completed' && '전송 완료 ✓'}
+                              {t.status === 'rejected' && '거절됨'}
+                              {t.status === 'failed' && '실패/중단'}
+                            </span>
+                          </div>
+
+                          <div className="fd-transfer-meta">
+                            경로: {transportLabel(t.transport)}
+                            {t.totalBytes > 0 && (
+                              <> · {formatBytes(t.bytesTransferred || 0)} / {formatBytes(t.totalBytes)}</>
+                            )}
+                          </div>
+
+                          <div
+                            className="fd-progress-track"
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={t.percent || 0}
+                          >
+                            <span className="fd-progress-fill" style={{ width: `${t.percent || 0}%` }} />
+                          </div>
+
+                          {t.sha256Verified && (
+                            <div style={{ color: 'var(--success-color)', fontSize: 11, marginTop: 4 }}>
+                              ✓ 수신 바이트 SHA-256 무결성 일치 확인 ({t.sha256?.slice(0, 16)}…)
+                            </div>
+                          )}
+                          {t.error && (
+                            <div style={{ color: 'var(--danger-color)', fontSize: 11, marginTop: 4 }}>
+                              {t.error}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </>
+          )}
         </>
       )}
 
-      {/* Receiver's already-completed downloads remain available even after Host closes room! */}
+      {/* Receiver's already-completed downloads remain available even after Host closes room */}
       {completedDownloads.length > 0 && (
         <section className="tb-card" style={{ marginTop: 16 }}>
           <h2 style={{ margin: '0 0 10px', fontSize: 15 }}>
@@ -860,6 +975,7 @@ export default function FloatingDropFeature() {
                 href={d.blobUrl}
                 download={d.fileName}
                 className="tb-btn"
+                style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
                 💾 {d.fileName} ({formatBytes(d.fileSize)}{d.sha256Verified ? ' · SHA-256 ✓' : ''}) 다시 저장
               </a>

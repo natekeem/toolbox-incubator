@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous uppercase alphanumeric
-const MAX_FILES_PER_ROOM = 20;
+const MAX_FILES_PER_ROOM = 500;
 const MAX_FILE_BYTES_DEFAULT = 100 * 1024 * 1024; // 100 MB test/policy guard (configurable)
 
 function generateJoinCode() {

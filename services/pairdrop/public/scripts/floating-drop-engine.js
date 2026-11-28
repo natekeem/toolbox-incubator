@@ -580,7 +580,7 @@
     async addHostFiles(fileList) {
       const incoming = Array.from(fileList || []);
       for (const file of incoming) {
-        if (state.localFiles.size >= 20) break;
+        if (state.localFiles.size >= 500) break;
         const fileId = 'f_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
         const sha256 = await sha256Hex(file);
         state.localFiles.set(fileId, {

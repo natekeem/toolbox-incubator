@@ -1,117 +1,227 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-function getFileVisualSpec(name = '') {
+export function classifyFileCategory(name = '') {
   const ext = (name.split('.').pop() || '').toLowerCase();
-  if (['pdf', 'doc', 'docx', 'ppt', 'pptx', 'hwp', 'txt', 'md'].includes(ext)) {
-    return { kind: 'DOC', color: 0x60a5fa, emissive: 0x1d4ed8, accent: '#60a5fa', shape: 'octa' };
-  }
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'mov', 'webm'].includes(ext)) {
-    return { kind: 'MEDIA', color: 0xa78bfa, emissive: 0x5b21b6, accent: '#a78bfa', shape: 'dodeca' };
-  }
-  if (['xls', 'xlsx', 'csv', 'json', 'parquet', 'sql'].includes(ext)) {
-    return { kind: 'DATA', color: 0x34d399, emissive: 0x047857, accent: '#34d399', shape: 'icosa' };
-  }
-  if (['zip', '7z', 'rar', 'gz', 'tar', 'tgz'].includes(ext)) {
-    return { kind: 'ARC', color: 0xfbbf24, emissive: 0xb45309, accent: '#fbbf24', shape: 'box' };
-  }
-  return { kind: 'BIN', color: 0x38bdf8, emissive: 0x0369a1, accent: '#38bdf8', shape: 'icosa' };
+  if (['pdf', 'doc', 'docx', 'ppt', 'pptx', 'hwp', 'hwpx', 'txt', 'md', 'rtf'].includes(ext)) return '문서';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'mp4', 'mov', 'webm', 'mp3', 'wav'].includes(ext)) return '미디어';
+  if (['xls', 'xlsx', 'csv', 'tsv', 'json', 'xml', 'yaml', 'yml', 'sql', 'parquet'].includes(ext)) return '데이터';
+  return '압축·기타';
 }
 
-function createSoftParticleTexture() {
+export function getFileStyleMeta(name = '') {
+  const rawExt = (name.split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
+  const ext = rawExt.toLowerCase();
+  if (ext === 'pdf') {
+    return { badge: 'PDF', category: '문서', hex: '#ef4444', soft: '#fee2e2', threeColor: 0xef4444 };
+  }
+  if (['doc', 'docx', 'hwp', 'hwpx', 'txt', 'md', 'rtf'].includes(ext)) {
+    return { badge: rawExt, category: '문서', hex: '#3b82f6', soft: '#dbeafe', threeColor: 0x3b82f6 };
+  }
+  if (['ppt', 'pptx'].includes(ext)) {
+    return { badge: rawExt, category: '문서', hex: '#f97316', soft: '#ffedd5', threeColor: 0xf97316 };
+  }
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'mov', 'webm'].includes(ext)) {
+    return { badge: rawExt, category: '미디어', hex: '#8b5cf6', soft: '#ede9fe', threeColor: 0x8b5cf6 };
+  }
+  if (['xls', 'xlsx', 'csv', 'tsv', 'json', 'sql'].includes(ext)) {
+    return { badge: rawExt, category: '데이터', hex: '#10b981', soft: '#d1fae5', threeColor: 0x10b981 };
+  }
+  if (['zip', '7z', 'rar', 'gz', 'tar', 'tgz'].includes(ext)) {
+    return { badge: rawExt, category: '압축·기타', hex: '#f59e0b', soft: '#fef3c7', threeColor: 0xf59e0b };
+  }
+  return { badge: rawExt || 'BIN', category: '압축·기타', hex: '#0ea5e9', soft: '#e0f2fe', threeColor: 0x0ea5e9 };
+}
+
+function middleEllipsis(str = '', maxLen = 24) {
+  if (str.length <= maxLen) return str;
+  const keepFront = Math.ceil((maxLen - 1) * 0.58);
+  const keepBack = Math.floor((maxLen - 1) * 0.42);
+  return `${str.slice(0, keepFront)}…${str.slice(-keepBack)}`;
+}
+
+/**
+ * Paints a high-DPI tactile Apple-style document/parcel card texture for Three.js Cover Flow.
+ */
+function buildCardCanvasTexture(file, formatBytes, isLight) {
+  const meta = getFileStyleMeta(file.name);
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
+  c.width = 512;
+  c.height = 672;
   const g = c.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.28, 'rgba(190,225,255,0.82)');
-  grad.addColorStop(0.68, 'rgba(96,165,250,0.22)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+  // Card paper surface
+  const bgGrad = g.createLinearGradient(0, 0, 0, c.height);
+  if (isLight) {
+    bgGrad.addColorStop(0, '#ffffff');
+    bgGrad.addColorStop(1, '#f4f7fb');
+  } else {
+    bgGrad.addColorStop(0, '#1e2738');
+    bgGrad.addColorStop(1, '#151d2c');
+  }
+  g.fillStyle = bgGrad;
+  g.beginPath();
+  g.roundRect(8, 8, c.width - 16, c.height - 16, 36);
+  g.fill();
+
+  // Subtle card border
+  g.strokeStyle = isLight ? 'rgba(148, 163, 184, 0.42)' : 'rgba(148, 182, 245, 0.24)';
+  g.lineWidth = 3;
+  g.stroke();
+
+  // Top accent header pill
+  g.fillStyle = meta.hex;
+  g.beginPath();
+  g.roundRect(44, 46, 118, 44, 14);
+  g.fill();
+
+  g.fillStyle = '#ffffff';
+  g.font = '800 22px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(meta.badge, 103, 69);
+
+  // Subtle category label on top-right
+  g.textAlign = 'right';
+  g.fillStyle = isLight ? '#64748b' : '#94a3b8';
+  g.font = '600 20px -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif';
+  g.fillText(meta.category, c.width - 46, 68);
+
+  // Center tactile preview motif by category
+  const previewTop = 132;
+  const previewH = 310;
+  g.fillStyle = isLight ? '#eef3f9' : 'rgba(15, 23, 42, 0.58)';
+  g.beginPath();
+  g.roundRect(44, previewTop, c.width - 88, previewH, 22);
+  g.fill();
+
+  if (meta.category === '문서') {
+    // Crisp editorial document lines
+    g.fillStyle = meta.hex;
+    g.globalAlpha = 0.22;
+    g.fillRect(76, previewTop + 38, 190, 16);
+    g.globalAlpha = 1;
+    const lineColor = isLight ? '#cbd5e1' : '#334155';
+    g.fillStyle = lineColor;
+    [82, 114, 146, 178, 210, 242].forEach((dy, i) => {
+      const w = i === 5 ? 180 : i % 2 === 0 ? 356 : 312;
+      g.beginPath();
+      g.roundRect(76, previewTop + dy, w, 12, 6);
+      g.fill();
+    });
+  } else if (meta.category === '미디어') {
+    // Sleek framed artwork / mountains & sun motif
+    const artGrad = g.createLinearGradient(44, previewTop, c.width - 44, previewTop + previewH);
+    artGrad.addColorStop(0, isLight ? '#ddd6fe' : '#312e81');
+    artGrad.addColorStop(1, isLight ? '#bae6fd' : '#0f172a');
+    g.fillStyle = artGrad;
+    g.beginPath();
+    g.roundRect(62, previewTop + 18, c.width - 124, previewH - 36, 16);
+    g.fill();
+
+    g.fillStyle = isLight ? '#a78bfa' : '#818cf8';
+    g.beginPath();
+    g.arc(150, previewTop + 98, 28, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = isLight ? 'rgba(99, 102, 241, 0.35)' : 'rgba(129, 140, 248, 0.32)';
+    g.beginPath();
+    g.moveTo(62, previewTop + previewH - 18);
+    g.lineTo(190, previewTop + 145);
+    g.lineTo(300, previewTop + 225);
+    g.lineTo(365, previewTop + 170);
+    g.lineTo(c.width - 62, previewTop + previewH - 18);
+    g.closePath();
+    g.fill();
+  } else if (meta.category === '데이터') {
+    // Clean spreadsheet grid & mini bar chart
+    const barColors = ['#10b981', '#34d399', '#059669', '#6ee7b7', '#10b981'];
+    const heights = [96, 154, 122, 198, 168];
+    heights.forEach((bh, i) => {
+      g.fillStyle = barColors[i];
+      g.globalAlpha = 0.82;
+      g.beginPath();
+      g.roundRect(96 + i * 68, previewTop + 252 - bh, 42, bh, 8);
+      g.fill();
+    });
+    g.globalAlpha = 1;
+  } else {
+    // Tactile parcel strap motif
+    g.strokeStyle = meta.hex;
+    g.globalAlpha = 0.45;
+    g.lineWidth = 10;
+    g.beginPath();
+    g.moveTo(c.width / 2, previewTop + 26);
+    g.lineTo(c.width / 2, previewTop + previewH - 26);
+    g.moveTo(74, previewTop + previewH / 2);
+    g.lineTo(c.width - 74, previewTop + previewH / 2);
+    g.stroke();
+    g.globalAlpha = 1;
+
+    g.fillStyle = isLight ? '#ffffff' : '#1e293b';
+    g.beginPath();
+    g.roundRect(c.width / 2 - 44, previewTop + previewH / 2 - 44, 88, 88, 20);
+    g.fill();
+    g.strokeStyle = meta.hex;
+    g.lineWidth = 4;
+    g.stroke();
+  }
+
+  // Bottom typography: clean truncated filename + size
+  g.textAlign = 'left';
+  g.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+  g.font = '700 26px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif';
+  g.fillText(middleEllipsis(file.name, 21), 46, 506);
+
+  g.fillStyle = isLight ? '#64748b' : '#94a3b8';
+  g.font = '500 22px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif';
+  g.fillText(formatBytes(file.size), 46, 552);
+
+  // Bottom subtle divider & P2P ready tag
+  g.fillStyle = isLight ? '#cbd5e1' : 'rgba(148, 163, 184, 0.25)';
+  g.fillRect(46, 588, c.width - 92, 2);
+
+  g.fillStyle = meta.hex;
+  g.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif';
+  g.fillText('DIRECT P2P OBJECT', 46, 622);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createContactShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.46)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.18)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
+  g.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
   tex.needsUpdate = true;
   return tex;
 }
 
-function makeOrbitRing(radius, segments, colorHex, opacity, tiltX = 0, tiltZ = 0) {
-  const pts = [];
-  for (let i = 0; i <= segments; i++) {
-    const theta = (i / segments) * Math.PI * 2;
-    pts.push(new THREE.Vector3(Math.cos(theta) * radius, 0, Math.sin(theta) * radius));
-  }
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const mat = new THREE.LineBasicMaterial({
-    color: colorHex,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-  });
-  const line = new THREE.LineLoop(geo, mat);
-  line.rotation.x = tiltX;
-  line.rotation.z = tiltZ;
-  return line;
-}
-
-function FileBadgeIcon({ kind, accent }) {
-  return (
-    <span
-      className="fd3d-orb-badge"
-      style={{
-        '--orb-accent': accent,
-      }}
-      aria-hidden="true"
-    >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        {kind === 'DOC' && (
-          <>
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="8" y1="13" x2="16" y2="13" />
-            <line x1="8" y1="17" x2="13" y2="17" />
-          </>
-        )}
-        {kind === 'MEDIA' && (
-          <>
-            <rect x="3" y="3" width="18" height="18" rx="3" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-            <polyline points="21 15 16 10 5 21" />
-          </>
-        )}
-        {kind === 'DATA' && (
-          <>
-            <ellipse cx="12" cy="5" rx="8" ry="3" />
-            <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
-            <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
-          </>
-        )}
-        {kind === 'ARC' && (
-          <>
-            <path d="M21 8v13H3V8" />
-            <rect x="1" y="3" width="22" height="5" rx="1" />
-            <line x1="10" y1="12" x2="14" y2="12" />
-          </>
-        )}
-        {kind === 'BIN' && (
-          <>
-            <path d="M12 2L2 7l10 5 10-5-10-5z" />
-            <path d="M2 17l10 5 10-5" />
-            <path d="M2 12l10 5 10-5" />
-          </>
-        )}
-      </svg>
-      <small>{kind}</small>
-    </span>
-  );
-}
-
+/**
+ * Apple Finder Cover Flow × Studio Desk 3D View
+ * Calm, grounded, tactile, zero jitter, and scales effortlessly from 1 to 500+ files.
+ */
 export default function FloatingSpace3D({
   theme = 'dark',
   isHost,
   wsFallbackActive,
   dragging,
   files = [],
+  activeCategory = '전체',
+  onCategoryChange,
+  focusedFileId,
+  onFocusFile,
   fileStatusMap = {},
   selfInfo,
   hostName,
@@ -122,67 +232,72 @@ export default function FloatingSpace3D({
   onRemoveFile,
   onDropFiles,
   onDragStateChange,
-  orbRefs,
-  peerRefs,
-  prefersReducedMotion = false,
 }) {
   const stageRef = useRef(null);
   const canvasHostRef = useRef(null);
-  const [hoveredFileId, setHoveredFileId] = useState(null);
-  const [pausedOrbit, setPausedOrbit] = useState(false);
   const [webglReady, setWebglReady] = useState(true);
 
-  // Live mutable state read inside requestAnimationFrame without recreating the WebGL context
-  const liveStateRef = useRef({
+  const categoryCounts = useMemo(() => {
+    const counts = { 전체: files.length, 문서: 0, 미디어: 0, 데이터: 0, '압축·기타': 0 };
+    for (const f of files) {
+      const cat = classifyFileCategory(f.name);
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [files]);
+
+  const stageFiles = useMemo(() => {
+    if (activeCategory === '전체') return files;
+    return files.filter((f) => classifyFileCategory(f.name) === activeCategory);
+  }, [files, activeCategory]);
+
+  const focusedIndex = useMemo(() => {
+    if (!stageFiles.length) return 0;
+    const idx = stageFiles.findIndex((f) => f.fileId === focusedFileId);
+    return idx >= 0 ? idx : 0;
+  }, [stageFiles, focusedFileId]);
+
+  const focusedFile = stageFiles[focusedIndex] || null;
+  const focusedStatus = focusedFile ? fileStatusMap[focusedFile.fileId] : null;
+  const focusedMeta = focusedFile ? getFileStyleMeta(focusedFile.name) : null;
+
+  const stepFocus = useCallback(
+    (delta) => {
+      if (!stageFiles.length) return;
+      const next = Math.max(0, Math.min(stageFiles.length - 1, focusedIndex + delta));
+      if (stageFiles[next]) onFocusFile?.(stageFiles[next].fileId);
+    },
+    [stageFiles, focusedIndex, onFocusFile]
+  );
+
+  // Active transfer state for smooth 3D courier sheet animation across the desk
+  const activeTransfer = useMemo(() => {
+    return Object.values(fileStatusMap).find((t) =>
+      t && ['transferring', 'connecting', 'approved'].includes(t.status)
+    ) || null;
+  }, [fileStatusMap]);
+
+  const liveRef = useRef({
     theme,
     isHost,
-    files,
+    stageFiles,
+    focusedIndex,
     fileStatusMap,
-    otherMembers,
-    peerChannels,
-    hoveredFileId,
-    pausedOrbit,
+    activeTransfer,
     dragging,
   });
 
   useEffect(() => {
-    liveStateRef.current = {
+    liveRef.current = {
       theme,
       isHost,
-      files,
+      stageFiles,
+      focusedIndex,
       fileStatusMap,
-      otherMembers,
-      peerChannels,
-      hoveredFileId,
-      pausedOrbit,
+      activeTransfer,
       dragging,
     };
-  }, [theme, isHost, files, fileStatusMap, otherMembers, peerChannels, hoveredFileId, pausedOrbit, dragging]);
-
-  const cameraRigRef = useRef({
-    targetAzimuth: 0.32,
-    azimuth: 0.32,
-    targetPolar: 1.06,
-    polar: 1.06,
-    targetRadius: 12.2,
-    radius: 12.2,
-    pointerX: 0,
-    pointerY: 0,
-    isDraggingOrbit: false,
-    dragMoved: false,
-    startX: 0,
-    startY: 0,
-  });
-
-  const resetCameraView = useCallback(() => {
-    const rig = cameraRigRef.current;
-    rig.targetAzimuth = 0.32;
-    rig.targetPolar = 1.06;
-    rig.targetRadius = 12.2;
-  }, []);
-
-  const visibleFiles = useMemo(() => (files || []).slice(0, 10), [files]);
-  const visiblePeers = useMemo(() => (otherMembers || []).slice(0, 4), [otherMembers]);
+  }, [theme, isHost, stageFiles, focusedIndex, fileStatusMap, activeTransfer, dragging]);
 
   useEffect(() => {
     const hostEl = canvasHostRef.current;
@@ -203,328 +318,129 @@ export default function FloatingSpace3D({
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.06;
     hostEl.innerHTML = '';
     hostEl.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
+    camera.position.set(0, 1.55, 8.6);
+    camera.lookAt(0, 0.15, 0);
 
-    // Studio 3-point lighting for crisp specular facets
-    const ambientLight = new THREE.AmbientLight(0x9ec5ff, 0.85);
-    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 2.2);
-    keyLight.position.set(8, 13, 9);
-    const rimLight = new THREE.PointLight(0x6366f1, 2.6, 28);
-    rimLight.position.set(-9, -4, -7);
-    const corePointLight = new THREE.PointLight(0x38bdf8, 2.4, 20);
-    corePointLight.position.set(0, 0.4, 0);
-    scene.add(ambientLight, keyLight, rimLight, corePointLight);
+    // Calm Apple Studio softbox lighting
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.25);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65);
+    keyLight.position.set(4.5, 8.5, 6.5);
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    fillLight.position.set(-6, 4, 4);
+    scene.add(hemiLight, keyLight, fillLight);
 
-    // Root world group
-    const worldGroup = new THREE.Group();
-    scene.add(worldGroup);
+    // Architectural Studio Desk Surface & Subtle Tray Rim
+    const deskGroup = new THREE.Group();
+    scene.add(deskGroup);
 
-    // 1. Central Gravity Core (Crystalline Relay Hub + Counter-Rotating Gyro Rings)
-    const coreGroup = new THREE.Group();
-    worldGroup.add(coreGroup);
-
-    const coreInnerGeo = new THREE.IcosahedronGeometry(0.92, 1);
-    const coreInnerMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      emissive: 0x1d4ed8,
-      emissiveIntensity: 0.65,
+    const deskGeo = new THREE.CylinderGeometry(6.8, 7.1, 0.16, 72);
+    const deskMat = new THREE.MeshStandardMaterial({
+      color: 0x131c2e,
       metalness: 0.25,
-      roughness: 0.14,
-      transmission: 0.35,
-      thickness: 1.2,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.1,
+      roughness: 0.62,
     });
-    const coreMesh = new THREE.Mesh(coreInnerGeo, coreInnerMat);
-    coreGroup.add(coreMesh);
+    const deskMesh = new THREE.Mesh(deskGeo, deskMat);
+    deskMesh.position.set(0, -1.28, -0.4);
+    deskMesh.scale.set(1.35, 1, 0.62);
+    deskGroup.add(deskMesh);
 
-    const coreWireGeo = new THREE.IcosahedronGeometry(1.18, 1);
-    const coreWireMat = new THREE.MeshBasicMaterial({
-      color: 0x93c5fd,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.28,
-    });
-    const coreWire = new THREE.Mesh(coreWireGeo, coreWireMat);
-    coreGroup.add(coreWire);
-
-    const gyroMat1 = new THREE.MeshStandardMaterial({
+    const rimGeo = new THREE.TorusGeometry(6.82, 0.018, 12, 96);
+    const rimMat = new THREE.MeshBasicMaterial({
       color: 0x60a5fa,
-      emissive: 0x2563eb,
-      emissiveIntensity: 0.5,
-      metalness: 0.7,
-      roughness: 0.25,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.22,
     });
-    const gyroRing1 = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.022, 16, 96), gyroMat1);
-    gyroRing1.rotation.x = Math.PI * 0.42;
-    coreGroup.add(gyroRing1);
+    const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+    rimMesh.rotation.x = Math.PI * 0.5;
+    rimMesh.position.set(0, -1.20, -0.4);
+    rimMesh.scale.set(1.35, 0.62, 1);
+    deskGroup.add(rimMesh);
 
-    const gyroMat2 = new THREE.MeshStandardMaterial({
-      color: 0xa78bfa,
-      emissive: 0x4f46e5,
-      emissiveIntensity: 0.45,
-      metalness: 0.7,
-      roughness: 0.3,
+    // Cover Flow 3D Cards + Left/Right Overflow Stack Decks (handles 100+ files at 60fps!)
+    const cardsGroup = new THREE.Group();
+    const stacksGroup = new THREE.Group();
+    const transferGroup = new THREE.Group();
+    scene.add(cardsGroup, stacksGroup, transferGroup);
+
+    const cardWidth = 1.62;
+    const cardHeight = 2.12;
+    const cardDepth = 0.042;
+    const cardGeo = new THREE.BoxGeometry(cardWidth, cardHeight, cardDepth);
+    const shadowGeo = new THREE.PlaneGeometry(2.15, 0.72);
+    const shadowTex = createContactShadowTexture();
+    const shadowBaseMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
       transparent: true,
-      opacity: 0.52,
-    });
-    const gyroRing2 = new THREE.Mesh(new THREE.TorusGeometry(1.86, 0.016, 16, 96), gyroMat2);
-    gyroRing2.rotation.x = Math.PI * 0.62;
-    gyroRing2.rotation.y = Math.PI * 0.22;
-    coreGroup.add(gyroRing2);
-
-    // 2. Concentric 3D Orbital Planes
-    const orbitGroup = new THREE.Group();
-    const ringRadii = [3.1, 4.45, 5.85, 7.2];
-    const orbitRings = ringRadii.map((r, idx) => {
-      const ring = makeOrbitRing(
-        r,
-        128,
-        idx % 2 === 0 ? 0x60a5fa : 0x818cf8,
-        0.22 - idx * 0.032,
-        idx === 1 ? 0.08 : idx === 2 ? -0.06 : 0,
-        idx === 1 ? -0.05 : 0.04
-      );
-      orbitGroup.add(ring);
-      return ring;
-    });
-    worldGroup.add(orbitGroup);
-
-    // 3. Ambient 3D Spatial Star/Dust Field
-    const particleTex = createSoftParticleTexture();
-    const starCount = 260;
-    const starPositions = new Float32Array(starCount * 3);
-    const starColors = new Float32Array(starCount * 3);
-    const cA = new THREE.Color(0x93c5fd);
-    const cB = new THREE.Color(0xc4b5fd);
-    const cC = new THREE.Color(0x6ee7b7);
-    for (let i = 0; i < starCount; i++) {
-      const r = 2.4 + Math.random() * 11.5;
-      const theta = Math.random() * Math.PI * 2;
-      const ySpread = (Math.random() - 0.5) * 5.2;
-      starPositions[i * 3] = Math.cos(theta) * r;
-      starPositions[i * 3 + 1] = ySpread;
-      starPositions[i * 3 + 2] = Math.sin(theta) * r;
-      const pick = i % 5 === 0 ? cC : i % 2 === 0 ? cA : cB;
-      starColors[i * 3] = pick.r;
-      starColors[i * 3 + 1] = pick.g;
-      starColors[i * 3 + 2] = pick.b;
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-    const starMat = new THREE.PointsMaterial({
-      size: 0.19,
-      map: particleTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.72,
+      opacity: 0.42,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
-    const starField = new THREE.Points(starGeo, starMat);
-    worldGroup.add(starField);
 
-    // 4. Dynamic File Polyhedra & Peer Satellite Beacons & Active P2P Beams
-    const filesGroup = new THREE.Group();
-    const peersGroup = new THREE.Group();
-    const beamsGroup = new THREE.Group();
-    worldGroup.add(filesGroup, peersGroup, beamsGroup);
+    // Left & Right physical paper stack piles when total files exceed the visible Cover Flow window
+    const makeStackPile = (side) => {
+      const grp = new THREE.Group();
+      const sheets = [];
+      for (let i = 0; i < 6; i++) {
+        const m = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          roughness: 0.42,
+          metalness: 0.1,
+        });
+        const s = new THREE.Mesh(cardGeo, m);
+        s.position.set(i * side * 0.035, i * 0.018, -i * 0.055);
+        s.rotation.y = side * -0.68;
+        grp.add(s);
+        sheets.push(s);
+      }
+      grp.position.set(side * 4.55, -0.1, -1.55);
+      grp.visible = false;
+      stacksGroup.add(grp);
+      return { grp, sheets };
+    };
+    const leftPile = makeStackPile(-1);
+    const rightPile = makeStackPile(1);
 
-    const fileMeshMap = new Map(); // fileId -> { group, crystal, halo, tetherLine, baseAngle, orbitRadius, yOffset, speed, spec }
-    const peerMeshMap = new Map(); // key ('self' | peerId) -> { group, mesh, ring, linkLine, pos: Vector3 }
-    const beamMap = new Map(); // fileId -> { line, packetMesh, curvePoints }
+    // 3D Flying Courier Sheet during active WebRTC P2P transfer
+    const courierMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+      metalness: 0.2,
+    });
+    const courierSheet = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.82, 0.03), courierMat);
+    courierSheet.visible = false;
+    transferGroup.add(courierSheet);
 
-    const sharedGeos = {
-      octa: new THREE.OctahedronGeometry(0.42, 0),
-      dodeca: new THREE.DodecahedronGeometry(0.40, 0),
-      icosa: new THREE.IcosahedronGeometry(0.41, 0),
-      box: new THREE.BoxGeometry(0.54, 0.54, 0.54),
-      halo: new THREE.TorusGeometry(0.64, 0.018, 12, 56),
-      peerSphere: new THREE.OctahedronGeometry(0.30, 1),
-      peerRing: new THREE.TorusGeometry(0.50, 0.016, 12, 48),
-      packet: new THREE.SphereGeometry(0.11, 14, 14),
+    // Cache textures & active sliding-window card meshes
+    const textureCache = new Map(); // `${fileId}:${theme}` -> CanvasTexture
+    const cardMeshMap = new Map(); // fileId -> { group, mesh, edgeMats, faceMat, shadow }
+
+    const getOrCreateTexture = (file, themeKey) => {
+      const key = `${file.fileId}:${themeKey}`;
+      if (textureCache.has(key)) return textureCache.get(key);
+      const tex = buildCardCanvasTexture(file, formatBytes, themeKey === 'light');
+      textureCache.set(key, tex);
+      return tex;
     };
 
     const raycaster = new THREE.Raycaster();
-    const ndcPointer = new THREE.Vector2(-99, -99);
+    const pointerNdc = new THREE.Vector2(-99, -99);
+    let cameraPanOffset = 0;
+    let pointerDragStartX = null;
+    let pointerDragMoved = false;
 
-    const syncSceneEntities = () => {
-      const st = liveStateRef.current;
-      const curFiles = (st.files || []).slice(0, 10);
-      const keepFileIds = new Set(curFiles.map((f) => f.fileId));
-
-      for (const [fid, entry] of fileMeshMap.entries()) {
-        if (!keepFileIds.has(fid)) {
-          filesGroup.remove(entry.group);
-          filesGroup.remove(entry.tetherLine);
-          entry.crystal.material.dispose();
-          entry.halo.material.dispose();
-          entry.tetherLine.geometry.dispose();
-          entry.tetherLine.material.dispose();
-          fileMeshMap.delete(fid);
-        }
-      }
-
-      curFiles.forEach((f, idx) => {
-        if (fileMeshMap.has(f.fileId)) return;
-        const spec = getFileVisualSpec(f.name);
-        const group = new THREE.Group();
-        group.userData.fileId = f.fileId;
-
-        const sizeMb = Math.max(0.02, Number(f.size || 1024) / (1024 * 1024));
-        const sizeScale = THREE.MathUtils.clamp(0.88 + Math.log10(1 + sizeMb) * 0.24, 0.88, 1.38);
-
-        const mat = new THREE.MeshPhysicalMaterial({
-          color: spec.color,
-          emissive: spec.emissive,
-          emissiveIntensity: 0.48,
-          metalness: 0.22,
-          roughness: 0.18,
-          clearcoat: 0.9,
-          clearcoatRoughness: 0.15,
-        });
-        const crystal = new THREE.Mesh(sharedGeos[spec.shape] || sharedGeos.icosa, mat);
-        crystal.scale.setScalar(sizeScale);
-        crystal.userData.fileId = f.fileId;
-        group.add(crystal);
-
-        const haloMat = new THREE.MeshBasicMaterial({
-          color: spec.color,
-          transparent: true,
-          opacity: 0.45,
-        });
-        const halo = new THREE.Mesh(sharedGeos.halo, haloMat);
-        halo.scale.setScalar(sizeScale);
-        halo.rotation.x = Math.PI * 0.5;
-        group.add(halo);
-
-        const tetherGeo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(1, 0, 0),
-        ]);
-        const tetherMat = new THREE.LineBasicMaterial({
-          color: spec.color,
-          transparent: true,
-          opacity: 0.22,
-        });
-        const tetherLine = new THREE.Line(tetherGeo, tetherMat);
-
-        // Distribute evenly across orbital rings
-        const ringIdx = idx % 2;
-        const orbitRadius = 3.25 + ringIdx * 1.45 + (idx % 3) * 0.22;
-        const baseAngle = (idx / Math.max(curFiles.length, 1)) * Math.PI * 2 + 0.55;
-        const yOffset = ((idx % 3) - 1) * 0.52;
-        const speed = (0.15 - ringIdx * 0.03) * (idx % 2 === 0 ? 1 : -0.85);
-
-        filesGroup.add(group, tetherLine);
-        fileMeshMap.set(f.fileId, {
-          group,
-          crystal,
-          halo,
-          tetherLine,
-          baseAngle,
-          orbitRadius,
-          yOffset,
-          speed,
-          sizeScale,
-          spec,
-        });
-      });
-
-      // Sync Peer Satellites ('self' + up to 4 otherMembers)
-      const peerDescriptors = [
-        { key: 'self', isSelf: true, connected: true },
-        ...(st.otherMembers || []).slice(0, 4).map((m) => ({
-          key: m.peerId,
-          isSelf: false,
-          connected: Boolean(st.peerChannels?.[m.peerId]?.connected),
-        })),
-      ];
-      const keepPeers = new Set(peerDescriptors.map((p) => p.key));
-      for (const [pk, entry] of peerMeshMap.entries()) {
-        if (!keepPeers.has(pk)) {
-          peersGroup.remove(entry.group);
-          peersGroup.remove(entry.linkLine);
-          entry.mesh.material.dispose();
-          entry.ring.material.dispose();
-          entry.linkLine.geometry.dispose();
-          entry.linkLine.material.dispose();
-          peerMeshMap.delete(pk);
-        }
-      }
-
-      peerDescriptors.forEach((pd, idx) => {
-        let entry = peerMeshMap.get(pd.key);
-        if (!entry) {
-          const group = new THREE.Group();
-          const mat = new THREE.MeshStandardMaterial({
-            color: pd.isSelf ? 0x60a5fa : 0x34d399,
-            emissive: pd.isSelf ? 0x1d4ed8 : 0x059669,
-            emissiveIntensity: 0.65,
-            metalness: 0.4,
-            roughness: 0.25,
-          });
-          const mesh = new THREE.Mesh(sharedGeos.peerSphere, mat);
-          const ringMat = new THREE.MeshBasicMaterial({
-            color: pd.isSelf ? 0x93c5fd : 0x6ee7b7,
-            transparent: true,
-            opacity: 0.55,
-          });
-          const ring = new THREE.Mesh(sharedGeos.peerRing, ringMat);
-          ring.rotation.x = Math.PI * 0.5;
-          group.add(mesh, ring);
-
-          const linkGeo = new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(0, 0, 0),
-            new THREE.Vector3(1, 0, 0),
-          ]);
-          const linkMat = new THREE.LineBasicMaterial({
-            color: pd.isSelf ? 0x60a5fa : 0x34d399,
-            transparent: true,
-            opacity: 0.28,
-          });
-          const linkLine = new THREE.Line(linkGeo, linkMat);
-          peersGroup.add(group, linkLine);
-          entry = { group, mesh, ring, linkLine, pos: new THREE.Vector3() };
-          peerMeshMap.set(pd.key, entry);
-        }
-
-        // Fixed scenic outer-orbit 3D anchor angles: Self at front-bottom-left, peers at outer corners
-        const presetAngles = [2.30, 0.45, -0.58, -2.45, 1.38];
-        const angle = presetAngles[idx % presetAngles.length];
-        const radius = pd.isSelf ? 7.35 : 7.45;
-        const y = pd.isSelf ? -0.45 : idx === 1 ? -0.35 : 0.45;
-        entry.pos.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-        entry.group.position.copy(entry.pos);
-
-        // Update link line & connection color
-        const posAttr = entry.linkLine.geometry.attributes.position;
-        posAttr.setXYZ(0, 0, 0, 0);
-        posAttr.setXYZ(1, entry.pos.x, entry.pos.y, entry.pos.z);
-        posAttr.needsUpdate = true;
-
-        if (!pd.isSelf) {
-          entry.mesh.material.color.setHex(pd.connected ? 0x34d399 : 0x94a3b8);
-          entry.mesh.material.emissive.setHex(pd.connected ? 0x059669 : 0x334155);
-          entry.ring.material.color.setHex(pd.connected ? 0x6ee7b7 : 0x94a3b8);
-          entry.linkLine.material.color.setHex(pd.connected ? 0x34d399 : 0x64748b);
-          entry.linkLine.material.opacity = pd.connected ? 0.36 : 0.14;
-        }
-      });
-    };
+    const canvasEl = renderer.domElement;
 
     const resize = () => {
       const rect = stageEl.getBoundingClientRect();
       const w = Math.max(320, rect.width);
-      const h = Math.max(420, rect.height);
+      const h = Math.max(340, rect.height);
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -533,77 +449,83 @@ export default function FloatingSpace3D({
     const ro = new ResizeObserver(resize);
     ro.observe(stageEl);
 
-    // Mouse / Pointer Orbit + Raycast Interaction on Canvas
-    const canvasEl = renderer.domElement;
     const onPointerDown = (e) => {
       if (e.button !== 0) return;
-      const rig = cameraRigRef.current;
-      rig.isDraggingOrbit = true;
-      rig.dragMoved = false;
-      rig.startX = e.clientX;
-      rig.startY = e.clientY;
+      pointerDragStartX = e.clientX;
+      pointerDragMoved = false;
     };
 
     const onPointerMove = (e) => {
       const rect = canvasEl.getBoundingClientRect();
-      ndcPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      ndcPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-      const rig = cameraRigRef.current;
-      rig.pointerX = ndcPointer.x;
-      rig.pointerY = ndcPointer.y;
-
-      if (rig.isDraggingOrbit) {
-        const dx = e.clientX - rig.startX;
-        const dy = e.clientY - rig.startY;
-        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) rig.dragMoved = true;
-        rig.startX = e.clientX;
-        rig.startY = e.clientY;
-        rig.targetAzimuth -= dx * 0.0065;
-        rig.targetPolar = THREE.MathUtils.clamp(rig.targetPolar - dy * 0.0055, 0.52, 1.44);
+      if (pointerDragStartX !== null) {
+        const dx = e.clientX - pointerDragStartX;
+        if (Math.abs(dx) > 42) {
+          pointerDragMoved = true;
+          pointerDragStartX = e.clientX;
+          const st = liveRef.current;
+          const nextIdx = THREE.MathUtils.clamp(
+            st.focusedIndex + (dx < 0 ? 1 : -1),
+            0,
+            Math.max(0, st.stageFiles.length - 1)
+          );
+          if (st.stageFiles[nextIdx]) {
+            onFocusFile?.(st.stageFiles[nextIdx].fileId);
+          }
+        }
         return;
       }
 
-      // Raycast hover over 3D crystals
-      const pickables = [];
-      for (const entry of fileMeshMap.values()) pickables.push(entry.crystal);
-      if (pickables.length > 0) {
-        raycaster.setFromCamera(ndcPointer, camera);
-        const hits = raycaster.intersectObjects(pickables, false);
-        const hitId = hits[0]?.object?.userData?.fileId || null;
-        if (hitId !== liveStateRef.current.hoveredFileId) {
-          setHoveredFileId(hitId);
-        }
-        canvasEl.style.cursor = hitId && !liveStateRef.current.isHost ? 'pointer' : 'grab';
+      // Subtle cursor feedback when hovering a 3D document sheet
+      const meshes = Array.from(cardMeshMap.values()).map((v) => v.mesh);
+      if (meshes.length > 0) {
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(meshes, false);
+        canvasEl.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
       } else {
-        canvasEl.style.cursor = 'grab';
+        canvasEl.style.cursor = 'default';
       }
     };
 
     const onPointerUp = () => {
-      const rig = cameraRigRef.current;
-      const wasClick = rig.isDraggingOrbit && !rig.dragMoved;
-      rig.isDraggingOrbit = false;
+      const wasClick = pointerDragStartX !== null && !pointerDragMoved;
+      pointerDragStartX = null;
+      if (!wasClick) return;
 
-      if (wasClick && !liveStateRef.current.isHost) {
-        const pickables = [];
-        for (const entry of fileMeshMap.values()) pickables.push(entry.crystal);
-        raycaster.setFromCamera(ndcPointer, camera);
-        const hits = raycaster.intersectObjects(pickables, false);
-        const hitId = hits[0]?.object?.userData?.fileId;
-        if (hitId) {
-          const found = (liveStateRef.current.files || []).find((f) => f.fileId === hitId);
-          if (found) onSelectFile?.(found);
-        }
+      const meshes = Array.from(cardMeshMap.values()).map((v) => v.mesh);
+      if (!meshes.length) return;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(meshes, false);
+      const hitFileId = hits[0]?.object?.userData?.fileId;
+      if (!hitFileId) return;
+
+      const st = liveRef.current;
+      const clickedIdx = st.stageFiles.findIndex((f) => f.fileId === hitFileId);
+      if (clickedIdx < 0) return;
+
+      if (clickedIdx !== st.focusedIndex) {
+        // Clicking a side Cover Flow card smoothly glides it to center spotlight!
+        onFocusFile?.(hitFileId);
+      } else if (!st.isHost) {
+        // Clicking the already-centered card on Receiver triggers download claim!
+        onSelectFile?.(st.stageFiles[clickedIdx]);
       }
     };
 
     const onWheel = (e) => {
-      // Only zoom when user holds Ctrl/Alt or scrolls gently inside canvas
-      if (!e.ctrlKey && Math.abs(e.deltaY) > 60) return;
+      const st = liveRef.current;
+      if (st.stageFiles.length <= 1) return;
+      // Allow horizontal trackpad swipe or wheel inside Cover Flow to flip cards
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(delta) < 18) return;
       e.preventDefault();
-      const rig = cameraRigRef.current;
-      rig.targetRadius = THREE.MathUtils.clamp(rig.targetRadius + e.deltaY * 0.006, 8.2, 16.5);
+      const step = delta > 0 ? 1 : -1;
+      const nextIdx = THREE.MathUtils.clamp(st.focusedIndex + step, 0, st.stageFiles.length - 1);
+      if (nextIdx !== st.focusedIndex && st.stageFiles[nextIdx]) {
+        onFocusFile?.(st.stageFiles[nextIdx].fileId);
+      }
     };
 
     canvasEl.addEventListener('pointerdown', onPointerDown);
@@ -611,235 +533,146 @@ export default function FloatingSpace3D({
     window.addEventListener('pointerup', onPointerUp);
     canvasEl.addEventListener('wheel', onWheel, { passive: false });
 
-    // Animation & 3D->2D Spatial Projection Loop
-    const projVec = new THREE.Vector3();
     let rafId = 0;
     let prevTime = performance.now();
-    let orbitClock = 0;
 
     const animate = (now) => {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
+      const damp = 1 - Math.exp(-dt * 11.5);
 
-      syncSceneEntities();
-      const st = liveStateRef.current;
+      const st = liveRef.current;
       const isLight = st.theme === 'light';
 
-      // Theme-aware lighting & core material tint
-      ambientLight.intensity = isLight ? 1.35 : 0.85;
-      starMat.opacity = isLight ? 0.35 : 0.74;
-      orbitRings.forEach((r, idx) => {
-        r.material.opacity = isLight ? 0.28 - idx * 0.04 : 0.22 - idx * 0.032;
-        r.material.color.setHex(isLight ? 0x3b82f6 : idx % 2 === 0 ? 0x60a5fa : 0x818cf8);
+      // Sync Studio Desk surface theme
+      deskMat.color.setHex(isLight ? 0xe2e8f0 : 0x111a2c);
+      rimMat.color.setHex(st.dragging ? 0x38bdf8 : isLight ? 0x64748b : 0x60a5fa);
+      rimMat.opacity = st.dragging ? 0.72 : isLight ? 0.2 : 0.24;
+      hemiLight.intensity = isLight ? 1.55 : 1.2;
+
+      // Subtle camera parallax (very gentle, Apple-grade calm)
+      const targetPan = pointerNdc.x > -10 ? pointerNdc.x * 0.18 : 0;
+      cameraPanOffset += (targetPan - cameraPanOffset) * 0.06;
+      camera.position.x = cameraPanOffset;
+      camera.lookAt(0, 0.08, 0);
+
+      // Sliding window of max 11 cards around focusedIndex -> 60fps even with 500+ files!
+      const list = st.stageFiles || [];
+      const focusIdx = st.focusedIndex;
+      const winStart = Math.max(0, focusIdx - 5);
+      const winEnd = Math.min(list.length - 1, focusIdx + 5);
+      const visibleIds = new Set();
+      for (let i = winStart; i <= winEnd; i++) {
+        if (list[i]) visibleIds.add(list[i].fileId);
+      }
+
+      // Remove meshes outside the sliding window
+      for (const [fid, entry] of cardMeshMap.entries()) {
+        if (!visibleIds.has(fid)) {
+          cardsGroup.remove(entry.group);
+          cardsGroup.remove(entry.shadow);
+          entry.edgeMat.dispose();
+          entry.faceMat.dispose();
+          entry.shadow.material.dispose();
+          cardMeshMap.delete(fid);
+        }
+      }
+
+      // Create/update visible Cover Flow 3D cards
+      for (let i = winStart; i <= winEnd; i++) {
+        const f = list[i];
+        if (!f) continue;
+        const rel = i - focusIdx;
+        const absRel = Math.abs(rel);
+        const sign = Math.sign(rel);
+
+        // Cover Flow target pose
+        const targetX = rel === 0 ? 0 : sign * (1.28 + absRel * 0.62);
+        const targetY = rel === 0 ? 0.14 : -0.02;
+        const targetZ = rel === 0 ? 1.05 : -0.32 - absRel * 0.24;
+        const targetRotY = rel === 0 ? 0 : -sign * 0.58;
+        const targetRotX = rel === 0 ? -0.04 : -0.02;
+        const targetScale = rel === 0 ? 1.06 : Math.max(0.78, 0.94 - absRel * 0.03);
+
+        let entry = cardMeshMap.get(f.fileId);
+        const tex = getOrCreateTexture(f, st.theme);
+
+        if (!entry) {
+          const group = new THREE.Group();
+          const edgeMat = new THREE.MeshStandardMaterial({
+            color: isLight ? 0xcbd5e1 : 0x334155,
+            roughness: 0.4,
+            metalness: 0.2,
+          });
+          const faceMat = new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.26,
+            metalness: 0.06,
+          });
+          // BoxGeometry material order: +x, -x, +y, -y, +z (front), -z (back)
+          const materials = [edgeMat, edgeMat, edgeMat, edgeMat, faceMat, edgeMat];
+          const mesh = new THREE.Mesh(cardGeo, materials);
+          mesh.userData.fileId = f.fileId;
+          group.add(mesh);
+
+          // Spawn cleanly at target position
+          group.position.set(targetX, targetY, targetZ);
+          group.rotation.set(targetRotX, targetRotY, 0);
+          group.scale.setScalar(targetScale);
+
+          const shadowMat = shadowBaseMat.clone();
+          const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+          shadow.rotation.x = -Math.PI * 0.5;
+          shadow.position.set(targetX, -1.18, targetZ);
+
+          cardsGroup.add(group, shadow);
+          entry = { group, mesh, edgeMat, faceMat, shadow, themeKey: st.theme };
+          cardMeshMap.set(f.fileId, entry);
+        } else if (entry.themeKey !== st.theme) {
+          entry.faceMat.map = tex;
+          entry.faceMat.needsUpdate = true;
+          entry.edgeMat.color.setHex(isLight ? 0xcbd5e1 : 0x334155);
+          entry.themeKey = st.theme;
+        }
+
+        // Smooth Apple spring glide to target pose
+        entry.group.position.x += (targetX - entry.group.position.x) * damp;
+        entry.group.position.y += (targetY - entry.group.position.y) * damp;
+        entry.group.position.z += (targetZ - entry.group.position.z) * damp;
+        entry.group.rotation.y += (targetRotY - entry.group.rotation.y) * damp;
+        entry.group.rotation.x += (targetRotX - entry.group.rotation.x) * damp;
+        const nextS = entry.group.scale.x + (targetScale - entry.group.scale.x) * damp;
+        entry.group.scale.setScalar(nextS);
+
+        entry.shadow.position.x = entry.group.position.x;
+        entry.shadow.position.z = entry.group.position.z;
+        entry.shadow.material.opacity = (isLight ? 0.22 : 0.45) * (rel === 0 ? 1.0 : 0.65);
+      }
+
+      // Show left/right physical stack piles when files > visible Cover Flow window
+      leftPile.grp.visible = winStart > 0;
+      rightPile.grp.visible = winEnd < list.length - 1;
+      [leftPile, rightPile].forEach((pile) => {
+        pile.sheets.forEach((s) => {
+          s.material.color.setHex(isLight ? 0xf8fafc : 0x1e293b);
+        });
       });
 
-      const hasTransferring = Object.values(st.fileStatusMap || {}).some((t) => t?.status === 'transferring');
-      if (!prefersReducedMotion && !st.pausedOrbit) {
-        orbitClock += dt * (st.hoveredFileId ? 0.28 : 1.0);
-      }
-
-      // Smooth damped spherical camera orbit + subtle pointer parallax
-      const rig = cameraRigRef.current;
-      rig.azimuth += (rig.targetAzimuth - rig.azimuth) * 0.085;
-      rig.polar += (rig.targetPolar - rig.polar) * 0.085;
-      rig.radius += (rig.targetRadius - rig.radius) * 0.09;
-
-      const az = rig.azimuth + rig.pointerX * 0.05;
-      const pol = THREE.MathUtils.clamp(rig.polar - rig.pointerY * 0.035, 0.48, 1.48);
-      camera.position.set(
-        rig.radius * Math.sin(pol) * Math.sin(az),
-        rig.radius * Math.cos(pol),
-        rig.radius * Math.sin(pol) * Math.cos(az)
-      );
-      camera.lookAt(0, -0.15, 0);
-
-      // Animate Central Core
-      const pulse = 1 + Math.sin(now * 0.0032) * (hasTransferring ? 0.075 : 0.035);
-      coreMesh.scale.setScalar(st.dragging ? 1.18 : pulse);
-      coreInnerMat.emissiveIntensity = hasTransferring ? 1.05 : st.dragging ? 1.15 : 0.62;
-      coreMesh.rotation.y = now * 0.00045;
-      coreWire.rotation.y = -now * 0.00032;
-      coreWire.rotation.x = now * 0.00021;
-      gyroRing1.rotation.z = now * (hasTransferring ? 0.0018 : 0.00075);
-      gyroRing2.rotation.z = -now * (hasTransferring ? 0.0014 : 0.00055);
-      starField.rotation.y = now * 0.00006;
-
-      const stageW = canvasEl.clientWidth || 960;
-      const stageH = canvasEl.clientHeight || 520;
-
-      // Update 3D File Crystals + Active P2P Beams + Project HTML Spatial Pills
-      const activeBeamIds = new Set();
-      // Collect all 2D projected pill boxes (files + peers) and apply gentle anti-overlap separation
-      const projectedBoxes = [];
-      let fileIdx = 0;
-      const totalFiles = fileMeshMap.size || 1;
-
-      for (const [fid, entry] of fileMeshMap.entries()) {
-        const angle =
-          (fileIdx / totalFiles) * Math.PI * 2 +
-          0.55 +
-          orbitClock * entry.speed;
-        const bobY = entry.yOffset + Math.sin(now * 0.0018 + fileIdx * 1.7) * 0.22;
-        const wx = Math.cos(angle) * entry.orbitRadius;
-        const wz = Math.sin(angle) * entry.orbitRadius;
-
-        entry.group.position.set(wx, bobY, wz);
-        entry.crystal.rotation.x = now * 0.0007 + fileIdx;
-        entry.crystal.rotation.y = now * 0.0011 + fileIdx * 0.5;
-
-        const fStatus = st.fileStatusMap?.[fid];
-        const isHovered = st.hoveredFileId === fid;
-        const targetScale = entry.sizeScale * (isHovered ? 1.26 : fStatus?.status === 'transferring' ? 1.16 : 1.0);
-        entry.crystal.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.14);
-
-        if (fStatus?.status === 'transferring') {
-          entry.halo.material.color.setHex(0x38bdf8);
-          entry.halo.material.opacity = 0.88;
-          entry.halo.rotation.z = now * 0.004;
-        } else if (fStatus?.status === 'awaiting-approval') {
-          entry.halo.material.color.setHex(0xfbbf24);
-          entry.halo.material.opacity = 0.65 + Math.sin(now * 0.008) * 0.25;
-        } else if (fStatus?.status === 'completed') {
-          entry.halo.material.color.setHex(0x34d399);
-          entry.halo.material.opacity = 0.78;
-        } else {
-          entry.halo.material.color.setHex(entry.spec.color);
-          entry.halo.material.opacity = isHovered ? 0.85 : 0.42;
-        }
-
-        // Update radial tether line from core to file crystal
-        const tAttr = entry.tetherLine.geometry.attributes.position;
-        tAttr.setXYZ(0, 0, 0, 0);
-        tAttr.setXYZ(1, wx, bobY, wz);
-        tAttr.needsUpdate = true;
-        entry.tetherLine.material.opacity = isHovered ? 0.48 : 0.16;
-
-        // 3D Energy Conduit Beam during active P2P transfer
-        if (fStatus && ['transferring', 'connecting', 'approved'].includes(fStatus.status)) {
-          activeBeamIds.add(fid);
-          const targetPeerKey = st.isHost ? (fStatus.peerId || 'self') : 'self';
-          const peerEntry = peerMeshMap.get(targetPeerKey) || peerMeshMap.get('self');
-          if (peerEntry) {
-            let beam = beamMap.get(fid);
-            if (!beam) {
-              const bGeo = new THREE.BufferGeometry();
-              const bMat = new THREE.LineBasicMaterial({
-                color: 0x38bdf8,
-                transparent: true,
-                opacity: 0.88,
-              });
-              const line = new THREE.Line(bGeo, bMat);
-              const pMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
-              const packetMesh = new THREE.Mesh(sharedGeos.packet, pMat);
-              beamsGroup.add(line, packetMesh);
-              beam = { line, packetMesh };
-              beamMap.set(fid, beam);
-            }
-            const startV = entry.group.position.clone();
-            const endV = peerEntry.group.position.clone();
-            const midV = startV.clone().lerp(endV, 0.5);
-            midV.y += 1.35;
-            const curve = new THREE.QuadraticBezierCurve3(startV, midV, endV);
-            const pts = curve.getPoints(36);
-            beam.line.geometry.dispose();
-            beam.line.geometry = new THREE.BufferGeometry().setFromPoints(pts);
-            const tProg = ((now * 0.0014) % 1);
-            const pPos = curve.getPoint(tProg);
-            beam.packetMesh.position.copy(pPos);
-          }
-        }
-
-        // Project 3D world position just below crystal so the 3D crystal stays 100% visible above its pill
-        const domEl = orbRefs.current?.[fid];
-        if (domEl) {
-          projVec.set(wx, bobY, wz).project(camera);
-          const sx = (projVec.x * 0.5 + 0.5) * stageW;
-          const sy = (-projVec.y * 0.5 + 0.5) * stageH + 38;
-          const dist = camera.position.distanceTo(entry.group.position);
-          const depthScale = THREE.MathUtils.clamp(11.8 / Math.max(dist, 6.5), 0.85, 1.06);
-          const behindCore = wz < -1.2;
-          projectedBoxes.push({
-            el: domEl,
-            x: sx,
-            y: sy,
-            w: 196,
-            h: 54,
-            scale: depthScale,
-            zIndex: isHovered ? 45 : Math.round(28 - dist),
-            opacity: isHovered ? '1' : behindCore ? '0.86' : '0.98',
-          });
-        }
-        fileIdx++;
-      }
-
-      // Cleanup finished transfer beams
-      for (const [fid, beam] of beamMap.entries()) {
-        if (!activeBeamIds.has(fid)) {
-          beamsGroup.remove(beam.line, beam.packetMesh);
-          beam.line.geometry.dispose();
-          beam.line.material.dispose();
-          beam.packetMesh.material.dispose();
-          beamMap.delete(fid);
-        }
-      }
-
-      // Animate & Project Peer Satellite Nodes
-      let pIdx = 0;
-      for (const [pk, entry] of peerMeshMap.entries()) {
-        entry.mesh.rotation.y = now * 0.0009 + pIdx;
-        entry.ring.rotation.z = -now * 0.0008;
-        const domPeer = peerRefs.current?.[pk];
-        if (domPeer) {
-          projVec.copy(entry.group.position).project(camera);
-          const px = (projVec.x * 0.5 + 0.5) * stageW;
-          const py = (-projVec.y * 0.5 + 0.5) * stageH + 34;
-          projectedBoxes.push({
-            el: domPeer,
-            x: px,
-            y: py,
-            w: 186,
-            h: 48,
-            scale: 1,
-            zIndex: 18,
-            opacity: '1',
-            isPeer: true,
-          });
-        }
-        pIdx++;
-      }
-
-      // Screen-space collision relaxation (2 passes) so projected pills never overlap each other
-      for (let pass = 0; pass < 2; pass++) {
-        for (let i = 0; i < projectedBoxes.length; i++) {
-          for (let j = i + 1; j < projectedBoxes.length; j++) {
-            const a = projectedBoxes[i];
-            const b = projectedBoxes[j];
-            const minDx = (a.w + b.w) * 0.5 + 8;
-            const minDy = (a.h + b.h) * 0.5 + 6;
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
-              const pushY = (minDy - Math.abs(dy)) * 0.52 * (dy >= 0 ? 1 : -1);
-              const pushX = (minDx - Math.abs(dx)) * 0.18 * (dx >= 0 ? 1 : -1);
-              a.x -= pushX;
-              b.x += pushX;
-              a.y -= pushY;
-              b.y += pushY;
-            }
-          }
-        }
-      }
-
-      for (const box of projectedBoxes) {
-        const cx = THREE.MathUtils.clamp(box.x, 106, stageW - 106);
-        const cy = THREE.MathUtils.clamp(box.y, 68, stageH - 36);
-        box.el.style.transform =
-          box.scale !== 1
-            ? `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${box.scale.toFixed(3)})`
-            : `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) translate(-50%, -50%)`;
-        box.el.style.zIndex = String(box.zIndex);
-        box.el.style.opacity = box.opacity;
+      // Smooth 3D Courier Document Arc during real WebRTC P2P transfer
+      if (st.activeTransfer) {
+        courierSheet.visible = true;
+        const rawT = ((now * 0.00095) % 1);
+        const dir = st.isHost ? rawT : 1 - rawT;
+        const sx = st.isHost ? 0 : 4.2;
+        const ex = st.isHost ? 4.2 : 0;
+        const cx = THREE.MathUtils.lerp(sx, ex, rawT);
+        const cy = 0.25 + Math.sin(rawT * Math.PI) * 1.35;
+        const cz = THREE.MathUtils.lerp(1.0, 0.2, rawT);
+        courierSheet.position.set(cx, cy, cz);
+        courierSheet.rotation.set(-0.35, (dir - 0.5) * 0.8, -0.18);
+      } else {
+        courierSheet.visible = false;
       }
 
       renderer.render(scene, camera);
@@ -854,23 +687,30 @@ export default function FloatingSpace3D({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       canvasEl.removeEventListener('wheel', onWheel);
-      Object.values(sharedGeos).forEach((g) => g.dispose());
-      starGeo.dispose();
-      starMat.dispose();
-      particleTex.dispose();
-      coreInnerGeo.dispose();
-      coreInnerMat.dispose();
-      coreWireGeo.dispose();
-      coreWireMat.dispose();
+      for (const tex of textureCache.values()) tex.dispose();
+      textureCache.clear();
+      cardGeo.dispose();
+      shadowGeo.dispose();
+      shadowTex.dispose();
+      shadowBaseMat.dispose();
+      deskGeo.dispose();
+      deskMat.dispose();
+      rimGeo.dispose();
+      rimMat.dispose();
       renderer.dispose();
     };
-  }, [onSelectFile, orbRefs, peerRefs, prefersReducedMotion]);
+  }, [formatBytes, onFocusFile, onSelectFile]);
+
+  const connectedPeersCount = useMemo(
+    () => otherMembers.filter((m) => peerChannels?.[m.peerId]?.connected).length,
+    [otherMembers, peerChannels]
+  );
 
   return (
     <section
       ref={stageRef}
-      className={`fd-space fd3d-stage ${dragging ? 'dragging' : ''} ${!webglReady ? 'fallback-2d' : ''}`}
-      aria-label="3D P2P 파일 공유 공간"
+      className={`fd-space fd-studio-stage ${dragging ? 'dragging' : ''}`}
+      aria-label="3D 스튜디오 파일 트레이"
       onDragEnter={(e) => {
         if (!isHost) return;
         e.preventDefault();
@@ -893,172 +733,164 @@ export default function FloatingSpace3D({
         }
       }}
     >
-      {/* Real Three.js WebGL 3D Viewport */}
-      <div ref={canvasHostRef} className="fd3d-canvas-host" aria-hidden="true" />
+      {/* Real Three.js 3D Studio Desk & Cover Flow Canvas */}
+      <div ref={canvasHostRef} className="fd-studio-canvas" aria-hidden="true" />
 
-      {/* Clean Minimal Glass HUD Bar */}
-      <div className="fd3d-hud-top">
-        <div className="fd3d-hud-pill">
-          <span className={`fd3d-live-dot ${wsFallbackActive ? 'warn' : ''}`} />
-          <strong>3D Orbital P2P Space</strong>
-          <span className="fd3d-hud-sep">·</span>
-          <span>{wsFallbackActive ? 'WebSocket 중계 허용됨' : '종단간 WebRTC 직접 연결 · 서버 무저장'}</span>
+      {/* Top Bar: Segmented Stack Filter (Apple Desktop Stacks) + Peer Status Pills */}
+      <div className="fd-studio-topbar">
+        <div className="fd-stack-tabs" role="tablist" aria-label="파일 유형 스택 필터">
+          {['전체', '문서', '미디어', '데이터', '압축·기타'].map((cat) => {
+            const cnt = categoryCounts[cat] || 0;
+            if (cat !== '전체' && cnt === 0) return null;
+            return (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={activeCategory === cat}
+                className={`fd-stack-tab ${activeCategory === cat ? 'active' : ''}`}
+                onClick={() => onCategoryChange?.(cat)}
+              >
+                <span>{cat}</span>
+                <em>{cnt}</em>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="fd3d-hud-controls">
-          <span className="fd3d-hud-hint">드래그: 3D 회전 · Ctrl+휠: 줌</span>
-          <button
-            type="button"
-            className="fd3d-hud-btn"
-            onClick={() => setPausedOrbit((v) => !v)}
-            title={pausedOrbit ? '공전 애니메이션 재생' : '공전 일시정지 (클릭 편의를 위해 고정)'}
-          >
-            {pausedOrbit ? '▶ 궤도 재생' : '⏸ 궤도 고정'}
-          </button>
-          <button
-            type="button"
-            className="fd3d-hud-btn"
-            onClick={resetCameraView}
-            title="카메라 시점을 기본 각도로 되돌립니다"
-          >
-            ↺ 시점 초기화
-          </button>
+        <div className="fd-peer-strip" aria-label="연결된 기기 상태">
+          <div className="fd-device-pill self">
+            <span className="fd-dot self" />
+            <span>{selfInfo?.displayName || '내 기기'}</span>
+            <small>{isHost ? '호스트' : '나'}</small>
+          </div>
+          {otherMembers.slice(0, 3).map((m) => {
+            const connected = Boolean(peerChannels?.[m.peerId]?.connected);
+            return (
+              <div key={m.peerId} className={`fd-device-pill ${connected ? 'connected' : ''}`}>
+                <span className={`fd-dot ${connected ? 'online' : 'pending'}`} />
+                <span>{m.displayName}</span>
+                <small>{connected ? '🟢 P2P 채널 연결됨' : '연결 준비 중'}</small>
+              </div>
+            );
+          })}
+          {otherMembers.length > 3 && (
+            <div className="fd-device-pill">
+              <span>외 {otherMembers.length - 3}명 ({connectedPeersCount}명 P2P 연결)</span>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Empty Space Subtle Guidance */}
-      {visibleFiles.length === 0 && (
-        <div className="fd3d-empty-overlay">
-          <div className="fd3d-empty-card">
+      {/* Empty Desk Guidance */}
+      {files.length === 0 && (
+        <div className="fd-studio-empty">
+          <div className="fd-studio-empty-box">
             <strong>
-              {isHost ? '전송할 파일을 이 3D 공간에 놓거나 상단에서 선택하세요' : `호스트(${hostName || '동료'})가 파일을 준비 중입니다`}
+              {isHost ? '공유할 파일을 이 책상 위에 끌어다 놓으세요' : `${hostName || '호스트'}님이 파일을 올려두면 여기에 표시됩니다`}
             </strong>
             <span>
               {isHost
-                ? '추가된 파일은 3D 궤도 노드로 배치되며, 동료가 요청해 승인할 때만 P2P 채널로 직접 전송됩니다.'
-                : '파일이 게시되면 3D 크리스탈 노드가 궤도에 나타나며 클릭 즉시 가져가기를 요청할 수 있습니다.'}
+                ? '수십~수백 개의 문서·사진·압축파일을 한꺼번에 올려도 유형별 스택과 3D 카드로 깔끔하게 정돈됩니다. (서버 업로드 없음)'
+                : '원하는 문서를 넘겨보며 필요한 파일만 선택해 P2P 직접 전송으로 안전하게 내려받을 수 있습니다.'}
             </span>
           </div>
         </div>
       )}
 
-      {/* 3D-Projected Spatial File Pills (`.fd-orb` preserved for full accessibility & E2E parity) */}
-      <div className="fd3d-overlay-layer">
-        {visibleFiles.map((f, idx) => {
-          const st = fileStatusMap[f.fileId];
-          const spec = getFileVisualSpec(f.name);
-          const isHovered = hoveredFileId === f.fileId;
-          const fallbackPos = !webglReady
-            ? { left: `${22 + (idx % 3) * 26}%`, top: `${28 + Math.floor(idx / 3) * 28}%` }
-            : undefined;
-
-          return (
-            <div
-              key={f.fileId}
-              ref={(el) => {
-                if (el) orbRefs.current[f.fileId] = el;
-              }}
-              style={fallbackPos}
-              className={`fd-orb fd3d-orb ${!isHost ? 'interactive' : ''} ${isHovered ? 'hovered' : ''} ${
-                st?.status === 'transferring'
-                  ? 'transferring'
-                  : st?.status === 'awaiting-approval'
-                  ? 'awaiting'
-                  : st?.status === 'completed'
-                  ? 'completed'
-                  : ''
-              }`}
-              role={!isHost ? 'button' : undefined}
-              tabIndex={!isHost ? 0 : undefined}
-              aria-label={!isHost ? `${f.name} (${formatBytes(f.size)}) 가져가기 요청` : f.name}
-              onMouseEnter={() => setHoveredFileId(f.fileId)}
-              onMouseLeave={() => setHoveredFileId((prev) => (prev === f.fileId ? null : prev))}
-              onClick={(e) => {
-                if (e.target.closest('.fd-orb-remove')) return;
-                onSelectFile?.(f);
-              }}
-              onKeyDown={(e) => {
-                if (!isHost && (e.key === 'Enter' || e.key === ' ')) {
-                  e.preventDefault();
-                  onSelectFile?.(f);
-                }
-              }}
+      {/* Calm Apple Finder Cover Flow Bottom Dock (1 focused item at a time — zero clutter even for 100+ files!) */}
+      {focusedFile && (
+        <div className="fd-studio-dock">
+          <div className="fd-dock-nav">
+            <button
+              type="button"
+              className="fd-dock-arrow"
+              disabled={focusedIndex <= 0}
+              onClick={() => stepFocus(-1)}
+              aria-label="이전 파일 보기"
             >
-              <FileBadgeIcon kind={spec.kind} accent={spec.accent} />
-              <div className="fd3d-orb-body">
-                <div className="fd-orb-name" title={f.name}>{f.name}</div>
-                <div className="fd-orb-meta">
-                  <span>{formatBytes(f.size)}</span>
-                  {!isHost && (
-                    <span className="fd3d-orb-action">
-                      {st?.status === 'awaiting-approval'
-                        ? '· 승인 대기'
-                        : st?.status === 'queued'
-                        ? `· 대기열 #${st.queuePosition}`
-                        : st?.status === 'transferring'
-                        ? `· ${st.percent}% 전송 중`
-                        : st?.status === 'completed'
-                        ? '· 수신 완료 ✓'
-                        : '· 클릭해 받기'}
-                    </span>
-                  )}
-                </div>
-                {st?.status === 'transferring' && (
-                  <span className="fd3d-mini-bar">
-                    <i style={{ width: `${st.percent || 0}%` }} />
-                  </span>
-                )}
-              </div>
-              {isHost && (
-                <button
-                  type="button"
-                  className="fd-orb-remove"
-                  aria-label={`${f.name} 목록에서 제거`}
-                  onClick={() => onRemoveFile?.(f.fileId)}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          );
-        })}
+              ‹
+            </button>
+            <span className="fd-dock-counter">
+              {focusedIndex + 1} / {stageFiles.length}
+            </span>
+            <button
+              type="button"
+              className="fd-dock-arrow"
+              disabled={focusedIndex >= stageFiles.length - 1}
+              onClick={() => stepFocus(1)}
+              aria-label="다음 파일 보기"
+            >
+              ›
+            </button>
+          </div>
 
-        {/* 3D-Projected Self Satellite Node */}
-        <div
-          className="fd-peer-card fd3d-peer self"
-          style={!webglReady ? { left: '14%', bottom: '12%' } : undefined}
-          ref={(el) => {
-            if (el) peerRefs.current.self = el;
-          }}
-        >
-          <span className="fd3d-peer-dot self" aria-hidden="true" />
-          <div className="fd3d-peer-info">
-            <strong>{selfInfo?.displayName || '내 기기'}</strong>
-            <span>{isHost ? '호스트 노드 (발신)' : '내 기기 (수신)'}</span>
+          <div className="fd-dock-meta">
+            <span
+              className="fd-ext-chip"
+              style={{ background: focusedMeta?.hex || '#3b82f6' }}
+            >
+              {focusedMeta?.badge}
+            </span>
+            <div className="fd-dock-titles">
+              <strong title={focusedFile.name}>{focusedFile.name}</strong>
+              <span>
+                {formatBytes(focusedFile.size)}
+                {wsFallbackActive ? ' · P2P + 중계 허용' : ' · 종단간 P2P 직접 전송'}
+              </span>
+            </div>
+          </div>
+
+          {stageFiles.length > 3 && (
+            <input
+              type="range"
+              className="fd-dock-scrubber"
+              aria-label="3D 카드 빠르게 넘기기"
+              min={0}
+              max={stageFiles.length - 1}
+              value={focusedIndex}
+              onChange={(e) => {
+                const idx = Number(e.target.value);
+                if (stageFiles[idx]) onFocusFile?.(stageFiles[idx].fileId);
+              }}
+            />
+          )}
+
+          <div className="fd-dock-actions">
+            {!isHost ? (
+              <button
+                type="button"
+                className="tb-btn tb-btn-primary"
+                disabled={
+                  focusedStatus &&
+                  ['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring'].includes(focusedStatus.status)
+                }
+                onClick={() => onSelectFile?.(focusedFile)}
+              >
+                {focusedStatus?.status === 'awaiting-approval'
+                  ? '승인 대기 중…'
+                  : focusedStatus?.status === 'transferring'
+                  ? `수신 중 ${focusedStatus.percent}%`
+                  : focusedStatus?.status === 'completed'
+                  ? '다시 받기'
+                  : '이 파일 받기'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="tb-btn"
+                onClick={() => onRemoveFile?.(focusedFile.fileId)}
+              >
+                트레이에서 빼기
+              </button>
+            )}
           </div>
         </div>
+      )}
 
-        {/* 3D-Projected Connected Colleague Satellite Nodes */}
-        {visiblePeers.map((m, idx) => {
-          const ch = peerChannels?.[m.peerId];
-          return (
-            <div
-              key={m.peerId}
-              ref={(el) => {
-                if (el) peerRefs.current[m.peerId] = el;
-              }}
-              style={!webglReady ? { right: '14%', top: `${24 + idx * 24}%` } : undefined}
-              className={`fd-peer-card fd3d-peer ${ch?.connected ? 'connected' : ''}`}
-            >
-              <span className={`fd3d-peer-dot ${ch?.connected ? 'online' : 'pending'}`} aria-hidden="true" />
-              <div className="fd3d-peer-info">
-                <strong>{m.displayName}</strong>
-                <span>{ch?.connected ? '🟢 P2P 채널 연결됨' : '시그널링 연결 중'}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {!webglReady && files.length > 0 && (
+        <div className="fd-studio-fallback-note">기본 카드 뷰 모드</div>
+      )}
     </section>
   );
 }
