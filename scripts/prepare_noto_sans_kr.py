@@ -16,12 +16,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "assets" / "fonts" / "noto-sans-kr"
+FOLIO_FONTS_DIR = ROOT / "upstreams" / "folio" / "public" / "fonts"
 
 OFL_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/OFL.txt"
 TTF_UA = (
@@ -32,13 +34,25 @@ TTF_UA = (
 # (file_stem, google_family, italic_flag, weight, license_id)
 FONT_SPECS = [
     ("NotoSansKR-Regular", "Noto Sans KR", 0, 400, "OFL-1.1"),
+    ("NotoSansKR-Medium", "Noto Sans KR", 0, 500, "OFL-1.1"),
+    ("NotoSansKR-SemiBold", "Noto Sans KR", 0, 600, "OFL-1.1"),
     ("NotoSansKR-Bold", "Noto Sans KR", 0, 700, "OFL-1.1"),
     ("NotoSerifKR-Regular", "Noto Serif KR", 0, 400, "OFL-1.1"),
+    ("NotoSerifKR-Medium", "Noto Serif KR", 0, 500, "OFL-1.1"),
+    ("NotoSerifKR-SemiBold", "Noto Serif KR", 0, 600, "OFL-1.1"),
     ("NotoSerifKR-Bold", "Noto Serif KR", 0, 700, "OFL-1.1"),
     ("IBMPlexSansKR-Regular", "IBM Plex Sans KR", 0, 400, "OFL-1.1"),
+    ("IBMPlexSansKR-Medium", "IBM Plex Sans KR", 0, 500, "OFL-1.1"),
+    ("IBMPlexSansKR-SemiBold", "IBM Plex Sans KR", 0, 600, "OFL-1.1"),
     ("IBMPlexSansKR-Bold", "IBM Plex Sans KR", 0, 700, "OFL-1.1"),
     ("GothicA1-Regular", "Gothic A1", 0, 400, "OFL-1.1"),
+    ("GothicA1-Medium", "Gothic A1", 0, 500, "OFL-1.1"),
+    ("GothicA1-SemiBold", "Gothic A1", 0, 600, "OFL-1.1"),
     ("GothicA1-Bold", "Gothic A1", 0, 700, "OFL-1.1"),
+    ("NanumGothic-Regular", "Nanum Gothic", 0, 400, "OFL-1.1"),
+    ("NanumGothic-Bold", "Nanum Gothic", 0, 700, "OFL-1.1"),
+    ("NanumMyeongjo-Regular", "Nanum Myeongjo", 0, 400, "OFL-1.1"),
+    ("NanumMyeongjo-Bold", "Nanum Myeongjo", 0, 700, "OFL-1.1"),
     ("GowunBatang-Regular", "Gowun Batang", 0, 400, "OFL-1.1"),
     ("GowunBatang-Bold", "Gowun Batang", 0, 700, "OFL-1.1"),
     ("NanumGothicCoding-Regular", "Nanum Gothic Coding", 0, 400, "OFL-1.1"),
@@ -99,6 +113,9 @@ def main() -> None:
             if data[:4] not in (b"\x00\x01\x00\x00", b"true"):
                 raise RuntimeError(f"{fname} is not a TrueType glyf font (magic={data[:4]!r})")
             out_path.write_bytes(data)
+
+        if FOLIO_FONTS_DIR.exists():
+            shutil.copyfile(out_path, FOLIO_FONTS_DIR / fname)
 
         files_meta[fname] = {
             "family": family,

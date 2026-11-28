@@ -1,7 +1,7 @@
 {
   "suite": "Tool Box Korean & English PDF Editing Font Suite",
   "license_file": "OFL.txt",
-  "font_count": 24,
+  "font_count": 36,
   "files": {
     "NotoSansKR-Regular.ttf": {
       "family": "Noto Sans KR",
@@ -11,6 +11,24 @@
       "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzuoyeLTq9n4g.ttf",
       "size_bytes": 6170712,
       "sha256": "cc03e5c61ef786dbd148ddc3f7318c16116ba77a4283b7c92c596564c47b1c7c"
+    },
+    "NotoSansKR-Medium.ttf": {
+      "family": "Noto Sans KR",
+      "weight": 500,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzztgyeLTq9n4g.ttf",
+      "size_bytes": 6168256,
+      "sha256": "2c8337a87abe670479c293ed46795da9bd95eaf2b6cb89a9c045015cd7fd4443"
+    },
+    "NotoSansKR-SemiBold.ttf": {
+      "family": "Noto Sans KR",
+      "weight": 600,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/notosanskr/v40/PbyxFmXiEBPT4ITbgNA5Cgms3VYcOA-vvnIzzjQ1eLTq9n4g.ttf",
+      "size_bytes": 6166908,
+      "sha256": "9f8268868c1e0f07a0af7d010c0736bf93ede7f684e4538ddd58f3207a8071c6"
     },
     "NotoSansKR-Bold.ttf": {
       "family": "Noto Sans KR",
@@ -30,6 +48,24 @@
       "size_bytes": 14058904,
       "sha256": "734de328cc3968e45e09cde76f36306d66c53605956cbd3ac539740577910833"
     },
+    "NotoSerifKR-Medium.ttf": {
+      "family": "Noto Serif KR",
+      "weight": 500,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/notoserifkr/v32/3JnoSDn90Gmq2mr3blnHaTZXbOtLJDvui3JOncjUeM524Z3TeQ.ttf",
+      "size_bytes": 14068060,
+      "sha256": "3d96c5d2b40cc3376855786ec4a81fd831c901c6e0967425313c34dadf7b16ea"
+    },
+    "NotoSerifKR-SemiBold.ttf": {
+      "family": "Noto Serif KR",
+      "weight": 600,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/notoserifkr/v32/3JnoSDn90Gmq2mr3blnHaTZXbOtLJDvui3JOncg4f8524Z3TeQ.ttf",
+      "size_bytes": 14067304,
+      "sha256": "735b4a1dc367bb42e07bed4623cfc8019bc1868941e0e5479e8ae85586af4b5c"
+    },
     "NotoSerifKR-Bold.ttf": {
       "family": "Noto Serif KR",
       "weight": 700,
@@ -47,6 +83,24 @@
       "source_url": "https://fonts.gstatic.com/s/ibmplexsanskr/v11/vEFK2-VJISZe3O_rc3ZVYh4aTwNO8tK1Xb7G.ttf",
       "size_bytes": 2430632,
       "sha256": "62934a5c2c8c3885a168db3fb82e11958dc90a6b54d2a337a19ec6a9a1e9c02a"
+    },
+    "IBMPlexSansKR-Medium.ttf": {
+      "family": "IBM Plex Sans KR",
+      "weight": 500,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/ibmplexsanskr/v11/vEFN2-VJISZe3O_rc3ZVYh4aTwNOyiacf7bsrsPU.ttf",
+      "size_bytes": 2414528,
+      "sha256": "f3025e6ce7610a97034fd9409aa923e5996f02caee2740097777f05d222738cc"
+    },
+    "IBMPlexSansKR-SemiBold.ttf": {
+      "family": "IBM Plex Sans KR",
+      "weight": 600,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/ibmplexsanskr/v11/vEFN2-VJISZe3O_rc3ZVYh4aTwNOygqbf7bsrsPU.ttf",
+      "size_bytes": 2406700,
+      "sha256": "6a1334096562f30411c060d6d7088003d47dcd767b6e74ff38877e489d3a455f"
     },
     "IBMPlexSansKR-Bold.ttf": {
       "family": "IBM Plex Sans KR",
@@ -66,6 +120,24 @@
       "size_bytes": 1311204,
       "sha256": "8ce640307f4f753e9a7d3af5c4fd7d795c2bf580890bb2b090906b5cc9b5492c"
     },
+    "GothicA1-Medium.ttf": {
+      "family": "Gothic A1",
+      "weight": 500,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/gothica1/v18/CSR44z5ZnPydRjlCCwlCmOQKSPl8tOQ.ttf",
+      "size_bytes": 1311796,
+      "sha256": "73ea430d20c7e309b3e5d5984bc1ffcd550eb00d347a0e6403c37f6638e3d4ad"
+    },
+    "GothicA1-SemiBold.ttf": {
+      "family": "Gothic A1",
+      "weight": 600,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/gothica1/v18/CSR44z5ZnPydRjlCCwlCtOMKSPl8tOQ.ttf",
+      "size_bytes": 1311188,
+      "sha256": "148e0a3968f1a0ee7002259bfc110948d56cce11d038b175f642e29b1a02a9d0"
+    },
     "GothicA1-Bold.ttf": {
       "family": "Gothic A1",
       "weight": 700,
@@ -74,6 +146,42 @@
       "source_url": "https://fonts.gstatic.com/s/gothica1/v18/CSR44z5ZnPydRjlCCwlC0OIKSPl8tOQ.ttf",
       "size_bytes": 1310928,
       "sha256": "075cd4130fd9f3a4c9c128b609aec0b0dd53245f194d60e043d997c18e2f55b5"
+    },
+    "NanumGothic-Regular.ttf": {
+      "family": "Nanum Gothic",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/nanumgothic/v26/PN_3Rfi-oW3hYwmKDpxS7F_z_tLZxns.ttf",
+      "size_bytes": 1359680,
+      "sha256": "2e24f581bd178cfce20f48f27892be2c81e2f1ab21b117b596c2ecac85da3be4"
+    },
+    "NanumGothic-Bold.ttf": {
+      "family": "Nanum Gothic",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/nanumgothic/v26/PN_oRfi-oW3hYwmKDpxS7F_LQv37zlEh14c.ttf",
+      "size_bytes": 1387540,
+      "sha256": "814a6a2ee68f26b6fb99732c8ffdca7a48a0a82b9c10a568e6c5b9f69f8626fc"
+    },
+    "NanumMyeongjo-Regular.ttf": {
+      "family": "Nanum Myeongjo",
+      "weight": 400,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/nanummyeongjo/v31/9Btx3DZF0dXLMZlywRbVRNhxy1LreHI8jw.ttf",
+      "size_bytes": 1931208,
+      "sha256": "856982f7b94ac77aaaeac778bcb1cbff89c150947d82faf40b7576da86b8c944"
+    },
+    "NanumMyeongjo-Bold.ttf": {
+      "family": "Nanum Myeongjo",
+      "weight": 700,
+      "italic": false,
+      "license": "OFL-1.1",
+      "source_url": "https://fonts.gstatic.com/s/nanummyeongjo/v31/9Bty3DZF0dXLMZlywRbVRNhxy2pXV1A0pfas5Q.ttf",
+      "size_bytes": 1998864,
+      "sha256": "511242e4f704cbc2f00160f806089906042fe83800f6b40c2097a059e0176a0d"
     },
     "GowunBatang-Regular.ttf": {
       "family": "Gowun Batang",

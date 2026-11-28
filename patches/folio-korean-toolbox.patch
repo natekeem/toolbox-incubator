@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index e2d0680..b81899f 100644
+index e2d0680..8a0cd0e 100644
 --- a/index.html
 +++ b/index.html
 @@ -1,9 +1,9 @@
@@ -14,7 +14,7 @@ index e2d0680..b81899f 100644
    <link rel="manifest" href="manifest.webmanifest">
    <link rel="icon" href="icon.svg">
    <meta name="theme-color" content="#2563eb">
-@@ -54,88 +54,109 @@
+@@ -54,88 +54,110 @@
  
    <header>
      <div class="topbar">
@@ -131,8 +131,9 @@ index e2d0680..b81899f 100644
 -        <label title="Font size"><input id="size" type="number" value="14" min="4" max="144" aria-label="Font size">pt</label>
 -        <label title="Line width for Draw and shapes"><svg><use href="#i-draw"/></svg><input id="stroke" type="number" value="2" min="0.5" max="40" step="0.5" aria-label="Line width"></label>
 +        <input id="color" type="color" value="#0f172a" title="글자/선 색상" aria-label="색상">
-+        <select id="font" title="서체 선택 (문구 수정 클릭 시 원본 한글·영문 서체를 자동 감지합니다)" aria-label="글꼴"></select>
++        <select id="font" title="서체 선택 (문구 수정 클릭 시 원본 한글·영문 서체와 굵기를 자동 맞춤합니다)" aria-label="글꼴"></select>
 +        <label title="글자 크기 (pt)"><input id="size" type="number" value="14" min="4" max="144" step="0.5" aria-label="글자 크기">pt</label>
++        <label title="자간 미세 조절 (pt · 문구 수정 시 원본 글자 폭에 자동 맞춤됨)">자간<input id="tracking" type="number" value="0" min="-5" max="20" step="0.1" aria-label="자간"></label>
 +        <label title="선 굵기"><svg><use href="#i-draw"/></svg><input id="stroke" type="number" value="2" min="0.5" max="40" step="0.5" aria-label="선 굵기"></label>
        </span>
      </div>
@@ -175,7 +176,7 @@ index e2d0680..b81899f 100644
      </div>
    </main>
    <aside id="side" hidden>
-@@ -144,16 +165,16 @@
+@@ -144,16 +166,16 @@
    </aside>
  
    <footer>
@@ -197,7 +198,7 @@ index e2d0680..b81899f 100644
      </span>
    </footer>
  
-@@ -163,65 +184,66 @@
+@@ -163,65 +185,66 @@
    <input id="imageFile" type="file" accept="image/*" hidden>
  
    <dialog id="sigDlg">
@@ -369,10 +370,10 @@ index b35a766..335d976 100644
 +  if (existsSync(resolve(notoDir, 'OFL.txt'))) cpSync(resolve(notoDir, 'OFL.txt'), 'public/fonts/LICENSE-NotoSansKR-OFL.txt')
 +}
 diff --git a/src/bake.js b/src/bake.js
-index 4e9d07d..959ae5a 100644
+index 4e9d07d..d649b9f 100644
 --- a/src/bake.js
 +++ b/src/bake.js
-@@ -1,23 +1,396 @@
+@@ -1,23 +1,550 @@
  // Burns overlay items into the PDF. Pure pdf-lib, so it runs in Node too (see test/).
  // Item coords are "view units": the page as displayed (rotation applied) at zoom 1, y down.
  import {
@@ -442,139 +443,293 @@ index 4e9d07d..959ae5a 100644
  }
 -export const TTF_FILES = Object.values(FONTS).map(f => f.ttf + '.ttf')
 +
-+// Rich Korean + English Font Suite (all static TrueType glyf fonts, subset-embedded on save)
++// Rich Korean + English Font Suite (48 static TrueType glyf fonts with 400/500/600/700 weights, subset-embedded on save)
 +export const EXTRA_FONTS = {
-+  // --- Korean + Hanja / Office Families ---
++  // --- Korean + Hanja / Office & Government Certificate Families ---
 +  'NotoSansKR-Regular': {
-+    label: '본고딕 (Noto Sans KR · 표준 고딕)',
++    label: '본고딕 Regular (Noto Sans KR 400)',
 +    group: 'ko',
++    weight: 400,
 +    primaryTtf: 'NotoSansKR-Regular',
 +    ttf: 'DejaVuSans',
 +    cjk: 'NotoSansKR-Regular',
-+    css: '"Folio-NotoSansKR-Regular", "Noto Sans KR", "Malgun Gothic", sans-serif',
-+    base: 0.93,
++    css: '"Folio-NotoSansKR-Regular", "Noto Sans KR", sans-serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.Helvetica,
 +  },
-+  'NotoSansKR-Bold': {
-+    label: '본고딕 굵게 (Noto Sans KR Bold)',
++  'NotoSansKR-Medium': {
++    label: '본고딕 Medium (Noto Sans KR 500 · 공문서 중간굵기)',
 +    group: 'ko',
++    weight: 500,
++    primaryTtf: 'NotoSansKR-Medium',
++    ttf: 'DejaVuSans',
++    cjk: 'NotoSansKR-Medium',
++    css: '"Folio-NotoSansKR-Medium", "Noto Sans KR", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.Helvetica,
++  },
++  'NotoSansKR-SemiBold': {
++    label: '본고딕 SemiBold (Noto Sans KR 600 · 기관명/소제목)',
++    group: 'ko',
++    weight: 600,
++    bold: true,
++    primaryTtf: 'NotoSansKR-SemiBold',
++    ttf: 'DejaVuSans-Bold',
++    cjk: 'NotoSansKR-SemiBold',
++    css: '"Folio-NotoSansKR-SemiBold", "Noto Sans KR", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.HelveticaBold,
++  },
++  'NotoSansKR-Bold': {
++    label: '본고딕 Bold (Noto Sans KR 700 · 강조 제목)',
++    group: 'ko',
++    weight: 700,
 +    bold: true,
 +    primaryTtf: 'NotoSansKR-Bold',
 +    ttf: 'DejaVuSans-Bold',
 +    cjk: 'NotoSansKR-Bold',
-+    css: '"Folio-NotoSansKR-Bold", "Noto Sans KR", "Malgun Gothic", sans-serif',
-+    base: 0.93,
++    css: '"Folio-NotoSansKR-Bold", "Noto Sans KR", sans-serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.HelveticaBold,
 +  },
-+  'NotoSerifKR-Regular': {
-+    label: '본명조 · 바탕 (Noto Serif KR · 공문서/증명서)',
-+    group: 'ko',
-+    serif: true,
-+    primaryTtf: 'NotoSerifKR-Regular',
-+    ttf: 'DejaVuSerif',
-+    cjk: 'NotoSerifKR-Regular',
-+    css: '"Folio-NotoSerifKR-Regular", "Noto Serif KR", "Batang", Georgia, serif',
-+    base: 0.93,
-+    stdFallback: StandardFonts.TimesRoman,
-+  },
-+  'NotoSerifKR-Bold': {
-+    label: '본명조 · 바탕 굵게 (Noto Serif KR Bold)',
-+    group: 'ko',
-+    serif: true,
-+    bold: true,
-+    primaryTtf: 'NotoSerifKR-Bold',
-+    ttf: 'DejaVuSerif-Bold',
-+    cjk: 'NotoSerifKR-Bold',
-+    css: '"Folio-NotoSerifKR-Bold", "Noto Serif KR", "Batang", Georgia, serif',
-+    base: 0.93,
-+    stdFallback: StandardFonts.TimesRomanBold,
-+  },
 +  'IBMPlexSansKR-Regular': {
-+    label: '맑은·모던고딕 계열 (IBM Plex Sans KR)',
++    label: '맑은·모던고딕 Regular (IBM Plex KR 400)',
 +    group: 'ko',
++    weight: 400,
 +    primaryTtf: 'IBMPlexSansKR-Regular',
 +    ttf: 'DejaVuSans',
 +    cjk: 'NotoSansKR-Regular',
-+    css: '"Folio-IBMPlexSansKR-Regular", "Malgun Gothic", "Pretendard", sans-serif',
-+    base: 0.93,
++    css: '"Folio-IBMPlexSansKR-Regular", "Malgun Gothic", sans-serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.Helvetica,
 +  },
-+  'IBMPlexSansKR-Bold': {
-+    label: '맑은·모던고딕 굵게 (IBM Plex Sans KR Bold)',
++  'IBMPlexSansKR-Medium': {
++    label: '맑은·모던고딕 Medium (IBM Plex KR 500)',
 +    group: 'ko',
++    weight: 500,
++    primaryTtf: 'IBMPlexSansKR-Medium',
++    ttf: 'DejaVuSans',
++    cjk: 'NotoSansKR-Medium',
++    css: '"Folio-IBMPlexSansKR-Medium", "Malgun Gothic", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.Helvetica,
++  },
++  'IBMPlexSansKR-SemiBold': {
++    label: '맑은·모던고딕 SemiBold (IBM Plex KR 600)',
++    group: 'ko',
++    weight: 600,
++    bold: true,
++    primaryTtf: 'IBMPlexSansKR-SemiBold',
++    ttf: 'DejaVuSans-Bold',
++    cjk: 'NotoSansKR-SemiBold',
++    css: '"Folio-IBMPlexSansKR-SemiBold", "Malgun Gothic", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.HelveticaBold,
++  },
++  'IBMPlexSansKR-Bold': {
++    label: '맑은·모던고딕 Bold (IBM Plex KR 700)',
++    group: 'ko',
++    weight: 700,
 +    bold: true,
 +    primaryTtf: 'IBMPlexSansKR-Bold',
 +    ttf: 'DejaVuSans-Bold',
 +    cjk: 'NotoSansKR-Bold',
-+    css: '"Folio-IBMPlexSansKR-Bold", "Malgun Gothic", "Pretendard", sans-serif',
-+    base: 0.93,
++    css: '"Folio-IBMPlexSansKR-Bold", "Malgun Gothic", sans-serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.HelveticaBold,
 +  },
 +  'GothicA1-Regular': {
-+    label: '돋움 · 나눔고딕 계열 (Gothic A1)',
++    label: '돋움·HY고딕 계열 Regular (Gothic A1 400)',
 +    group: 'ko',
++    weight: 400,
 +    primaryTtf: 'GothicA1-Regular',
 +    ttf: 'DejaVuSans',
 +    cjk: 'NotoSansKR-Regular',
-+    css: '"Folio-GothicA1-Regular", "NanumGothic", "Dotum", sans-serif',
-+    base: 0.93,
++    css: '"Folio-GothicA1-Regular", "Dotum", sans-serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.Helvetica,
 +  },
-+  'GothicA1-Bold': {
-+    label: '돋움 · 나눔고딕 굵게 (Gothic A1 Bold)',
++  'GothicA1-Medium': {
++    label: '돋움·HY중고딕 계열 Medium (Gothic A1 500)',
 +    group: 'ko',
++    weight: 500,
++    primaryTtf: 'GothicA1-Medium',
++    ttf: 'DejaVuSans',
++    cjk: 'NotoSansKR-Medium',
++    css: '"Folio-GothicA1-Medium", "Dotum", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.Helvetica,
++  },
++  'GothicA1-SemiBold': {
++    label: '돋움·HY견고딕 계열 SemiBold (Gothic A1 600)',
++    group: 'ko',
++    weight: 600,
++    bold: true,
++    primaryTtf: 'GothicA1-SemiBold',
++    ttf: 'DejaVuSans-Bold',
++    cjk: 'NotoSansKR-SemiBold',
++    css: '"Folio-GothicA1-SemiBold", "Dotum", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.HelveticaBold,
++  },
++  'GothicA1-Bold': {
++    label: '돋움·HY고딕 계열 Bold (Gothic A1 700)',
++    group: 'ko',
++    weight: 700,
 +    bold: true,
 +    primaryTtf: 'GothicA1-Bold',
 +    ttf: 'DejaVuSans-Bold',
 +    cjk: 'NotoSansKR-Bold',
-+    css: '"Folio-GothicA1-Bold", "NanumGothic", "Dotum", sans-serif',
-+    base: 0.93,
++    css: '"Folio-GothicA1-Bold", "Dotum", sans-serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.HelveticaBold,
 +  },
-+  'GowunBatang-Regular': {
-+    label: '고운바탕 · 나눔명조 계열 (Gowun Batang)',
++  'NanumGothic-Regular': {
++    label: '나눔고딕 Regular (Nanum Gothic 400)',
++    group: 'ko',
++    weight: 400,
++    primaryTtf: 'NanumGothic-Regular',
++    ttf: 'DejaVuSans',
++    cjk: 'NotoSansKR-Regular',
++    css: '"Folio-NanumGothic-Regular", "NanumGothic", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.Helvetica,
++  },
++  'NanumGothic-Bold': {
++    label: '나눔고딕 Bold (Nanum Gothic 700)',
++    group: 'ko',
++    weight: 700,
++    bold: true,
++    primaryTtf: 'NanumGothic-Bold',
++    ttf: 'DejaVuSans-Bold',
++    cjk: 'NotoSansKR-Bold',
++    css: '"Folio-NanumGothic-Bold", "NanumGothic", sans-serif',
++    base: 0.90,
++    stdFallback: StandardFonts.HelveticaBold,
++  },
++  'NotoSerifKR-Regular': {
++    label: '본명조·바탕 Regular (Noto Serif KR 400 · 증명서 본문)',
 +    group: 'ko',
 +    serif: true,
++    weight: 400,
++    primaryTtf: 'NotoSerifKR-Regular',
++    ttf: 'DejaVuSerif',
++    cjk: 'NotoSerifKR-Regular',
++    css: '"Folio-NotoSerifKR-Regular", "Noto Serif KR", "Batang", serif',
++    base: 0.90,
++    stdFallback: StandardFonts.TimesRoman,
++  },
++  'NotoSerifKR-Medium': {
++    label: '본명조·바탕 Medium (Noto Serif KR 500)',
++    group: 'ko',
++    serif: true,
++    weight: 500,
++    primaryTtf: 'NotoSerifKR-Medium',
++    ttf: 'DejaVuSerif',
++    cjk: 'NotoSerifKR-Medium',
++    css: '"Folio-NotoSerifKR-Medium", "Noto Serif KR", "Batang", serif',
++    base: 0.90,
++    stdFallback: StandardFonts.TimesRoman,
++  },
++  'NotoSerifKR-SemiBold': {
++    label: '본명조·바탕 SemiBold (Noto Serif KR 600)',
++    group: 'ko',
++    serif: true,
++    weight: 600,
++    bold: true,
++    primaryTtf: 'NotoSerifKR-SemiBold',
++    ttf: 'DejaVuSerif-Bold',
++    cjk: 'NotoSerifKR-SemiBold',
++    css: '"Folio-NotoSerifKR-SemiBold", "Noto Serif KR", "Batang", serif',
++    base: 0.90,
++    stdFallback: StandardFonts.TimesRomanBold,
++  },
++  'NotoSerifKR-Bold': {
++    label: '본명조·바탕 Bold (Noto Serif KR 700)',
++    group: 'ko',
++    serif: true,
++    weight: 700,
++    bold: true,
++    primaryTtf: 'NotoSerifKR-Bold',
++    ttf: 'DejaVuSerif-Bold',
++    cjk: 'NotoSerifKR-Bold',
++    css: '"Folio-NotoSerifKR-Bold", "Noto Serif KR", "Batang", serif',
++    base: 0.90,
++    stdFallback: StandardFonts.TimesRomanBold,
++  },
++  'NanumMyeongjo-Regular': {
++    label: '나눔명조 Regular (Nanum Myeongjo 400)',
++    group: 'ko',
++    serif: true,
++    weight: 400,
++    primaryTtf: 'NanumMyeongjo-Regular',
++    ttf: 'DejaVuSerif',
++    cjk: 'NotoSerifKR-Regular',
++    css: '"Folio-NanumMyeongjo-Regular", "NanumMyeongjo", serif',
++    base: 0.90,
++    stdFallback: StandardFonts.TimesRoman,
++  },
++  'NanumMyeongjo-Bold': {
++    label: '나눔명조 Bold (Nanum Myeongjo 700)',
++    group: 'ko',
++    serif: true,
++    weight: 700,
++    bold: true,
++    primaryTtf: 'NanumMyeongjo-Bold',
++    ttf: 'DejaVuSerif-Bold',
++    cjk: 'NotoSerifKR-Bold',
++    css: '"Folio-NanumMyeongjo-Bold", "NanumMyeongjo", serif',
++    base: 0.90,
++    stdFallback: StandardFonts.TimesRomanBold,
++  },
++  'GowunBatang-Regular': {
++    label: '고운바탕 Regular (Gowun Batang 400)',
++    group: 'ko',
++    serif: true,
++    weight: 400,
 +    primaryTtf: 'GowunBatang-Regular',
 +    ttf: 'DejaVuSerif',
 +    cjk: 'NotoSerifKR-Regular',
-+    css: '"Folio-GowunBatang-Regular", "NanumMyeongjo", "Batang", serif',
-+    base: 0.93,
++    css: '"Folio-GowunBatang-Regular", "Batang", serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.TimesRoman,
 +  },
 +  'GowunBatang-Bold': {
-+    label: '고운바탕 · 나눔명조 굵게 (Gowun Batang Bold)',
++    label: '고운바탕 Bold (Gowun Batang 700)',
 +    group: 'ko',
 +    serif: true,
++    weight: 700,
 +    bold: true,
 +    primaryTtf: 'GowunBatang-Bold',
 +    ttf: 'DejaVuSerif-Bold',
 +    cjk: 'NotoSerifKR-Bold',
-+    css: '"Folio-GowunBatang-Bold", "NanumMyeongjo", "Batang", serif',
-+    base: 0.93,
++    css: '"Folio-GowunBatang-Bold", "Batang", serif',
++    base: 0.90,
 +    stdFallback: StandardFonts.TimesRomanBold,
 +  },
 +  'NanumGothicCoding-Regular': {
 +    label: '나눔고딕코딩 · 고정폭 (돋움체/굴림체/코드)',
 +    group: 'ko',
 +    mono: true,
++    weight: 400,
 +    primaryTtf: 'NanumGothicCoding-Regular',
 +    ttf: 'DejaVuSansMono',
 +    cjk: 'NotoSansKR-Regular',
 +    css: '"Folio-NanumGothicCoding-Regular", "D2Coding", Consolas, monospace',
-+    base: 0.90,
++    base: 0.88,
 +    stdFallback: StandardFonts.Courier,
 +  },
 +  'NanumGothicCoding-Bold': {
 +    label: '나눔고딕코딩 굵게 (고정폭 Bold)',
 +    group: 'ko',
 +    mono: true,
++    weight: 700,
 +    bold: true,
 +    primaryTtf: 'NanumGothicCoding-Bold',
 +    ttf: 'DejaVuSansMono-Bold',
 +    cjk: 'NotoSansKR-Bold',
 +    css: '"Folio-NanumGothicCoding-Bold", "D2Coding", Consolas, monospace',
-+    base: 0.90,
++    base: 0.88,
 +    stdFallback: StandardFonts.CourierBold,
 +  },
 +
@@ -779,7 +934,7 @@ index 4e9d07d..959ae5a 100644
  
  // Displayed size of a page + matrix mapping local coords (view units, y up) to PDF user space.
  export function viewBox(page) {
-@@ -46,19 +419,117 @@ function isolate(page) {
+@@ -46,19 +573,117 @@ function isolate(page) {
  }
  
  const fonts = new WeakMap() // doc -> Map(name -> embedded font)
@@ -903,7 +1058,7 @@ index 4e9d07d..959ae5a 100644
  
  // Two barbs of an arrowhead at b, pointing away from a. View units.
  export function arrowHead([ax, ay], [bx, by], width) {
-@@ -70,18 +541,28 @@ export const MARKS = { check: [[[0, 0.55], [0.35, 0.9], [1, 0.1]]], cross: [[[0,
+@@ -70,18 +695,28 @@ export const MARKS = { check: [[[0, 0.55], [0.35, 0.9], [1, 0.1]]], cross: [[[0,
  // A shape's line/arrow end points in view units: a and b are fractions of its box, so resizing scales them.
  export const ends = it => [it.a, it.b].map(([u, v]) => [it.x + u * it.w, it.y + v * it.h])
  
@@ -939,7 +1094,7 @@ index 4e9d07d..959ae5a 100644
    }
    page.pushOperators(popGraphicsState())
  }
-@@ -110,26 +591,32 @@ export async function stampPages(doc, which, { text, pos, size = 10, color = '#0
+@@ -110,26 +745,32 @@ export async function stampPages(doc, which, { text, pos, size = 10, color = '#0
    const last = start + which.length - 1, M0 = 30
    for (const [k, i] of which.entries()) {
      const s = text.replace(/\{(n|N)(?::(\d+))?\}/g, (_, v, pad) => String(v === 'n' ? start + k : last).padStart(+pad || 0, '0'))
@@ -986,7 +1141,7 @@ index 4e9d07d..959ae5a 100644
      page.pushOperators(popGraphicsState())
    }
  }
-@@ -154,10 +641,16 @@ export async function bake(bytes, pages, loadFont) {
+@@ -154,10 +795,24 @@ export async function bake(bytes, pages, loadFont) {
          page.drawImage(images.get(it.src), { x: it.x, y: H - it.y - it.h, width: it.w, height: it.h })
        } else if (it.type === 'text') {
          const name = it.font ?? StandardFonts.Helvetica
@@ -994,20 +1149,28 @@ index 4e9d07d..959ae5a 100644
 -        if (loadFont && missing(font, it.text).length) font = await getFont(doc, FONTS[name].ttf, loadFont)
 -        it.text.split('\n').forEach((line, n) =>
 -          page.drawText(clean(font, line), { x: it.x, y: H - it.y - (n * 1.2 + FONTS[name].base) * it.size, size: it.size, font, color: hex(it.color) }))
++        const track = Number(it.letterSpacing) || 0
 +        const lines = it.text.split('\n')
 +        for (let n = 0; n < lines.length; n++) {
 +          const runs = await resolveLineRuns(doc, name, lines[n], loadFont)
 +          let rx = it.x
-+          const ry = H - it.y - (n * 1.2 + getFontSpec(name).base) * it.size
++          const ry = H - it.y - (n * 1.2 + (it.baseRatio || getFontSpec(name).base)) * it.size
 +          for (const r of runs) {
-+            page.drawText(r.text, { x: rx, y: ry, size: it.size, font: r.font, color: hex(it.color) })
-+            rx += r.font.widthOfTextAtSize(r.text, it.size)
++            if (Math.abs(track) > 0.01) {
++              for (const ch of r.text) {
++                page.drawText(ch, { x: rx, y: ry, size: it.size, font: r.font, color: hex(it.color) })
++                rx += r.font.widthOfTextAtSize(ch, it.size) + track
++              }
++            } else {
++              page.drawText(r.text, { x: rx, y: ry, size: it.size, font: r.font, color: hex(it.color) })
++              rx += r.font.widthOfTextAtSize(r.text, it.size)
++            }
 +          }
 +        }
        } else if (it.type === 'shape') {
          const stroke = { borderColor: hex(it.color), borderWidth: it.width }
          if (it.kind === 'rect') page.drawRectangle({ x: it.x, y: H - it.y - it.h, width: it.w, height: it.h, ...stroke })
-@@ -178,7 +671,7 @@ export async function bake(bytes, pages, loadFont) {
+@@ -178,7 +833,7 @@ export async function bake(bytes, pages, loadFont) {
          page.node.addAnnot(doc.context.register(doc.context.obj({
            Type: 'Annot', Subtype: 'Text', Name: 'Comment', Open: false, C: [1, 0.85, 0.3],
            Rect: [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)],
@@ -1017,10 +1180,10 @@ index 4e9d07d..959ae5a 100644
        } else if (it.type === 'ink') {
          const pts = it.points.map(([px, py]) => ({ x: it.x + px * it.w / it.ow, y: H - it.y - py * it.h / it.oh }))
 diff --git a/src/main.js b/src/main.js
-index 1633915..1eb6516 100644
+index 1633915..9934a47 100644
 --- a/src/main.js
 +++ b/src/main.js
-@@ -1,20 +1,60 @@
+@@ -1,20 +1,64 @@
  import * as pdfjs from 'pdfjs-dist'
  import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 -import { PDFDocument, StandardFonts, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from 'pdf-lib'
@@ -1034,7 +1197,7 @@ index 1633915..1eb6516 100644
  const pdfjsOpts = { cMapUrl: BASE + 'pdfjs/cmaps/', standardFontDataUrl: BASE + 'pdfjs/standard_fonts/' }
 -const loadFont = async f => new Uint8Array(await (await fetch(BASE + 'fonts/' + f)).arrayBuffer())
 +const fontBytesCache = new Map()
-+const previewFaceCache = new Set()
++const previewFaceCache = new Map()
 +const loadFont = async f => {
 +  if (!fontBytesCache.has(f)) {
 +    fontBytesCache.set(f, new Uint8Array(await (await fetch(BASE + 'fonts/' + f)).arrayBuffer()))
@@ -1046,19 +1209,23 @@ index 1633915..1eb6516 100644
 +async function ensurePreviewFontFace(fontKey) {
 +  const spec = getFontSpec(fontKey)
 +  const ttfStem = spec.primaryTtf || (spec.css.includes('Folio-') ? spec.css.match(/"Folio-([^"]+)"/)?.[1] : null)
-+  if (!ttfStem || previewFaceCache.has(ttfStem) || typeof FontFace === 'undefined') return
-+  previewFaceCache.add(ttfStem)
-+  try {
-+    const bytes = await loadFont(ttfStem + '.ttf')
-+    const face = new FontFace(`Folio-${ttfStem}`, bytes.slice().buffer, {
-+      weight: spec.bold ? '700' : '400',
-+      style: spec.italic ? 'italic' : 'normal',
++  if (!ttfStem || typeof FontFace === 'undefined') return
++  if (!previewFaceCache.has(ttfStem)) {
++    const p = (async () => {
++      const bytes = await loadFont(ttfStem + '.ttf')
++      const wStr = String(spec.weight || (spec.bold ? 700 : 400))
++      const face = new FontFace(`Folio-${ttfStem}`, bytes.slice().buffer, {
++        weight: wStr,
++        style: spec.italic ? 'italic' : 'normal',
++      })
++      await face.load()
++      document.fonts.add(face)
++    })().catch(() => {
++      previewFaceCache.delete(ttfStem)
 +    })
-+    await face.load()
-+    document.fonts.add(face)
-+  } catch {
-+    previewFaceCache.delete(ttfStem)
++    previewFaceCache.set(ttfStem, p)
 +  }
++  return previewFaceCache.get(ttfStem)
 +}
 +
  const bake = (bytes, pages) => bakeWith(bytes, pages, loadFont)
@@ -1087,7 +1254,7 @@ index 1633915..1eb6516 100644
  window.launchQueue?.setConsumer(async ({ files }) => {
    if (!files.length) return
    const f = await files[0].getFile()
-@@ -22,21 +62,61 @@ window.launchQueue?.setConsumer(async ({ files }) => {
+@@ -22,21 +66,61 @@ window.launchQueue?.setConsumer(async ({ files }) => {
  })
  addEventListener('unhandledrejection', e => alert(e.reason?.message ?? e.reason))
  
@@ -1154,7 +1321,7 @@ index 1633915..1eb6516 100644
  async function askPassword(msg, confirm = false) {
    $('pwMsg').textContent = msg
    $('pw').value = $('pw2').value = ''
-@@ -44,19 +124,18 @@ async function askPassword(msg, confirm = false) {
+@@ -44,19 +128,18 @@ async function askPassword(msg, confirm = false) {
    $('pw2Row').hidden = $('pw2').disabled = !confirm
    return (await ask($('pwDlg'))) === 'ok' ? $('pw').value : null
  }
@@ -1177,7 +1344,7 @@ index 1633915..1eb6516 100644
    }
    return { d: await PDFDocument.load(plain), pw }
  }
-@@ -68,7 +147,7 @@ async function open(bytes, fileName) {
+@@ -68,7 +151,7 @@ async function open(bytes, fileName) {
    name = fileName
    lockPw = pw
    syncLock()
@@ -1186,7 +1353,7 @@ index 1633915..1eb6516 100644
    pages = doc.getPages().map(() => ({ items: [] }))
    picked.clear()
    undos = []
-@@ -79,7 +158,6 @@ async function open(bytes, fileName) {
+@@ -79,7 +162,6 @@ async function open(bytes, fileName) {
  
  async function refresh(forms = true) {
    docBytes = await doc.save()
@@ -1194,7 +1361,7 @@ index 1633915..1eb6516 100644
    pdf = await pdfjs.getDocument({ data: docBytes.slice(), ...pdfjsOpts }).promise
    await loadAnnots()
    build()
-@@ -94,7 +172,6 @@ const observer = new IntersectionObserver(entries => entries.forEach(e => {
+@@ -94,7 +176,6 @@ const observer = new IntersectionObserver(entries => entries.forEach(e => {
    if (e.target.classList.contains('page')) textLayer(e.target)
  }), { rootMargin: '400px' })
  
@@ -1202,7 +1369,7 @@ index 1633915..1eb6516 100644
  async function textLayer(node) {
    const page = await pdf.getPage(+node.dataset.i + 1), container = node.querySelector('.textLayer')
    await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container, viewport: page.getViewport({ scale: 1 }) }).render()
-@@ -124,20 +201,22 @@ function build() {
+@@ -124,20 +205,22 @@ function build() {
      page.style.setProperty('--total-scale-factor', zoom)
      const layer = el('div', { className: 'layer' })
      layer.onpointerdown = e => e.target === layer && startTool(e, i, layer)
@@ -1230,7 +1397,7 @@ index 1633915..1eb6516 100644
      t.lastChild.append(rot, del)
      t.onclick = e => {
        if (!(e.ctrlKey || e.metaKey)) return page.scrollIntoView({ behavior: 'smooth' })
-@@ -159,7 +238,6 @@ function build() {
+@@ -159,7 +242,6 @@ function build() {
  }
  
  // ---------- page number & zoom ----------
@@ -1238,7 +1405,7 @@ index 1633915..1eb6516 100644
  let current = 0
  function trackPage() {
    const v = $('viewer'), mid = v.getBoundingClientRect().top + v.clientHeight / 2
-@@ -186,13 +264,10 @@ $('zoomOut').onclick = () => setZoom(zoom / 1.2)
+@@ -186,13 +268,10 @@ $('zoomOut').onclick = () => setZoom(zoom / 1.2)
  $('fitWidth').onclick = () => {
    if (!doc) return
    const widest = Math.max(...pages.map((_, i) => viewBox(doc.getPage(i)).w))
@@ -1253,7 +1420,7 @@ index 1633915..1eb6516 100644
  let undos = [], redos = []
  const snap = () => ({ bytes: docBytes, items: JSON.parse(JSON.stringify(pages)) })
  const syncUndo = () => { $('undo').disabled = !undos.length; $('redo').disabled = !redos.length }
-@@ -220,7 +295,6 @@ $('redo').onclick = () => restore(redos, undos)
+@@ -220,7 +299,6 @@ $('redo').onclick = () => restore(redos, undos)
  
  // ---------- page operations ----------
  async function bakeInto(which) {
@@ -1261,7 +1428,7 @@ index 1633915..1eb6516 100644
    const only = pages.map((p, i) => (which.includes(i) ? p : { items: [] }))
    doc = await PDFDocument.load(await bake(await doc.save(), only))
    which.forEach(i => (pages[i].items = []))
-@@ -231,11 +305,11 @@ async function rotatePage(i) {
+@@ -231,11 +309,11 @@ async function rotatePage(i) {
    if (pages[i].items.length) await bakeInto([i])
    const p = doc.getPage(i)
    p.setRotation(degrees((p.getRotation().angle + 90) % 360))
@@ -1275,7 +1442,7 @@ index 1633915..1eb6516 100644
    mark()
    doc.removePage(i)
    pages.splice(i, 1)
-@@ -254,7 +328,6 @@ async function movePage(from, to) {
+@@ -254,7 +332,6 @@ async function movePage(from, to) {
    await refresh(false)
  }
  
@@ -1283,7 +1450,7 @@ index 1633915..1eb6516 100644
  async function insertFiles(files) {
    if (doc) mark()
    for (const f of files) {
-@@ -268,11 +341,10 @@ async function insertFiles(files) {
+@@ -268,11 +345,10 @@ async function insertFiles(files) {
        }
      } else {
        if (!doc) { doc = await PDFDocument.create(); pages = []; name = f.name.replace(/\.[^.]+$/, '') + '.pdf' }
@@ -1296,7 +1463,7 @@ index 1633915..1eb6516 100644
        doc.addPage([img.width * k, img.height * k]).drawImage(img, { x: 0, y: 0, width: img.width * k, height: img.height * k })
        pages.push({ items: [] })
      }
-@@ -300,22 +372,30 @@ $('blank').onclick = async () => {
+@@ -300,22 +376,30 @@ $('blank').onclick = async () => {
  }
  $('save').onclick = async () => {
    if (!doc) return
@@ -1333,7 +1500,7 @@ index 1633915..1eb6516 100644
  }
  
  // ---------- compress ----------
-@@ -323,23 +403,22 @@ const mb = n => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB'
+@@ -323,23 +407,22 @@ const mb = n => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB'
  $('compress').onclick = async () => {
    if (!doc) return
    $('compress').disabled = true
@@ -1360,7 +1527,7 @@ index 1633915..1eb6516 100644
      const len = (j[p + 2] << 8) | j[p + 3]
      if (j[p + 1] !== 0xe1) parts.push(j.subarray(p, p + 2 + len))
      p += 2 + len
-@@ -348,8 +427,6 @@ function noExif(j) {
+@@ -348,8 +431,6 @@ function noExif(j) {
    return new Blob(parts, { type: 'image/jpeg' })
  }
  
@@ -1369,7 +1536,7 @@ index 1633915..1eb6516 100644
  async function recodeImage(input, width, height) {
    let src
    if (input.jpeg) src = await createImageBitmap(noExif(input.jpeg)).catch(() => null)
-@@ -372,11 +449,11 @@ async function recodeImage(input, width, height) {
+@@ -372,11 +453,11 @@ async function recodeImage(input, width, height) {
  // ---------- header / footer / watermark ----------
  $('ptPos').onchange = () => {
    const wm = $('ptPos').value === 'watermark'
@@ -1384,7 +1551,7 @@ index 1633915..1eb6516 100644
    catch (e) { $('ptPages').setCustomValidity(e.message) }
  }
  $('pageText').onclick = async () => {
-@@ -392,7 +469,7 @@ $('pageText').onclick = async () => {
+@@ -392,7 +473,7 @@ $('pageText').onclick = async () => {
  $('extract').onclick = async () => {
    if (!doc) return
    const suggest = [...picked].sort((a, b) => a - b).map(i => i + 1).join(', ') || `1-${pages.length}`
@@ -1393,7 +1560,7 @@ index 1633915..1eb6516 100644
    if (!range) return
    const which = parseRange(range, pages.length)
    if (!which.length) return
-@@ -402,8 +479,7 @@ $('extract').onclick = async () => {
+@@ -402,8 +483,7 @@ $('extract').onclick = async () => {
    for (const p of await out.copyPages(src, which)) out.addPage(p)
    download(await protect(await out.save()), name.replace(/\.pdf$/i, '') + '-extract.pdf')
  }
@@ -1403,7 +1570,7 @@ index 1633915..1eb6516 100644
  $('print').onclick = async () => {
    if (!doc) return
    $('print').disabled = true
-@@ -411,7 +487,7 @@ $('print').onclick = async () => {
+@@ -411,7 +491,7 @@ $('print').onclick = async () => {
    const out = await task.promise
    try {
      for (let n = 1; n <= out.numPages; n++) {
@@ -1412,7 +1579,7 @@ index 1633915..1eb6516 100644
        const page = await out.getPage(n), viewport = page.getViewport({ scale: 150 / 72 })
        const canvas = el('canvas', { width: viewport.width, height: viewport.height })
        await page.render({ canvas, viewport }).promise
-@@ -428,6 +504,7 @@ $('print').onclick = async () => {
+@@ -428,6 +508,7 @@ $('print').onclick = async () => {
      $('print').disabled = false
    }
  }
@@ -1420,7 +1587,7 @@ index 1633915..1eb6516 100644
  addEventListener('dragover', e => e.preventDefault())
  addEventListener('drop', async e => {
    const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf' || f.type.startsWith('image/'))
-@@ -439,15 +516,27 @@ addEventListener('drop', async e => {
+@@ -439,15 +520,27 @@ addEventListener('drop', async e => {
  // ---------- forms ----------
  function buildForms() {
    const box = $('forms')
@@ -1451,7 +1618,7 @@ index 1633915..1eb6516 100644
      } else if (f instanceof PDFCheckBox) {
        input = el('input', { type: 'checkbox', checked: f.isChecked() })
        input.onchange = commit(() => (input.checked ? f.check() : f.uncheck()))
-@@ -462,7 +551,7 @@ function buildForms() {
+@@ -462,7 +555,7 @@ function buildForms() {
      label.append(input)
      box.append(label)
    }
@@ -1460,7 +1627,7 @@ index 1633915..1eb6516 100644
    showSide()
  }
  
-@@ -510,10 +599,10 @@ function drawItem(i, it) {
+@@ -510,10 +603,10 @@ function drawItem(i, it) {
      node.classList.add('note')
      node.title = it.text
      node.ondblclick = () => {
@@ -1473,28 +1640,36 @@ index 1633915..1eb6516 100644
        node.title = it.text
        buildNotes()
      }
-@@ -526,13 +615,16 @@ function drawItem(i, it) {
+@@ -526,13 +619,24 @@ function drawItem(i, it) {
      node.innerHTML = shapeSvg(it)
    } else if (it.type === 'text') {
      const span = el('span', { contentEditable: 'plaintext-only', innerText: it.text })
 -    const f = FONTS[it.font ?? StandardFonts.Helvetica]
 +    const fontKey = it.font ?? 'NotoSansKR-Regular'
 +    const f = getFontSpec(fontKey)
++    const track = Number(it.letterSpacing) || 0
 +    ensurePreviewFontFace(fontKey)
      span.style.fontSize = it.size * zoom + 'px'
      span.style.fontFamily = f.css
 -    span.style.fontWeight = f.bold ? 'bold' : ''
-+    span.style.fontWeight = f.bold ? 'bold' : 'normal'
++    span.style.fontWeight = String(f.weight || (f.bold ? 700 : 400))
 +    span.style.fontStyle = f.italic ? 'italic' : 'normal'
++    span.style.letterSpacing = Math.abs(track) > 0.005 ? (track * zoom).toFixed(2) + 'px' : '0px'
      span.style.color = it.color
 -    span.oninput = () => (it.text = span.innerText)
 -    span.onfocus = () => { select({ i, it, node }); $('font').value = it.font ?? StandardFonts.Helvetica; $('size').value = it.size; $('color').value = it.color }
 +    span.oninput = () => { it.text = span.innerText.normalize('NFC') }
-+    span.onfocus = () => { select({ i, it, node }); $('font').value = fontKey; $('size').value = it.size; $('color').value = it.color }
++    span.onfocus = () => {
++      select({ i, it, node })
++      $('font').value = fontKey
++      $('size').value = it.size
++      if ($('tracking')) $('tracking').value = Number(track.toFixed(2))
++      $('color').value = it.color
++    }
      span.onblur = () => !it.text.trim() && remove(i, it)
      node.append(span)
    }
-@@ -544,10 +636,9 @@ function drawItem(i, it) {
+@@ -544,10 +648,9 @@ function drawItem(i, it) {
      select({ i, it, node })
      const [x, y, w, h] = [it.x, it.y, it.w, it.h]
      let stepped = false
@@ -1507,7 +1682,7 @@ index 1633915..1eb6516 100644
        drag(e, (dx, dy) => { step1(); it.w = Math.max(4, w + dx); it.h = keep ? it.w * keep : Math.max(4, h + dy); place(node, it) },
          () => it.type === 'shape' && select({ i, it, node: drawItem(i, it) }))
      } else drag(e, (dx, dy) => { step1(); it.x = x + dx; it.y = y + dy; place(node, it) })
-@@ -565,20 +656,44 @@ function startTool(e, i, layer) {
+@@ -565,20 +668,44 @@ function startTool(e, i, layer) {
  
    if (tool === 'edit') {
      e.preventDefault()
@@ -1558,7 +1733,7 @@ index 1633915..1eb6516 100644
      add(it)
      drag(e, (dx, dy) => {
        Object.assign(it, { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy) })
-@@ -591,7 +706,7 @@ function startTool(e, i, layer) {
+@@ -591,7 +718,7 @@ function startTool(e, i, layer) {
      const it = { type: 'shape', kind: tool, x, y, w: 0, h: 0, a: [0, 0], b: [1, 1], color, width: stroke() }
      add(it)
      drag(e, (dx, dy) => {
@@ -1567,7 +1742,7 @@ index 1633915..1eb6516 100644
        Object.assign(it, { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy), a, b: a.map(v => 1 - v) })
        drawItem(i, it)
      }, () => it.w < 3 && it.h < 3 ? remove(i, it) : select({ i, it, node: it.node }))
-@@ -600,7 +715,6 @@ function startTool(e, i, layer) {
+@@ -600,7 +727,6 @@ function startTool(e, i, layer) {
      const it = { type: 'ink', x: 0, y: 0, w, h, ow: w, oh: h, points: [[x, y]], color, width: stroke() }
      add(it)
      drag(e, (dx, dy) => { it.points.push([x + dx, y + dy]); drawItem(i, it) }, () => {
@@ -1575,7 +1750,7 @@ index 1633915..1eb6516 100644
        const xs = it.points.map(p => p[0]), ys = it.points.map(p => p[1])
        const [mx, my] = [Math.min(...xs), Math.min(...ys)]
        Object.assign(it, { x: mx, y: my, w: Math.max(1, Math.max(...xs) - mx), h: Math.max(1, Math.max(...ys) - my) })
-@@ -614,7 +728,7 @@ function startTool(e, i, layer) {
+@@ -614,7 +740,7 @@ function startTool(e, i, layer) {
    } else if (tool === 'date') {
      e.preventDefault()
      const size = +$('size').value || 14
@@ -1584,7 +1759,7 @@ index 1633915..1eb6516 100644
      setTool('select')
    } else if (tool === 'stamp' && stamp) {
      const img = new Image()
-@@ -631,7 +745,7 @@ function startTool(e, i, layer) {
+@@ -631,7 +757,7 @@ function startTool(e, i, layer) {
  const fieldNames = () => { try { return new Set(doc.getForm().getFields().map(f => f.getName())) } catch { return new Set() } }
  $('fieldName').oninput = () => {
    const n = $('fieldName').value.trim()
@@ -1593,7 +1768,7 @@ index 1633915..1eb6516 100644
  }
  $('fieldKind').onchange = () => ($('fieldOptionsRow').hidden = $('fieldKind').value !== 'dropdown')
  async function newField(i, box) {
-@@ -645,10 +759,9 @@ async function newField(i, box) {
+@@ -645,10 +771,9 @@ async function newField(i, box) {
    const options = $('fieldOptions').value.split(',').map(s => s.trim()).filter(Boolean)
    addField(doc, i, { kind: $('fieldKind').value, name: $('fieldName').value.trim(), options, x: box.x, y: box.y, w: box.w, h: box.h })
    await refresh()
@@ -1605,7 +1780,7 @@ index 1633915..1eb6516 100644
  function shapeSvg(it) {
    const w = Math.max(it.w, 0.01), h = Math.max(it.h, 0.01)
    const attrs = `fill="none" stroke="${it.color}" stroke-width="${it.width * zoom}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`
-@@ -665,110 +778,856 @@ function shapeSvg(it) {
+@@ -665,110 +790,1223 @@ function shapeSvg(it) {
    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="overflow:visible">${body}</svg>`
  }
  
@@ -1628,6 +1803,7 @@ index 1633915..1eb6516 100644
      const [x1, y1] = vp.convertToViewportPoint(e + (a / n) * t.width, f + (b / n) * t.width)
 -    if (Math.abs(y1 - y) > 1 || x1 < x0) continue
 +    if (Math.abs(y1 - y) > 1.5 || x1 < x0) continue
++    const trimmed = str.trim()
      const prev = lines.at(-1)
 -    if (prev && Math.abs(prev.y - y) < size * 0.2 && Math.abs(prev.size - size) < 1 && x0 > prev.x1 - 1 && x0 - prev.x1 < size) {
 -      const gap = x0 - prev.x1 > size * 0.15 && !/\s$/.test(prev.text) && !/^\s/.test(t.str)
@@ -1637,10 +1813,20 @@ index 1633915..1eb6516 100644
 +    // Keep separate table cells apart (`x0 - prev.x1 < size * 0.65`) so editing one cell doesn't wipe adjacent columns
 +    if (prev && Math.abs(prev.y - y) < size * 0.25 && Math.abs(prev.size - size) < 1.2 && x0 > prev.x1 - 1.5 && x0 - prev.x1 < size * 0.65) {
 +      const gap = x0 - prev.x1 > size * 0.14 && !/\s$/.test(prev.text) && !/^\s/.test(str)
-+      prev.text += (gap ? ' ' : '') + str.trim()
++      prev.text += (gap ? ' ' : '') + trimmed
++      prev.runs.push({ text: trimmed, x0, x1, spaceBefore: Boolean(gap) })
 +      prev.x1 = Math.max(prev.x1, x1)
 +    } else {
-+      lines.push({ text: str.trim(), x0, x1, y, size, fontName: t.fontName, family: styles[t.fontName]?.fontFamily })
++      lines.push({
++        text: trimmed,
++        x0,
++        x1,
++        y,
++        size,
++        fontName: t.fontName,
++        family: styles[t.fontName]?.fontFamily,
++        runs: [{ text: trimmed, x0, x1, spaceBefore: false }],
++      })
 +    }
    }
    return { page, lines: lines.filter(l => l.text.trim()) }
@@ -1703,23 +1889,62 @@ index 1633915..1eb6516 100644
 +  return out
 +}
 +
-+// Maps real PDF font names + flags + script content to the closest of our 30 Korean & English typefaces
-+function matchByFontNameAndStyle({ rawName = '', family = '', flags = 0, bold = false, italic = false, text = '' }) {
++// Maps real PDF font names + flags + high-DPI visual stroke metrics to our 48 Korean & English typefaces (400/500/600/700)
++function matchByFontNameAndStyle({
++  rawName = '',
++  family = '',
++  flags = 0,
++  bold = false,
++  italic = false,
++  weight = 0,
++  visualSerif = null,
++  visualWeight = 0,
++  text = '',
++}) {
 +  const clean = rawName.replace(/^[A-Z]{6}\+/, '').trim()
 +  const lower = clean.toLowerCase()
 +  const hasKoOrHanja = /[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(text)
 +  const isFixed = Boolean(flags & 1) || family === 'monospace' || /mono|code|coding|코딩|consol|courier|cousine|menlo|monaco|d2coding|inconsolata|굴림체|gulimche|돋움체|dotumche|바탕체|batangche|cmtt/.test(lower)
 +  const isSerifFlag = Boolean(flags & 2) || family === 'serif'
-+  const isBold = bold || /bold|black|heavy|semibold|demibold|extrabold|700|800|900|굵게|볼드|-b\b|_b\b|cmbx/.test(lower)
 +  const isItal = italic || Boolean(flags & 64) || /italic|oblique|slant|기울임|-it\b|cmti/.test(lower)
 +
++  // Parse explicit weight from font name if present (including Korean HWP / ReportDesigner / Yoon / HY codes)
++  let nameWeight = 0
++  if (/extrabold|ultrabold|black|heavy|\b[789]00\b|bold|굵게|볼드|-b\b|_b\b|cmbx|h2hdrm|ydiygo3[56]|ydgo1[56]/.test(lower)) {
++    nameWeight = 700
++  } else if (/semibold|demibold|\b600\b|견고딕|견명조|h2gtre|h2mjre|ydiygo34|ydgo14/.test(lower)) {
++    nameWeight = 600
++  } else if (/\bmedium\b|\b500\b|중고딕|중명조|h2gtrm|ydiygo33|ydgo13|-m\b|_m\b/.test(lower)) {
++    nameWeight = 500
++  } else if (/regular|normal|book|light|thin|\b[234]00\b|가는|세고딕|ydiygo3[12]|ydgo1[12]|-r\b|_r\b/.test(lower)) {
++    nameWeight = 400
++  }
++
++  const descWeight = weight >= 650 ? 700 : weight >= 550 ? 600 : weight >= 450 ? 500 : 0
++  let w = nameWeight || descWeight || (bold ? 700 : 0)
++  if (visualWeight >= 400) {
++    if (!w) {
++      w = visualWeight
++    } else if (!nameWeight && bold && (visualWeight === 500 || visualWeight === 600)) {
++      w = visualWeight
++    } else if (nameWeight === 400 && visualWeight >= 600) {
++      // Handles synthetic stroke-bolded PDFs (`Tr 2`) that reference a `-Regular` font resource
++      w = visualWeight
++    } else if (!nameWeight && w === 400 && visualWeight >= 500) {
++      w = visualWeight
++    }
++  }
++  if (!w) w = 400
++  const isBold = w >= 600 || bold
++
 +  const pickEn = base => `${base}-${isBold && isItal ? 'BoldItalic' : isBold ? 'Bold' : isItal ? 'Italic' : 'Regular'}`
-+  const pickKo = base => `${base}-${isBold ? 'Bold' : 'Regular'}`
++  const pickKo2 = base => `${base}-${w >= 600 ? 'Bold' : 'Regular'}`
++  const pickKo4 = base => `${base}-${w >= 650 ? 'Bold' : w >= 550 ? 'SemiBold' : w >= 450 ? 'Medium' : 'Regular'}`
 +
 +  // 1. Fixed-width / Code / Tabular fonts
 +  if (isFixed) {
 +    if (hasKoOrHanja || /coding|코딩|d2coding|굴림체|gulimche|돋움체|dotumche|바탕체|batangche/.test(lower)) {
-+      return pickKo('NanumGothicCoding')
++      return pickKo2('NanumGothicCoding')
 +    }
 +    return isBold && isItal
 +      ? StandardFonts.CourierBoldOblique
@@ -1730,45 +1955,61 @@ index 1633915..1eb6516 100644
 +          : StandardFonts.Courier
 +  }
 +
-+  // 2. Korean Named Typefaces (HWP, MS Word, macOS, Government Certificates, Design Docs)
-+  if (/nanummyeongjo|나눔명조|gowunbatang|고운바탕/.test(lower)) return pickKo('GowunBatang')
-+  if (/batang|바탕|hcrbatang|함초롬바탕|myeongjo|myungjo|명조|본명조|신명조|휴먼명조|조선|kopubbatang|gungsuh|궁서|notoserif|성경|함렛|아리따부리/.test(lower)) {
-+    return pickKo('NotoSerifKR')
++  // 2. Korean Named Typefaces (HWP, MS Word, macOS, Government Certificates, ReportDesigner / OZ)
++  if (/gowunbatang|고운바탕/.test(lower)) return pickKo2('GowunBatang')
++  if (/nanummyeongjo|나눔명조/.test(lower)) {
++    return (w === 500 || w === 600) ? pickKo4('NotoSerifKR') : pickKo2('NanumMyeongjo')
 +  }
-+  if (/nanumgothic|나눔고딕|nanumsquare|나눔스퀘어|naumbarun|나눔바른|dotum|돋움|hcrdotum|함초롬돋움|gulim|굴림|kopubdotum|gothica1/.test(lower)) {
-+    return pickKo('GothicA1')
++  if (/batang|바탕|hcrbatang|함초롬바탕|myeongjo|myungjo|명조|본명조|신명조|휴먼명조|조선|kopubbatang|gungsuh|궁서|notoserif|성경|함렛|아리따부리|maruburi|마루부리|h2mj|ydmj|ydiymj|smmj/.test(lower)) {
++    return pickKo4('NotoSerifKR')
++  }
++  if (/nanumgothic|나눔고딕|nanumsquare|나눔스퀘어|nanumbarun|naumbarun|나눔바른/.test(lower)) {
++    return (w === 500 || w === 600) ? pickKo4('NotoSansKR') : pickKo2('NanumGothic')
++  }
++  if (/dotum|돋움|hcrdotum|함초롬돋움|gulim|굴림|kopubdotum|gothica1|h2gtr|h2hdr|ydgo|ydiygo|smgo/.test(lower)) {
++    return pickKo4('GothicA1')
 +  }
 +  if (/malgun|맑은|pretendard|프리텐다드|ibmplex|spoqa|스포카|applesdgothic|산돌|suit|wanted|카카오|토스|line\s*seed/.test(lower)) {
-+    return pickKo('IBMPlexSansKR')
-+  }
-+  if (/notosans|본고딕|gothic|고딕/.test(lower) && (hasKoOrHanja || /kr|ko|cjk|kor/.test(lower))) {
-+    return pickKo('NotoSansKR')
++    return pickKo4('IBMPlexSansKR')
+   }
++  if (/notosans|sourcehansans|본고딕|gothic|고딕/.test(lower) && (hasKoOrHanja || /kr|ko|cjk|kor/.test(lower))) {
++    return pickKo4('NotoSansKR')
 +  }
 +
 +  // 3. English / Western Office & Publishing Typefaces
 +  if (/calibri|carlito|segoe|candara|corbel|optima|inter|roboto|lato|opensans|open\s*sans|nunito|poppins|montserrat|sourcesans|ubuntu|fira\s*sans/.test(lower)) {
-+    return hasKoOrHanja ? pickKo('IBMPlexSansKR') : pickEn('Carlito')
-   }
++    return hasKoOrHanja ? pickKo4('IBMPlexSansKR') : pickEn('Carlito')
++  }
 +  if (/times|tinos|liberationserif|georgia|garamond|baskerville|palatino|cambria|book\s*antiqua|century|minion|caslon|charter|merriweather|playfair|didot|bodoni|cmr|cmti|cmbx|computer\s*modern|dejavuserif/.test(lower)) {
-+    return hasKoOrHanja ? pickKo('NotoSerifKR') : pickEn('Tinos')
++    return hasKoOrHanja ? pickKo4('NotoSerifKR') : pickEn('Tinos')
 +  }
 +  if (/arial|arimo|liberationsans|helvetica|verdana|tahoma|trebuchet|futura|gill|frutiger|univers|akzidenz|cmss|dejavusans/.test(lower)) {
-+    return hasKoOrHanja ? pickKo('NotoSansKR') : pickEn('Arimo')
++    return hasKoOrHanja ? pickKo4('NotoSansKR') : pickEn('Arimo')
 +  }
 +
-+  // 4. Fallback via Serif/Sans flags + Script
-+  if (isSerifFlag) return hasKoOrHanja ? pickKo('NotoSerifKR') : pickEn('Tinos')
-+  return hasKoOrHanja ? pickKo('IBMPlexSansKR') : pickEn('Arimo')
++  // 4. Generic/Subsetted PDF Fonts (CIDFont+F1, TT0, Identity-H, etc.): combine PDF Serif flag + Pixel Visual Serif & 4-Tier Weight!
++  const useSerif = isSerifFlag || Boolean(visualSerif)
++  if (useSerif) return hasKoOrHanja ? pickKo4('NotoSerifKR') : pickEn('Tinos')
++  return hasKoOrHanja ? pickKo4('NotoSansKR') : pickEn('Arimo')
 +}
 +
 +// Analyzes a 3.2x high-DPI expanded crop around [seedX, seedY, seedW, seedH] directly from pdf.js:
-+// 1. Walks outward top/bottom/left/right across ALL connected glyph ink so descenders (ㄴ,ㅜ,g,p) and trailing ')' NEVER clip!
-+// 2. When `snapValleys` is true (partial word or drag-slice), snaps left/right cover edges to clean inter-character whitespace valleys!
-+// 3. Classifies Serif (명조/바탕/Times) vs Sans (고딕/Arial) and Bold vs Regular from conditioned stroke mass!
-+async function analyzeHighResRegionTypography(i, page, seedX, seedY, seedW, seedH, { snapValleys = false, atLineStart = false, atLineEnd = false } = {}) {
++// 1. Separates colored official seals/stamps (직인) from dark foreground text so stamps neither skew font size nor get erased!
++// 2. Distinguishes `word` mode (marches across intra-Hangul gaps like `ㄷ|ㅏ` in `단` until true inter-word whitespace >= 0.17*H)
++//    from `slice` mode (snaps to widest zero-ink inter-character gap) and `line` mode (full line envelope).
++// 3. Classifies Serif vs Sans and 4-tier stroke weight (400 / 500 / 600 / 700).
++async function analyzeHighResRegionTypography(
++  i,
++  page,
++  seedX,
++  seedY,
++  seedW,
++  seedH,
++  { boundaryMode = 'line', atLineStart = false, atLineEnd = false } = {}
++) {
 +  const S = 3.2
 +  const baseVp = page.getViewport({ scale: S })
-+  const padXPt = Math.max(8, seedH * 0.55)
++  const padXPt = Math.max(10, seedH * 0.65)
 +  const padYPt = Math.max(7, seedH * 0.50)
 +  const cropXPt = Math.max(0, seedX - padXPt)
 +  const cropYPt = Math.max(0, seedY - padYPt)
@@ -1784,32 +2025,48 @@ index 1633915..1eb6516 100644
 +  await page.render({ canvas: crop, viewport: cropVp }).promise
 +
 +  const d = g.getImageData(0, 0, rw, rh).data
-+  // Seed box pixel coordinates inside `crop`
 +  const sL = Math.max(0, Math.min(rw - 2, Math.round(seedX * S - rx)))
 +  const sR = Math.max(sL + 2, Math.min(rw, Math.round((seedX + seedW) * S - rx)))
 +  const sT = Math.max(0, Math.min(rh - 2, Math.round(seedY * S - ry)))
 +  const sB = Math.max(sT + 2, Math.min(rh, Math.round((seedY + seedH) * S - ry)))
 +
-+  // Determine clean paper/card background color (90th percentile brightness) and darkest foreground ink inside seed box
 +  const lum = new Float32Array(rw * rh)
 +  const lumSamples = []
 +  let lo = [17, 24, 39], hi = [255, 255, 255], min = Infinity, max = -1
++  let darkNeutralSeedCount = 0
 +  for (let py = 0; py < rh; py++) {
 +    for (let px = 0; px < rw; px++) {
 +      const idx = py * rw + px, p = idx * 4
-+      const L = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11
++      const R = d[p], G = d[p + 1], B = d[p + 2]
++      const L = R * 0.3 + G * 0.59 + B * 0.11
 +      lum[idx] = L
 +      if (px >= sL && px < sR && py >= sT && py < sB) {
-+        if (L < min) { min = L; lo = [d[p], d[p + 1], d[p + 2]] }
++        if (L < min) { min = L; lo = [R, G, B] }
++        if (L < 115 && Math.max(R, G, B) - Math.min(R, G, B) < 42) darkNeutralSeedCount++
 +      }
-+      if ((py + px) % 3 === 0) lumSamples.push([L, d[p], d[p + 1], d[p + 2]])
++      if ((py + px) % 3 === 0) lumSamples.push([L, R, G, B])
 +    }
 +  }
 +  lumSamples.sort((a, b) => a[0] - b[0])
-+  const bgPick = lumSamples[Math.min(lumSamples.length - 1, Math.floor(lumSamples.length * 0.88))] ?? [255, 255, 255, 255]
++  const bgPick = lumSamples[Math.min(lumSamples.length - 1, Math.floor(lumSamples.length * 0.90))] ?? [255, 255, 255, 255]
 +  max = bgPick[0]
 +  hi = [bgPick[1], bgPick[2], bgPick[3]]
 +  if (!Number.isFinite(min)) min = max
++
++  // If the clicked text is dark neutral ink, classify overlapping red/vermilion seal pixels (`직인`) so they aren't treated as text ink!
++  const fgChroma = Math.max(lo[0], lo[1], lo[2]) - Math.min(lo[0], lo[1], lo[2])
++  const textIsDarkNeutral = fgChroma < 45 && darkNeutralSeedCount >= 4
++  const stampMask = new Uint8Array(rw * rh)
++  if (textIsDarkNeutral) {
++    for (let idx = 0; idx < lum.length; idx++) {
++      const p = idx * 4
++      const R = d[p], G = d[p + 1], B = d[p + 2]
++      const redDom = R - Math.max(G, B)
++      if ((R > 115 && redDom > 36) || (R > 155 && redDom > 18 && lum[idx] > 125)) {
++        stampMask[idx] = 1
++      }
++    }
++  }
 +
    const hex = px => '#' + px.map(v => v.toString(16).padStart(2, '0')).join('')
 -  return { bg: hex(hi), fg: hex(lo) }
@@ -1817,7 +2074,10 @@ index 1633915..1eb6516 100644
 +  const spanLum = max - min
 +  if (spanLum < 22) {
 +    return {
-+      bg, fg, visualSerif: false, visualBold: false, contrast: 1,
++      bg, fg, visualSerif: false, visualBold: false, visualWeight: 400, contrast: 1,
++      inkLeftPt: seedX,
++      inkWidthPt: seedW,
++      inkTop: seedY + seedH * 0.12,
 +      inkHeightPt: seedH * 0.76,
 +      inkCenterY: seedY + seedH * 0.5,
 +      coverBox: { x: seedX - 1.2, y: seedY - 1.0, w: seedW + 2.4, h: seedH + 2.2 },
@@ -1826,12 +2086,11 @@ index 1633915..1eb6516 100644
 +
 +  const mass = new Float32Array(rw * rh)
 +  for (let idx = 0; idx < lum.length; idx++) {
-+    mass[idx] = Math.max(0, Math.min(1, (max - lum[idx]) / spanLum))
++    mass[idx] = stampMask[idx] ? 0 : Math.max(0, Math.min(1, (max - lum[idx]) / spanLum))
 +  }
 +  const hasInk = (px, py, thr = 0.14) => px >= 0 && py >= 0 && px < rw && py < rh && mass[py * rw + px] > thr
 +  const ink = (px, py) => hasInk(px, py, 0.24)
 +
-+  // Detect continuous horizontal ruling lines across the wider crop so vertical expansion NEVER crosses a table/card border
 +  const isHorizBorderRow = py => {
 +    let run = 0, longest = 0
 +    for (let px = 0; px < rw; px++) {
@@ -1840,25 +2099,27 @@ index 1633915..1eb6516 100644
 +    return longest >= Math.max(36, Math.floor(rw * 0.72))
 +  }
 +
-+  // Row ink count inside [xStart .. xEnd) with configurable sensitivity (`thr = 0.05` catches faint anti-aliased bottom/right fringes!)
-+  const rowInkIn = (py, xA, xB, thr = 0.05) => {
++  const rowInkIn = (py, xA, xB, thr = 0.04) => {
 +    if (py < 0 || py >= rh || isHorizBorderRow(py)) return 0
 +    let cnt = 0
 +    for (let px = xA; px < xB; px++) if (hasInk(px, py, thr)) cnt++
 +    return cnt
 +  }
 +
-+  // 1. Find vertical seed core inside [sT .. sB), then WALK OUTWARD top & bottom down to 5% AA fringe!
++  // 1. Vertical seed bounds inside [sT .. sB), walking outward across all connected glyph strokes down to 3% AA fringe
 +  let topRow = sT, botRow = sB - 1
-+  while (topRow < botRow && rowInkIn(topRow, sL, sR, 0.12) === 0) topRow++
-+  while (botRow > topRow && rowInkIn(botRow, sL, sR, 0.12) === 0) botRow--
-+  while (topRow > 0 && !isHorizBorderRow(topRow - 1) && (rowInkIn(topRow - 1, sL, sR, 0.04) > 0 || (topRow > 1 && rowInkIn(topRow - 2, sL, sR, 0.08) > 0 && topRow - (sT - Math.ceil(4 * S)) > 0))) {
-+    if (rowInkIn(topRow - 1, sL, sR, 0.04) === 0 && rowInkIn(topRow - 2, sL, sR, 0.08) === 0) break
-+    topRow--
++  while (topRow < botRow && rowInkIn(topRow, sL, sR, 0.10) === 0) topRow++
++  while (botRow > topRow && rowInkIn(botRow, sL, sR, 0.10) === 0) botRow--
++  while (topRow > 0 && !isHorizBorderRow(topRow - 1)) {
++    if (rowInkIn(topRow - 1, sL, sR, 0.03) > 0) { topRow--; continue }
++    if (topRow > 1 && !isHorizBorderRow(topRow - 2) && rowInkIn(topRow - 2, sL, sR, 0.07) > 0 && sT - topRow < Math.ceil(4 * S)) {
++      topRow -= 2; continue
++    }
++    break
 +  }
 +  while (botRow < rh - 1 && !isHorizBorderRow(botRow + 1)) {
-+    if (rowInkIn(botRow + 1, sL, sR, 0.04) > 0) { botRow++; continue }
-+    if (botRow + 2 < rh && !isHorizBorderRow(botRow + 2) && rowInkIn(botRow + 2, sL, sR, 0.08) > 0 && botRow - sB < Math.ceil(4 * S)) {
++    if (rowInkIn(botRow + 1, sL, sR, 0.03) > 0) { botRow++; continue }
++    if (botRow + 2 < rh && !isHorizBorderRow(botRow + 2) && rowInkIn(botRow + 2, sL, sR, 0.07) > 0 && botRow - sB < Math.ceil(4 * S)) {
 +      botRow += 2; continue
 +    }
 +    break
@@ -1866,7 +2127,6 @@ index 1633915..1eb6516 100644
 +
 +  const inkPxH = Math.max(6, botRow - topRow + 1)
 +
-+  // Detect vertical table border columns so horizontal expansion never erases cell walls
 +  const isVertBorderCol = px => {
 +    if (px < 0 || px >= rw) return true
 +    let span = 0
@@ -1877,88 +2137,268 @@ index 1633915..1eb6516 100644
 +    return checkH >= 14 && span >= checkH * 0.90 && hasInk(px, Math.max(0, topRow - 5), 0.22) && hasInk(px, Math.min(rh - 1, botRow + 5), 0.22)
 +  }
 +
++  // Sensitive column ink profile (`thr = 0.025` catches even a 1px anti-aliased tip of `단`'s `ㅏ` tick!)
 +  const colInk = new Float32Array(rw)
 +  for (let px = 0; px < rw; px++) {
 +    if (isVertBorderCol(px)) { colInk[px] = -1; continue }
 +    let sum = 0
 +    for (let py = topRow; py <= botRow; py++) {
-+      if (hasInk(px, py, 0.05)) sum += mass[py * rw + px]
++      if (hasInk(px, py, 0.025)) sum += mass[py * rw + px]
 +    }
 +    colInk[px] = sum
 +  }
 +
-+  // 2. Horizontal bounds: snap inner partial boundaries to wide whitespace valleys, and march outer line ends across ALL connected glyph ink!
++  const EMPTY_THR = 0.02
++  const isEmpty = x => x >= 0 && x < rw && colInk[x] >= 0 && colInk[x] <= EMPTY_THR
++
++  // Helper: enumerate contiguous zero-ink runs `[g0..g1]` overlapping `[loX..hiX]`
++  const findEmptyRuns = (loX, hiX) => {
++    const runs = []
++    let x = Math.max(0, loX)
++    const lim = Math.min(rw - 1, hiX)
++    while (x <= lim) {
++      if (!isEmpty(x)) { x++; continue }
++      let g0 = x
++      while (g0 > 0 && isEmpty(g0 - 1)) g0--
++      let g1 = x
++      while (g1 < rw - 1 && isEmpty(g1 + 1)) g1++
++      if (!runs.length || runs.at(-1).g0 !== g0) runs.push({ g0, g1, w: g1 - g0 + 1, mid: (g0 + g1) * 0.5 })
++      x = g1 + 1
++    }
++    return runs
++  }
++
++  // 2. Horizontal bounds (`line` vs `word` vs `slice`)
 +  let leftCol = sL, rightCol = Math.max(sL + 1, sR - 1)
-+  const snapLeft = snapValleys && !atLineStart
-+  const snapRight = snapValleys && !atLineEnd
-+  const searchR = Math.max(6, Math.round(inkPxH * 0.48))
-+  const snapToNearestValley = startX => {
-+    let best = startX, bestScore = Infinity
-+    const loX = Math.max(1, startX - searchR), hiX = Math.min(rw - 2, startX + searchR)
-+    for (let x = loX; x <= hiX; x++) {
-+      if (colInk[x] < 0 || colInk[x - 1] < 0 || colInk[x + 1] < 0) continue
-+      const windowInk = colInk[x] * 14 + (colInk[x - 1] + colInk[x + 1]) * 4
-+      const score = windowInk + Math.abs(x - startX) * 0.28
-+      if (score < bestScore) { bestScore = score; best = x }
-+    }
-+    return best
-+  }
++  const snapLeft = boundaryMode !== 'line' && !atLineStart
++  const snapRight = boundaryMode !== 'line' && !atLineEnd
++  const minWordGapPx = Math.max(5, Math.round(inkPxH * 0.17))
 +
-+  if (snapLeft) {
-+    leftCol = snapToNearestValley(sL)
-+    while (leftCol < rightCol && colInk[leftCol] <= 0.03) leftCol++
-+    leftCol = Math.max(0, leftCol - 2)
-+  } else {
-+    while (leftCol < rightCol && colInk[leftCol] <= 0.03) leftCol++
++  // Ensure seed interior starts on actual glyph ink
++  const seedMid = Math.round((sL + sR) * 0.5)
++  let coreL = sL, coreR = Math.max(sL, sR - 1)
++  while (coreL < seedMid && colInk[coreL] <= EMPTY_THR) coreL++
++  while (coreR > seedMid && colInk[coreR] <= EMPTY_THR) coreR--
++
++  let leftGap = null, rightGap = null
++
++  if (!snapLeft) {
++    leftCol = coreL
 +    while (leftCol > 0 && colInk[leftCol - 1] >= 0) {
-+      if (colInk[leftCol - 1] > 0.03) { leftCol--; continue }
-+      if (leftCol > 1 && colInk[leftCol - 2] > 0.06) { leftCol -= 2; continue }
++      if (colInk[leftCol - 1] > EMPTY_THR) { leftCol--; continue }
++      // In full-line mode or line start, jump across small intra-char gaps (`<= 3px`), stop at wide empty margin
++      let look = 1
++      while (look <= 3 && leftCol - look > 0 && isEmpty(leftCol - look)) look++
++      if (look <= 3 && leftCol - look >= 0 && colInk[leftCol - look] > 0.05 && leftCol - look >= sL - Math.round(inkPxH * 0.45)) {
++        leftCol -= look; continue
++      }
 +      break
 +    }
-+  }
-+
-+  if (snapRight) {
-+    rightCol = Math.max(leftCol + 2, snapToNearestValley(sR))
-+    while (rightCol > leftCol && colInk[rightCol] <= 0.03) rightCol--
-+    rightCol = Math.min(rw - 1, rightCol + 2)
++  } else if (boundaryMode === 'word') {
++    // Word mode: march left from interior across ALL intra-word & intra-Hangul gaps until a true inter-word gap (>= minWordGapPx)!
++    let cur = coreL
++    // If `sL` slightly overshot into the previous word across a wide space inside `[coreL .. seedMid]`, check internal wide gap first
++    const innerGaps = findEmptyRuns(sL - 2, Math.min(coreR, sL + Math.round(inkPxH * 0.45))).filter(g => g.w >= minWordGapPx && g.g1 < seedMid)
++    if (innerGaps.length) {
++      leftGap = innerGaps.at(-1)
++      leftCol = Math.min(coreR, leftGap.g1 + 1)
++    } else {
++      const limitL = Math.max(0, sL - Math.round(inkPxH * 0.90))
++      while (cur > limitL && colInk[cur - 1] >= 0) {
++        if (!isEmpty(cur - 1)) { cur--; continue }
++        let g1 = cur - 1, g0 = g1
++        while (g0 > 0 && isEmpty(g0 - 1)) g0--
++        if (g1 - g0 + 1 >= minWordGapPx || g0 === 0 || colInk[g0 - 1] < 0) {
++          leftGap = { g0, g1, w: g1 - g0 + 1 }
++          break
++        }
++        cur = g0
++      }
++      if (!leftGap) {
++        const cands = findEmptyRuns(Math.max(0, sL - Math.round(inkPxH * 0.45)), Math.min(seedMid, sL + Math.round(inkPxH * 0.30)))
++        cands.sort((a, b) => (b.w * 4 - Math.abs(b.mid - sL) * 0.25) - (a.w * 4 - Math.abs(a.mid - sL) * 0.25))
++        if (cands[0]) leftGap = cands[0]
++      }
++      leftCol = leftGap ? leftGap.g1 + 1 : cur
++    }
++    while (leftCol < coreR && colInk[leftCol] <= EMPTY_THR) leftCol++
 +  } else {
-+    while (rightCol > leftCol && colInk[rightCol] <= 0.03) rightCol--
-+    while (rightCol < rw - 1 && colInk[rightCol + 1] >= 0) {
-+      if (colInk[rightCol + 1] > 0.03) { rightCol++; continue }
-+      if (rightCol + 2 < rw && colInk[rightCol + 2] > 0.06) { rightCol += 2; continue }
-+      break
++    // Drag-slice mode: snap to cleanest/widest zero-ink inter-character gap near `sL`
++    const searchR = Math.max(6, Math.round(inkPxH * 0.42))
++    const cands = findEmptyRuns(sL - searchR, sL + searchR)
++    if (cands.length) {
++      cands.sort((a, b) => (b.w * 3.2 - Math.abs(b.mid - sL) * 0.35) - (a.w * 3.2 - Math.abs(a.mid - sL) * 0.35))
++      leftGap = cands[0]
++      leftCol = Math.min(coreR, leftGap.g1 + 1)
++    } else {
++      leftCol = sL
 +    }
 +  }
 +
-+  // Re-check vertical top/bottom over the final [leftCol .. rightCol] down to 4% AA halo!
-+  while (topRow > 0 && !isHorizBorderRow(topRow - 1) && rowInkIn(topRow - 1, leftCol, rightCol + 1, 0.04) > 0) topRow--
-+  while (botRow < rh - 1 && !isHorizBorderRow(botRow + 1) && rowInkIn(botRow + 1, leftCol, rightCol + 1, 0.04) > 0) botRow++
++  if (!snapRight) {
++    rightCol = Math.max(leftCol, coreR)
++    while (rightCol < rw - 1 && colInk[rightCol + 1] >= 0) {
++      if (colInk[rightCol + 1] > EMPTY_THR) { rightCol++; continue }
++      let look = 1
++      while (look <= 3 && rightCol + look < rw - 1 && isEmpty(rightCol + look)) look++
++      if (look <= 3 && rightCol + look < rw && colInk[rightCol + look] > 0.05 && rightCol + look <= sR + Math.round(inkPxH * 0.55)) {
++        rightCol += look; continue
++      }
++      break
++    }
++  } else if (boundaryMode === 'word') {
++    // Word mode: march right across ALL strokes of the clicked word (including `단`'s `ㅏ` right tick!) until a true inter-word space!
++    let cur = Math.max(leftCol, coreR)
++    const innerGaps = findEmptyRuns(Math.max(leftCol, sR - Math.round(inkPxH * 0.45)), sR + 2).filter(g => g.w >= minWordGapPx && g.g0 > seedMid)
++    if (innerGaps.length) {
++      rightGap = innerGaps[0]
++      rightCol = Math.max(leftCol, rightGap.g0 - 1)
++    } else {
++      const limitR = Math.min(rw - 1, sR + Math.round(inkPxH * 0.95))
++      while (cur < limitR && colInk[cur + 1] >= 0) {
++        if (!isEmpty(cur + 1)) { cur++; continue }
++        let g0 = cur + 1, g1 = g0
++        while (g1 < rw - 1 && isEmpty(g1 + 1)) g1++
++        if (g1 - g0 + 1 >= minWordGapPx || g1 === rw - 1 || colInk[g1 + 1] < 0) {
++          rightGap = { g0, g1, w: g1 - g0 + 1 }
++          break
++        }
++        cur = g1
++      }
++      if (!rightGap) {
++        const cands = findEmptyRuns(Math.max(seedMid, sR - Math.round(inkPxH * 0.30)), Math.min(rw - 1, sR + Math.round(inkPxH * 0.50)))
++        cands.sort((a, b) => (b.w * 4 - Math.abs(b.mid - sR) * 0.25) - (a.w * 4 - Math.abs(a.mid - sR) * 0.25))
++        if (cands[0]) rightGap = cands[0]
++      }
++      rightCol = rightGap ? Math.max(leftCol, rightGap.g0 - 1) : cur
++    }
++    while (rightCol > leftCol && colInk[rightCol] <= EMPTY_THR) rightCol--
++  } else {
++    // Drag-slice mode: snap to cleanest/widest zero-ink inter-character gap near `sR`
++    const searchR = Math.max(6, Math.round(inkPxH * 0.42))
++    const cands = findEmptyRuns(sR - searchR, sR + searchR)
++    if (cands.length) {
++      cands.sort((a, b) => (b.w * 3.2 - Math.abs(b.mid - sR) * 0.35) - (a.w * 3.2 - Math.abs(a.mid - sR) * 0.35))
++      rightGap = cands[0]
++      rightCol = Math.max(leftCol, rightGap.g0 - 1)
++    } else {
++      rightCol = Math.max(leftCol + 1, sR - 1)
++    }
++  }
 +
-+  // Generous safety cushion around [leftCol..rightCol, topRow..botRow], stopping only at real borders or separate adjacent text!
-+  let covL = Math.max(0, leftCol - (snapLeft ? 2 : Math.round(1.8 * S)))
-+  let covR = Math.min(rw - 1, rightCol + (snapRight ? 2 : Math.round(2.4 * S)))
-+  while (covL < leftCol && (colInk[covL] < 0 || (snapLeft && colInk[covL] > 0.12))) covL++
-+  while (covR > rightCol && (colInk[covR] < 0 || (snapRight && colInk[covR] > 0.12))) covR--
++  // Re-verify vertical top/bottom over the exact `[leftCol .. rightCol]` down to 3% AA fringe so descenders/ticks never clip!
++  while (topRow > 0 && !isHorizBorderRow(topRow - 1) && rowInkIn(topRow - 1, leftCol, rightCol + 1, 0.03) > 0) topRow--
++  while (botRow < rh - 1 && !isHorizBorderRow(botRow + 1) && rowInkIn(botRow + 1, leftCol, rightCol + 1, 0.03) > 0) botRow++
++
++  // Compute safe whiteout cover box `[covL..covR, covT..covB]` extending generously into surrounding whitespace without touching neighbor words!
++  let covL
++  if (snapLeft && leftGap) {
++    const safeClear = Math.max(leftGap.g0 + 2, leftCol - Math.round(2.2 * S))
++    covL = leftGap.w >= 4 ? Math.min(leftCol - 1, safeClear) : Math.floor((leftGap.g0 + leftGap.g1) * 0.5)
++  } else {
++    covL = Math.max(0, leftCol - (snapLeft ? 2 : Math.round(2.0 * S)))
++    while (covL < leftCol && (colInk[covL] < 0 || colInk[covL] > 0.04)) covL++
++  }
++
++  let covR
++  if (snapRight && rightGap) {
++    const safeClear = Math.min(rightGap.g1 - 2, rightCol + Math.round(2.4 * S))
++    covR = rightGap.w >= 4 ? Math.max(rightCol + 1, safeClear) : Math.ceil((rightGap.g0 + rightGap.g1) * 0.5)
++  } else {
++    covR = Math.min(rw - 1, rightCol + (snapRight ? 2 : Math.round(2.5 * S)))
++    while (covR > rightCol && (colInk[covR] < 0 || colInk[covR] > 0.04)) covR--
++  }
++  covL = Math.max(0, Math.min(leftCol, covL))
++  covR = Math.min(rw - 1, Math.max(rightCol, covR))
 +
 +  let covT = topRow
-+  const maxUp = Math.round(1.6 * S)
++  const maxUp = Math.round(1.8 * S)
 +  for (let step = 1; step <= maxUp && topRow - step >= 0; step++) {
 +    const ryTest = topRow - step
-+    if (isHorizBorderRow(ryTest) || rowInkIn(ryTest, covL, covR + 1, 0.20) > 0) break
++    if (isHorizBorderRow(ryTest) || rowInkIn(ryTest, covL, covR + 1, 0.16) > 0) break
 +    covT = ryTest
 +  }
 +  let covB = botRow
 +  const maxDown = Math.round(2.4 * S)
 +  for (let step = 1; step <= maxDown && botRow + step < rh; step++) {
 +    const ryTest = botRow + step
-+    if (isHorizBorderRow(ryTest) || rowInkIn(ryTest, covL, covR + 1, 0.20) > 0) break
++    if (isHorizBorderRow(ryTest) || rowInkIn(ryTest, covL, covR + 1, 0.16) > 0) break
 +    covB = ryTest
 +  }
 +
++  // Stamp-preserving cover patch: if an official red seal (`직인`) overlaps `[covL..covR, covT..covB]`, erase ONLY dark text ink!
++  let coverImage = null
++  if (textIsDarkNeutral) {
++    let stampHits = 0
++    for (let py = covT; py <= covB; py++) {
++      for (let px = covL; px <= covR; px++) {
++        if (stampMask[py * rw + px]) stampHits++
++      }
++    }
++    if (stampHits >= 10) {
++      const cw = covR - covL + 1, ch = covB - covT + 1
++      const patch = el('canvas', { width: cw, height: ch })
++      const pg = patch.getContext('2d')
++      const pIm = pg.createImageData(cw, ch), pd = pIm.data
++      const erase = new Uint8Array(cw * ch)
++      for (let y = 0; y < ch; y++) {
++        for (let x = 0; x < cw; x++) {
++          const idx = (covT + y) * rw + (covL + x)
++          if (!stampMask[idx] && mass[idx] > 0.03) erase[y * cw + x] = 1
++        }
++      }
++      // 1px dilation onto non-stamp dark AA halo so zero black outline remains
++      const eraseDil = new Uint8Array(erase)
++      for (let y = 0; y < ch; y++) {
++        for (let x = 0; x < cw; x++) {
++          if (!erase[y * cw + x]) continue
++          for (let dy = -1; dy <= 1; dy++) {
++            for (let dx = -1; dx <= 1; dx++) {
++              const nx = x + dx, ny = y + dy
++              if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue
++              const nIdx = (covT + ny) * rw + (covL + nx)
++              if (!stampMask[nIdx]) eraseDil[ny * cw + nx] = 1
++            }
++          }
++        }
++      }
++      for (let y = 0; y < ch; y++) {
++        for (let x = 0; x < cw; x++) {
++          const oIdx = (y * cw + x) * 4
++          const srcIdx = (covT + y) * rw + (covL + x), sp = srcIdx * 4
++          if (!eraseDil[y * cw + x]) {
++            pd[oIdx] = d[sp]; pd[oIdx + 1] = d[sp + 1]; pd[oIdx + 2] = d[sp + 2]; pd[oIdx + 3] = 255
++          } else {
++            // Check 2px neighborhood for red stamp strokes crossing beneath the erased dark glyph stroke
++            let sr = 0, sg = 0, sb = 0, sc = 0
++            for (let dy = -2; dy <= 2; dy++) {
++              for (let dx = -2; dx <= 2; dx++) {
++                const gx = covL + x + dx, gy = covT + y + dy
++                if (gx < 0 || gy < 0 || gx >= rw || gy >= rh) continue
++                const k = gy * rw + gx
++                if (stampMask[k]) {
++                  sr += d[k * 4]; sg += d[k * 4 + 1]; sb += d[k * 4 + 2]; sc++
++                }
++              }
++            }
++            if (sc >= 5 && (d[sp] - Math.max(d[sp + 1], d[sp + 2]) > 8 || sc >= 9)) {
++              pd[oIdx] = Math.round(sr / sc); pd[oIdx + 1] = Math.round(sg / sc); pd[oIdx + 2] = Math.round(sb / sc); pd[oIdx + 3] = 255
++            } else {
++              pd[oIdx] = hi[0]; pd[oIdx + 1] = hi[1]; pd[oIdx + 2] = hi[2]; pd[oIdx + 3] = 255
++            }
++          }
++        }
++      }
++      pg.putImageData(pIm, 0, 0)
++      coverImage = patch.toDataURL('image/png')
++    }
++  }
++
 +  const finalInkPxH = Math.max(6, botRow - topRow + 1)
++  const finalInkPxW = Math.max(3, rightCol - leftCol + 1)
 +  const maxStroke = Math.max(4, Math.ceil(finalInkPxH * 0.38))
 +
-+  // 3. Conditioned vertical-stem vs horizontal-bar stroke mass for Serif (명조/Times) vs Sans (고딕/Arial)
++  // 3. Conditioned vertical-stem vs horizontal-bar stroke mass for Serif (명조/Times) vs Sans (고딕/Arial) + 4-Tier Weight
 +  const vStems = [], hBars = []
 +  for (let py = Math.max(3, topRow); py <= Math.min(rh - 4, botRow); py++) {
 +    let px = leftCol
@@ -2002,9 +2442,16 @@ index 1633915..1eb6516 100644
 +  const ratio = (vStem && hBar) ? vStem / hBar : 1
 +  const avgMass = vStem && hBar ? (vStem + hBar) * 0.5 : (vStem || hBar || 1.8)
 +  const strokeRatio = avgMass / finalInkPxH
++  const serifStemRatio = (vStem || avgMass) / finalInkPxH
 +
 +  const visualSerif = vStems.length >= 3 && hBars.length >= 3 && ratio >= 1.36
-+  const visualBold = visualSerif ? (vStem / finalInkPxH >= 0.095) : (strokeRatio >= 0.092)
++  let visualWeight = 400
++  if (visualSerif) {
++    visualWeight = serifStemRatio >= 0.126 ? 700 : serifStemRatio >= 0.105 ? 600 : serifStemRatio >= 0.088 ? 500 : 400
++  } else {
++    visualWeight = strokeRatio >= 0.122 ? 700 : strokeRatio >= 0.101 ? 600 : strokeRatio >= 0.084 ? 500 : 400
++  }
++  const visualBold = visualWeight >= 600
 +
 +  const trueInkTopPt = (ry + topRow) / S
 +  const trueInkBotPt = (ry + botRow + 1) / S
@@ -2014,11 +2461,15 @@ index 1633915..1eb6516 100644
 +    fg,
 +    visualSerif,
 +    visualBold,
++    visualWeight,
++    strokeRatio: Math.round(strokeRatio * 1000) / 1000,
 +    contrast: Math.round(ratio * 100) / 100,
 +    inkLeftPt: trueInkLeftPt,
++    inkWidthPt: finalInkPxW / S,
 +    inkTop: trueInkTopPt,
 +    inkHeightPt: finalInkPxH / S,
 +    inkCenterY: (trueInkTopPt + trueInkBotPt) * 0.5,
++    coverImage,
 +    coverBox: {
 +      x: (rx + covL) / S,
 +      y: (ry + covT) / S,
@@ -2026,18 +2477,10 @@ index 1633915..1eb6516 100644
 +      h: Math.max(6, (covB - covT + 1) / S),
 +    },
 +  }
- }
- 
--async function editTextAt(i, x, y) {
--  const { page, lines } = await textLines(i)
--  const l = lines.find(l => x >= l.x0 - 2 && x <= l.x1 + 2 && y >= l.y - l.size && y <= l.y + l.size * 0.3)
--  if (!l) return status('No text there. If this is a scanned page, run OCR first.')
--  const font = matchFont(page, l), top = l.y - l.size * 1.05, h = l.size * 1.35
--  const { bg, fg } = sampleColors(i, l.x0, top, l.x1 - l.x0, h)
--  const cover = { type: 'rect', x: l.x0 - 1, y: top, w: l.x1 - l.x0 + 2, h, color: bg, opacity: 1 }
--  const text = { type: 'text', x: l.x0, y: l.y - FONTS[font].base * l.size, size: Math.round(l.size * 10) / 10, color: fg, text: l.text.trim(), font }
-+// Unified 3-layer font & metric detector (PDF FontDict + PDF.js commonObjs + 3.2x High-DPI Pixel Envelope)
-+async function detectSmartFontAndMetrics(pageIdx, page, line, { snapValleys = false } = {}) {
++}
++
++// Unified 3-layer font & metric detector (PDF FontDict + PDF.js commonObjs + 3.2x High-DPI Pixel Stroke & Width Analysis)
++async function detectSmartFontAndMetrics(pageIdx, page, line, { boundaryMode = 'line' } = {}) {
 +  const f = page.commonObjs.has(line.fontName) ? page.commonObjs.get(line.fontName) : {}
 +  const catalog = getPdfPageFontCatalog(pageIdx)
 +  const jsName = f.name ?? ''
@@ -2049,7 +2492,8 @@ index 1633915..1eb6516 100644
 +
 +  const rawName = catHit?.baseFont || jsName || ''
 +  const flags = catHit?.flags ?? 0
-+  const bold = Boolean(f.bold || (catHit?.fontWeight >= 600) || (catHit?.stemV >= 105))
++  const metaWeight = catHit?.fontWeight || (catHit?.stemV >= 135 ? 700 : catHit?.stemV >= 108 ? 600 : catHit?.stemV >= 88 ? 500 : 0)
++  const bold = Boolean(f.bold || metaWeight >= 600)
 +  const italic = Boolean(f.italic || (catHit?.italicAngle && Math.abs(catHit.italicAngle) >= 4))
 +
 +  const isOcrFont =
@@ -2061,58 +2505,114 @@ index 1633915..1eb6516 100644
 +  const seedH = line.size * 1.38
 +  const pxInfo = await analyzeHighResRegionTypography(
 +    pageIdx, page, line.x0, seedTop, Math.max(4, line.x1 - line.x0), seedH,
-+    { snapValleys, atLineStart: Boolean(line.atLineStart), atLineEnd: Boolean(line.atLineEnd) }
++    { boundaryMode, atLineStart: Boolean(line.atLineStart), atLineEnd: Boolean(line.atLineEnd) }
 +  )
 +  const sampleText = line.fullLineText || line.text
-+  const hasKoOrHanja = /[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(sampleText)
 +
-+  let fontKey
-+  let calibratedSize = line.size
-+  if (isOcrFont) {
-+    const useSerif = Boolean(pxInfo.visualSerif)
-+    const useBold = Boolean(pxInfo.visualBold)
-+    if (hasKoOrHanja) {
-+      fontKey = useSerif
-+        ? (useBold ? 'NotoSerifKR-Bold' : 'NotoSerifKR-Regular')
-+        : (useBold ? 'IBMPlexSansKR-Bold' : 'IBMPlexSansKR-Regular')
-+    } else {
-+      fontKey = useSerif
-+        ? (useBold ? 'Tinos-Bold' : 'Tinos-Regular')
-+        : (useBold ? 'Arimo-Bold' : 'Arimo-Regular')
-+    }
-+    if (pxInfo.inkHeightPt > 4) {
-+      const est = pxInfo.inkHeightPt / (hasKoOrHanja ? 0.80 : 0.74)
-+      calibratedSize = Math.max(line.size * 0.78, Math.min(line.size * 1.18, est))
-+    }
-+  } else {
-+    fontKey = matchByFontNameAndStyle({
-+      rawName,
-+      family: line.family ?? '',
-+      flags,
-+      bold,
-+      italic,
-+      text: sampleText,
-+    })
-+    // Also guard digital PDFs whose PDF `Tm` scale differs slightly from rendered glyph height (e.g. HTML-to-PDF resumes!)
-+    if (pxInfo.inkHeightPt > 5) {
-+      const est = pxInfo.inkHeightPt / (hasKoOrHanja ? 0.78 : 0.72)
-+      if (est > line.size * 1.12 || est < line.size * 0.82) {
-+        calibratedSize = Math.max(line.size * 0.80, Math.min(line.size * 1.35, est))
-+      }
-+    }
-+  }
++  const fontKey = matchByFontNameAndStyle({
++    rawName: isOcrFont ? '' : rawName,
++    family: isOcrFont ? '' : (line.family ?? ''),
++    flags: isOcrFont ? 0 : flags,
++    bold: isOcrFont ? false : bold,
++    italic: isOcrFont ? false : italic,
++    weight: isOcrFont ? 0 : metaWeight,
++    visualSerif: pxInfo.visualSerif,
++    visualWeight: pxInfo.visualWeight,
++    text: sampleText,
++  })
 +
 +  return {
 +    font: fontKey,
-+    size: Math.round(calibratedSize * 2) / 2,
++    nominalSize: line.size,
++    size: Math.round(line.size * 2) / 2,
 +    bg: pxInfo.bg,
 +    fg: pxInfo.fg,
 +    coverBox: pxInfo.coverBox,
++    coverImage: pxInfo.coverImage ?? null,
 +    inkLeftPt: pxInfo.inkLeftPt ?? line.x0,
++    inkWidthPt: pxInfo.inkWidthPt ?? Math.max(4, line.x1 - line.x0),
++    inkTop: pxInfo.inkTop,
++    inkHeightPt: pxInfo.inkHeightPt,
 +    inkCenterY: pxInfo.inkCenterY,
++    visualWeight: pxInfo.visualWeight,
++    visualSerif: pxInfo.visualSerif,
 +    isOcrFont,
 +    contrast: pxInfo.contrast,
 +    rawFontName: rawName,
++  }
++}
++
++// Calibrates exact point size, character tracking (`letterSpacing`), and sub-pixel `(x, y, baseRatio)`
++// against the loaded replacement FontFace on a 2D canvas so the editor matches the original PDF glyphs 1:1!
++let metricCanvas = null
++function calibrateReplacementMetrics(initialText, fontKey, spec, detected, targetLine) {
++  const fallbackSize = Math.round((detected.nominalSize || targetLine.size || 14) * 2) / 2
++  if (!initialText || typeof document === 'undefined') {
++    return { size: fallbackSize, letterSpacing: 0, x: detected.inkLeftPt, y: targetLine.y - spec.base * fallbackSize, baseRatio: spec.base }
++  }
++  metricCanvas ??= el('canvas', { width: 64, height: 64 })
++  const mctx = metricCanvas.getContext('2d')
++  const weightStr = String(spec.weight || (spec.bold ? 700 : 400))
++  const styleStr = spec.italic ? 'italic' : 'normal'
++  const REF = 100
++  mctx.font = `${styleStr} ${weightStr} ${REF}px ${spec.css}`
++  const mRef = mctx.measureText(initialText)
++  const refInkH = (mRef.actualBoundingBoxAscent ?? 0) + (mRef.actualBoundingBoxDescent ?? 0)
++
++  let exactSize = fallbackSize
++  if (refInkH >= 32 && detected.inkHeightPt >= 3.5) {
++    const rawEst = detected.inkHeightPt * (REF / refInkH)
++    exactSize = Math.max(fallbackSize * 0.72, Math.min(fallbackSize * 1.30, rawEst))
++  }
++  exactSize = Math.round(exactSize * 4) / 4
++
++  mctx.font = `${styleStr} ${weightStr} ${exactSize}px ${spec.css}`
++  let mSz = mctx.measureText(initialText)
++  let natInkW = (mSz.actualBoundingBoxRight ?? mSz.width) + (mSz.actualBoundingBoxLeft ?? 0)
++  if (!(natInkW > 0)) natInkW = mSz.width
++
++  const chars = [...initialText]
++  let letterSpacing = 0
++  if (chars.length >= 2 && detected.inkWidthPt >= 6 && natInkW > 2) {
++    const nGaps = chars.length - 1
++    const diffW = detected.inkWidthPt - natInkW
++    const idealTrack = diffW / nGaps
++    const minTrack = -exactSize * 0.09
++    const maxTrack = exactSize * 0.45
++    if (idealTrack < minTrack) {
++      // Replacement font is wider than original condensed font: apply gentle negative tracking + slight size scale so it NEVER collides into adjacent words!
++      letterSpacing = Math.round(minTrack * 20) / 20
++      const targetNatW = Math.max(4, detected.inkWidthPt - letterSpacing * nGaps)
++      const shrink = Math.max(0.84, Math.min(1, targetNatW / natInkW))
++      exactSize = Math.round(exactSize * shrink * 4) / 4
++      mctx.font = `${styleStr} ${weightStr} ${exactSize}px ${spec.css}`
++      mSz = mctx.measureText(initialText)
++      natInkW = (mSz.actualBoundingBoxRight ?? mSz.width) + (mSz.actualBoundingBoxLeft ?? 0)
++      letterSpacing = Math.round(((detected.inkWidthPt - natInkW) / nGaps) * 20) / 20
++    } else {
++      letterSpacing = Math.round(Math.min(maxTrack, idealTrack) * 20) / 20
++    }
++    if (Math.abs(letterSpacing) < 0.04) letterSpacing = 0
++  }
++
++  const lsb = Math.max(0, -(mSz.actualBoundingBoxLeft ?? 0))
++  const asc = mSz.fontBoundingBoxAscent ?? exactSize * 0.92
++  const desc = mSz.fontBoundingBoxDescent ?? exactSize * 0.24
++  const cssBaselineFromTop = (1.2 * exactSize - (asc + desc)) * 0.5 + asc
++  const inkCenterAboveBase = ((mSz.actualBoundingBoxAscent ?? exactSize * 0.74) - (mSz.actualBoundingBoxDescent ?? exactSize * 0.08)) * 0.5
++
++  const textX = detected.inkLeftPt - lsb
++  const textY = Number.isFinite(detected.inkCenterY)
++    ? detected.inkCenterY - (cssBaselineFromTop - inkCenterAboveBase)
++    : targetLine.y - cssBaselineFromTop
++  const baseRatio = cssBaselineFromTop / exactSize
++
++  return {
++    size: Math.round(exactSize * 2) / 2,
++    letterSpacing,
++    x: textX,
++    y: textY,
++    baseRatio: Math.round(baseRatio * 1000) / 1000,
 +  }
 +}
 +
@@ -2231,11 +2731,37 @@ index 1633915..1eb6516 100644
 +let ocrBusy = false
 +let editScope = 'partial' // 'partial' (word click + drag slice) | 'line' (full line/cell)
 +
-+// Computes proportional character horizontal bounds across [line.x0 .. line.x1]
++// Computes character horizontal bounds using exact pdf.js sub-run coordinates (`line.runs`) when available
 +function computeLineCharBoxes(line) {
++  const charWeight = ch => (/[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(ch) ? 1.0 : /[A-Z0-9@%₩]/.test(ch) ? 0.64 : /\s/.test(ch) ? 0.26 : 0.48)
++  if (Array.isArray(line.runs) && line.runs.length > 0) {
++    const out = []
++    let idx = 0
++    for (let r = 0; r < line.runs.length; r++) {
++      const run = line.runs[r]
++      if (r > 0 && run.spaceBefore) {
++        const sx0 = line.runs[r - 1].x1
++        const sx1 = Math.max(sx0 + 0.5, run.x0)
++        out.push({ ch: ' ', idx: idx++, x0: sx0, x1: sx1, mid: (sx0 + sx1) * 0.5 })
++      }
++      const rChars = [...run.text]
++      if (!rChars.length) continue
++      const rWeights = rChars.map(charWeight)
++      const rTotal = rWeights.reduce((s, w) => s + w, 0) || 1
++      const rSpan = Math.max(1, run.x1 - run.x0)
++      let acc = 0
++      for (let k = 0; k < rChars.length; k++) {
++        const cx0 = run.x0 + (acc / rTotal) * rSpan
++        acc += rWeights[k]
++        const cx1 = run.x0 + (acc / rTotal) * rSpan
++        out.push({ ch: rChars[k], idx: idx++, x0: cx0, x1: cx1, mid: (cx0 + cx1) * 0.5 })
++      }
++    }
++    if (out.length === [...line.text].length) return out
++  }
++
 +  const chars = [...line.text]
 +  if (!chars.length) return []
-+  const charWeight = ch => (/[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(ch) ? 1.0 : /[A-Z0-9@%₩]/.test(ch) ? 0.66 : /\s/.test(ch) ? 0.34 : 0.50)
 +  const weights = chars.map(charWeight)
 +  const totalW = weights.reduce((s, w) => s + w, 0) || 1
 +  const spanW = Math.max(4, line.x1 - line.x0)
@@ -2251,10 +2777,9 @@ index 1633915..1eb6516 100644
 +// Isolates the clicked word token in `partial` mode (keeps letter-spaced headings like "가 족 관 계" intact on single click)
 +function isolateWordAtClick(line, clickX) {
 +  const tokens = [...line.text.matchAll(/\S+/g)]
-+  if (tokens.length <= 1) return { target: line, partial: false }
-+  // If almost all tokens are single Hangul syllables (e.g. "가 족 관 계 증 명 서"), treat single-click as full phrase (user can drag to slice!)
++  if (tokens.length <= 1) return { target: line, boundaryMode: 'line' }
 +  const singleHangulCount = tokens.filter(m => /^[가-힣]$/.test(m[0])).length
-+  if (singleHangulCount >= Math.ceil(tokens.length * 0.65)) return { target: line, partial: false }
++  if (singleHangulCount >= Math.ceil(tokens.length * 0.65)) return { target: line, boundaryMode: 'line' }
 +
 +  const cboxes = computeLineCharBoxes(line)
 +  let best = null, bestDist = Infinity
@@ -2268,6 +2793,7 @@ index 1633915..1eb6516 100644
 +      bestDist = dist
 +      best = {
 +        ...line,
++        runs: undefined,
 +        text: m[0],
 +        fullLineText: line.text,
 +        x0: first.x0,
@@ -2277,8 +2803,8 @@ index 1633915..1eb6516 100644
 +      }
 +    }
 +  }
-+  if (!best || (best.x0 <= line.x0 + 0.5 && best.x1 >= line.x1 - 0.5)) return { target: line, partial: false }
-+  return { target: best, partial: true }
++  if (!best || (best.x0 <= line.x0 + 0.5 && best.x1 >= line.x1 - 0.5)) return { target: line, boundaryMode: 'line' }
++  return { target: best, boundaryMode: 'word' }
 +}
 +
 +// Slices exact characters intersecting a user-dragged lasso box `[box.x0 .. box.x1]`
@@ -2290,9 +2816,12 @@ index 1633915..1eb6516 100644
 +  const subText = cboxes.slice(i0, i1 + 1).map(c => c.ch).join('').trim()
 +  if (!subText) return null
 +  const isFull = i0 === 0 && i1 === cboxes.length - 1
++  const atWordLeft = i0 === 0 || /\s/.test(cboxes[i0 - 1]?.ch ?? '')
++  const atWordRight = i1 >= cboxes.length - 1 || /\s/.test(cboxes[i1 + 1]?.ch ?? '')
 +  return {
 +    target: {
 +      ...line,
++      runs: undefined,
 +      text: subText,
 +      fullLineText: line.text,
 +      x0: cboxes[i0].x0,
@@ -2300,40 +2829,49 @@ index 1633915..1eb6516 100644
 +      atLineStart: i0 === 0,
 +      atLineEnd: i1 >= cboxes.length - 1,
 +    },
-+    partial: !isFull,
++    boundaryMode: isFull ? 'line' : (atWordLeft && atWordRight ? 'word' : 'slice'),
 +  }
-+}
-+
-+async function openInlineEditorForTarget(i, page, targetLine, snapValleys) {
+ }
+ 
+-async function editTextAt(i, x, y) {
+-  const { page, lines } = await textLines(i)
+-  const l = lines.find(l => x >= l.x0 - 2 && x <= l.x1 + 2 && y >= l.y - l.size && y <= l.y + l.size * 0.3)
+-  if (!l) return status('No text there. If this is a scanned page, run OCR first.')
+-  const font = matchFont(page, l), top = l.y - l.size * 1.05, h = l.size * 1.35
+-  const { bg, fg } = sampleColors(i, l.x0, top, l.x1 - l.x0, h)
+-  const cover = { type: 'rect', x: l.x0 - 1, y: top, w: l.x1 - l.x0 + 2, h, color: bg, opacity: 1 }
+-  const text = { type: 'text', x: l.x0, y: l.y - FONTS[font].base * l.size, size: Math.round(l.size * 10) / 10, color: fg, text: l.text.trim(), font }
++async function openInlineEditorForTarget(i, page, targetLine, boundaryMode = 'line') {
 +  const hasGarbledCmap = /[\uFFFD\uE000-\uF8FF]/.test(targetLine.text)
 +  const initialText = hasGarbledCmap ? '' : targetLine.text.trim()
 +
 +  let busyShown = false
 +  const busyTimer = setTimeout(() => {
 +    busyShown = true
-+    showBusy('원본 서체 · 글자 경계 정밀 분석 중…', '클릭/드래그한 문구 영역과 가장 유사한 한글·영문 서체를 맞추고 있습니다.')
++    showBusy('원본 서체 · 글자 경계 정밀 분석 중…', '클릭/드래그한 문구 영역의 굵기·크기·자간과 배경 잔재를 정밀 보정하고 있습니다.')
 +  }, 110)
-+  let detected, spec
++  let detected, spec, calibrated
 +  try {
-+    detected = await detectSmartFontAndMetrics(i, page, targetLine, { snapValleys })
++    detected = await detectSmartFontAndMetrics(i, page, targetLine, { boundaryMode })
 +    spec = getFontSpec(detected.font)
 +    await ensurePreviewFontFace(detected.font)
++    calibrated = calibrateReplacementMetrics(initialText, detected.font, spec, detected, targetLine)
 +  } finally {
 +    clearTimeout(busyTimer)
 +    if (busyShown) hideBusy()
 +  }
 +
 +  const cb = detected.coverBox
-+  const cover = { type: 'rect', x: cb.x, y: cb.y, w: cb.w, h: cb.h, color: detected.bg, opacity: 1 }
-+  const textX = snapValleys ? Math.max(cb.x + 0.4, detected.inkLeftPt) : targetLine.x0
-+  const textY = Number.isFinite(detected.inkCenterY)
-+    ? detected.inkCenterY - detected.size * 0.60
-+    : targetLine.y - spec.base * detected.size
++  const cover = detected.coverImage
++    ? { type: 'image', src: detected.coverImage, x: cb.x, y: cb.y, w: cb.w, h: cb.h }
++    : { type: 'rect', x: cb.x, y: cb.y, w: cb.w, h: cb.h, color: detected.bg, opacity: 1 }
 +  const text = {
 +    type: 'text',
-+    x: textX,
-+    y: textY,
-+    size: detected.size,
++    x: calibrated.x,
++    y: calibrated.y,
++    size: calibrated.size,
++    letterSpacing: calibrated.letterSpacing,
++    baseRatio: calibrated.baseRatio,
 +    color: detected.fg,
 +    text: initialText,
 +    font: detected.font,
@@ -2342,7 +2880,8 @@ index 1633915..1eb6516 100644
    drawItem(i, cover)
    const span = drawItem(i, text).querySelector('span')
 +  $('font').value = detected.font
-+  $('size').value = detected.size
++  $('size').value = calibrated.size
++  if ($('tracking')) $('tracking').value = Number((calibrated.letterSpacing || 0).toFixed(2))
 +  $('color').value = detected.fg
    span.focus()
    getSelection().selectAllChildren(span)
@@ -2350,11 +2889,12 @@ index 1633915..1eb6516 100644
 -  status('Editing text. Click elsewhere when done.')
 +
 +  const shortLabel = spec.label.split('(')[0].trim()
-+  const modeTag = snapValleys ? '부분 구간' : '줄/셀'
-+  showToast(`✨ ${modeTag} 편집 · 서체 자동 맞춤: ${shortLabel} (${detected.size}pt)`)
++  const modeTag = boundaryMode === 'line' ? '줄/셀' : '부분 구간'
++  const trackTag = Math.abs(calibrated.letterSpacing) >= 0.05 ? `, 자간 ${calibrated.letterSpacing > 0 ? '+' : ''}${calibrated.letterSpacing.toFixed(1)}pt` : ''
++  showToast(`✨ ${modeTag} 편집 · 서체 자동 맞춤: ${shortLabel} (${calibrated.size}pt${trackTag})`)
 +  status(hasGarbledCmap
 +    ? `비표준 인코딩 영역 감지 — [${shortLabel}] 서체로 새 문구를 바로 입력하세요.`
-+    : `문구 편집 중 (${modeTag} · ${spec.label}, ${detected.size}pt) — 원하는 부분만 드래그해서 수정할 수도 있습니다.`)
++    : `문구 편집 중 (${modeTag} · ${spec.label}, ${calibrated.size}pt${trackTag}) — 상단 서체·크기·자간도 미세 조절 가능합니다.`)
  }
  
 -// ---------- OCR ----------
@@ -2384,14 +2924,13 @@ index 1633915..1eb6516 100644
 +    return
 +  }
 +
-+  const { target, partial } = scope === 'partial' ? isolateWordAtClick(l, x) : { target: l, partial: false }
-+  await openInlineEditorForTarget(i, page, target, partial)
++  const { target, boundaryMode } = scope === 'partial' ? isolateWordAtClick(l, x) : { target: l, boundaryMode: 'line' }
++  await openInlineEditorForTarget(i, page, target, boundaryMode)
 +}
 +
 +async function editTextInBox(i, box) {
 +  const { page, lines } = await ensurePageHasTextLines(i)
 +  const cy = (box.y0 + box.y1) * 0.5
-+  // Find lines vertically overlapping the dragged box and horizontally intersecting `[box.x0 .. box.x1]`
 +  const hits = lines.filter(l => {
 +    const lTop = l.y - l.size * 1.1, lBot = l.y + l.size * 0.35
 +    const yOverlap = Math.min(box.y1, lBot) - Math.max(box.y0, lTop)
@@ -2403,7 +2942,6 @@ index 1633915..1eb6516 100644
 +    return
 +  }
 +
-+  // Pick the primary line closest to vertical center; if multiple adjacent tokens on that same row hit, combine & slice!
 +  hits.sort((a, b) => Math.abs((a.y - a.size * 0.4) - cy) - Math.abs((b.y - b.size * 0.4) - cy))
 +  const rowY = hits[0].y, rowSize = hits[0].size
 +  const sameRow = hits
@@ -2414,6 +2952,10 @@ index 1633915..1eb6516 100644
 +    ? sameRow[0]
 +    : {
 +        ...sameRow[0],
++        runs: sameRow.flatMap((s, idx) => (s.runs ?? [{ text: s.text, x0: s.x0, x1: s.x1 }]).map((r, rIdx) => ({
++          ...r,
++          spaceBefore: idx > 0 && rIdx === 0 ? true : r.spaceBefore,
++        }))),
 +        text: sameRow.map(s => s.text).join(' '),
 +        x0: sameRow[0].x0,
 +        x1: sameRow.at(-1).x1,
@@ -2424,7 +2966,7 @@ index 1633915..1eb6516 100644
 +    showToast('선택한 범위에서 글자를 추출하지 못했습니다. 조금 더 넓게 드래그해 보세요.')
 +    return
 +  }
-+  await openInlineEditorForTarget(i, page, sliced.target, sliced.partial)
++  await openInlineEditorForTarget(i, page, sliced.target, sliced.boundaryMode)
 +}
 +
 +async function stripExistingPageTextForReOcr(pageIdx) {
@@ -2528,7 +3070,7 @@ index 1633915..1eb6516 100644
  }
  $('ocr').onclick = ocr
  
-@@ -776,24 +1635,35 @@ function setTool(t) {
+@@ -776,24 +2014,35 @@ function setTool(t) {
    tool = t
    document.body.className = 'tool-' + t
    document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t))
@@ -2574,7 +3116,7 @@ index 1633915..1eb6516 100644
  function showTab(t) {
    $('tools').dataset.tab = t
    document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t))
-@@ -805,18 +1675,33 @@ $('emptyBlank').onclick = () => $('blank').click()
+@@ -805,18 +2054,42 @@ $('emptyBlank').onclick = () => $('blank').click()
  
  const useStamp = (src, width) => { stamp = { src, width }; setTool('stamp'); $('sigDlg').close() }
  
@@ -2585,6 +3127,15 @@ index 1633915..1eb6516 100644
  $('size').onchange = () => { if (sel?.it.type === 'text') { sel.it.size = +$('size').value || 14; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
 -$('font').onchange = () => { if (sel?.it.type === 'text') { sel.it.font = $('font').value; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
 -$('font').replaceChildren(...Object.entries({ Sans: 'Helvetica', 'Sans bold': 'HelveticaBold', Serif: 'TimesRoman', 'Serif bold': 'TimesRomanBold', Mono: 'Courier', 'Mono bold': 'CourierBold' }).map(([label, k]) => el('option', { value: StandardFonts[k], textContent: label })))
++if ($('tracking')) {
++  $('tracking').oninput = $('tracking').onchange = () => {
++    if (sel?.it.type === 'text') {
++      sel.it.letterSpacing = +$('tracking').value || 0
++      const sp = sel.node?.querySelector('span')
++      if (sp) sp.style.letterSpacing = Math.abs(sel.it.letterSpacing) > 0.005 ? (sel.it.letterSpacing * zoom).toFixed(2) + 'px' : '0px'
++    }
++  }
++}
 +$('font').onchange = async () => {
 +  const chosen = $('font').value
 +  await ensurePreviewFontFace(chosen)
@@ -2613,7 +3164,7 @@ index 1633915..1eb6516 100644
    if (offset) { copy.x += 10; copy.y += 10 }
    pages[i].items.push(copy)
    select({ i, it: copy, node: drawItem(i, copy) })
-@@ -825,6 +1710,7 @@ function paste(i, it, offset) {
+@@ -825,6 +2098,7 @@ function paste(i, it, offset) {
  
  const LETTERS = { v: 'select', e: 'edit', t: 'text', w: 'whiteout', h: 'highlight', d: 'draw', n: 'note' }
  addEventListener('keydown', e => {
@@ -2621,7 +3172,7 @@ index 1633915..1eb6516 100644
    const typing = document.activeElement.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)
    if (e.key === 'Escape') { select(null); setTool('select') }
    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !typing) { mark(); remove(sel.i, sel.it) }
-@@ -840,20 +1726,16 @@ addEventListener('keydown', e => {
+@@ -840,20 +2114,16 @@ addEventListener('keydown', e => {
    if (k === '=' || k === '+') return e.preventDefault(), setZoom(zoom * 1.2)
    if (k === '-') return e.preventDefault(), setZoom(zoom / 1.2)
    if (k === '0') return e.preventDefault(), $('fitWidth').click()
@@ -2642,7 +3193,7 @@ index 1633915..1eb6516 100644
  async function find(q) {
    lastQ = q
    hits = []
-@@ -861,9 +1743,7 @@ async function find(q) {
+@@ -861,9 +2131,7 @@ async function find(q) {
    if (q && doc) for (let i = 0; i < pages.length; i++) {
      for (const l of (await textLines(i)).lines) {
        const t = l.text.toLowerCase()
@@ -2653,7 +3204,7 @@ index 1633915..1eb6516 100644
        for (let k = t.indexOf(q); k >= 0; k = t.indexOf(q, k + 1))
          hits.push({ i, x: l.x0 + per * k, y: l.y - l.size, w: per * q.length, h: l.size * 1.25 })
      }
-@@ -878,7 +1758,7 @@ function drawHits() {
+@@ -878,7 +2146,7 @@ function drawHits() {
      Object.assign(d.style, { left: h.x * zoom + 'px', top: h.y * zoom + 'px', width: h.w * zoom + 'px', height: h.h * zoom + 'px' })
      $('viewer').children[h.i]?.querySelector('.layer').append(d)
    })
@@ -2662,7 +3213,7 @@ index 1633915..1eb6516 100644
  }
  
  function step(d) {
-@@ -898,47 +1778,45 @@ $('q').onsearch = () => go(1)
+@@ -898,47 +2166,45 @@ $('q').onsearch = () => go(1)
  $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1) } }
  
  // ---------- redaction ----------
@@ -2741,7 +3292,7 @@ index 1633915..1eb6516 100644
  let incoming = []
  async function loadAnnots() {
    incoming = []
-@@ -954,16 +1832,16 @@ function buildNotes() {
+@@ -954,16 +2220,16 @@ function buildNotes() {
    box.replaceChildren()
    const mine = pages.flatMap((p, i) => p.items.filter(it => it.type === 'note').map(it => ({ i, it })))
    if (!mine.length && !incoming.length) return showSide()
@@ -2762,7 +3313,7 @@ index 1633915..1eb6516 100644
      box.append(row)
    }
    showSide()
-@@ -977,7 +1855,7 @@ const toImage = (src, type = 'image/png') => new Promise((res, rej) => {
+@@ -977,7 +2243,7 @@ const toImage = (src, type = 'image/png') => new Promise((res, rej) => {
      c.getContext('2d').drawImage(img, 0, 0)
      res(c.toDataURL(type, 0.92))
    }
@@ -2771,7 +3322,7 @@ index 1633915..1eb6516 100644
    img.src = src
  })
  $('image').onclick = () => doc && $('imageFile').click()
-@@ -1004,7 +1882,6 @@ pad.onpointerdown = e => {
+@@ -1004,7 +2270,6 @@ pad.onpointerdown = e => {
    pad.onpointerup = pad.onpointerleave = () => (pad.onpointermove = null)
  }
  
@@ -2779,7 +3330,7 @@ index 1633915..1eb6516 100644
  function trim(c) {
    const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height)
    let [x0, y0, x1, y1] = [width, height, 0, 0]
-@@ -1018,7 +1895,7 @@ function trim(c) {
+@@ -1018,7 +2283,7 @@ function trim(c) {
  
  const savedSigs = () => { try { return JSON.parse(localStorage.getItem('folio.sigs')) ?? [] } catch { return [] } }
  function useSig(src) {
@@ -2788,7 +3339,7 @@ index 1633915..1eb6516 100644
    useStamp(src, 180)
  }
  
-@@ -1026,7 +1903,7 @@ $('sign').onclick = () => {
+@@ -1026,7 +2291,7 @@ $('sign').onclick = () => {
    if (!doc) return
    clearPad()
    $('saved').replaceChildren(...savedSigs().map(src => {
@@ -2797,7 +3348,7 @@ index 1633915..1eb6516 100644
      img.onclick = () => useSig(src)
      img.oncontextmenu = e => { e.preventDefault(); localStorage.setItem('folio.sigs', JSON.stringify(savedSigs().filter(s => s !== src))); img.remove() }
      return img
-@@ -1039,14 +1916,13 @@ $('typedUse').onclick = () => {
+@@ -1039,14 +2304,13 @@ $('typedUse').onclick = () => {
    const text = $('typed').value.trim()
    if (!text) return
    const c = el('canvas', { width: 1200, height: 200 }), g = c.getContext('2d')
@@ -2814,7 +3365,7 @@ index 1633915..1eb6516 100644
  $('certSign').onclick = () => $('certFile').click()
  $('certFile').onchange = async e => {
    const f = e.target.files[0]
-@@ -1055,20 +1931,45 @@ $('certFile').onchange = async e => {
+@@ -1055,20 +2319,45 @@ $('certFile').onchange = async e => {
    $('sigDlg').close()
    const { readP12, signPdf } = await import('./sign.js')
    const bytes = new Uint8Array(await f.arrayBuffer())
@@ -2866,10 +3417,10 @@ index 1633915..1eb6516 100644
 +  getState: () => ({ hasDoc: !!doc, pageCount: pages.length, name, tool, editScope, selectedFont: $('font').value }),
  }
 diff --git a/src/style.css b/src/style.css
-index 705921b..b09ddf9 100644
+index 705921b..b50284e 100644
 --- a/src/style.css
 +++ b/src/style.css
-@@ -1,106 +1,537 @@
+@@ -1,106 +1,540 @@
  * { box-sizing: border-box; }
 -/* Follows the system theme. Pages stay white: they are the document. */
 -:root {
@@ -3290,7 +3841,10 @@ index 705921b..b09ddf9 100644
 +  font-weight: 600;
 +}
 +#size, #stroke {
-+  width: 60px;
++  width: 58px;
++}
++#tracking {
++  width: 54px;
 +}
 +
 +/* Footer */
@@ -3505,7 +4059,7 @@ index 705921b..b09ddf9 100644
  .textLayer br::selection { background: transparent; }
  .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; user-select: none; }
  .textLayer.selecting .endOfContent { top: 0; }
-@@ -108,43 +539,338 @@ body:not(.tool-select) .textLayer { pointer-events: none; }
+@@ -108,43 +542,339 @@ body:not(.tool-select) .textLayer { pointer-events: none; }
  body:not(.tool-select) .layer { cursor: crosshair; touch-action: none; }
  body.tool-text .layer { cursor: text; }
  
@@ -3517,7 +4071,7 @@ index 705921b..b09ddf9 100644
 +.item {
 +  position: absolute;
 +  margin: -3px;
-+  padding: 3px;
++  padding: 1.5px;
 +  border: 1.5px dashed transparent;
 +  border-radius: 3px;
 +  cursor: move;
@@ -3535,8 +4089,9 @@ index 705921b..b09ddf9 100644
 +  display: block;
 +  min-width: 1ch;
 +  font-family: "Noto Sans KR", "Pretendard", "Malgun Gothic", Helvetica, Arial, sans-serif;
-+  line-height: 1.24;
-+  padding: 1px 1px 2px;
++  line-height: 1.2;
++  padding: 0;
++  margin: 0;
 +  overflow: visible;
 +  white-space: pre;
 +  outline: none;

@@ -15,7 +15,7 @@ export default function PdfWriteFeature() {
   }, [theme, loaded]);
 
   // Freeze initial iframe URL so toggling Dark/Light theme updates via postMessage without reloading open PDFs
-  const initialSrcRef = useRef(`/tool-integrations/pdf-write/index.html?embed=1&theme=${encodeURIComponent(theme)}`);
+  const initialSrcRef = useRef(`/tool-integrations/pdf-write/index.html?v=20261128b&embed=1&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">
