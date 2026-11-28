@@ -1,18 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
 import { TransferUIAdapter } from './TransferUIAdapter';
+import FloatingSpace3D from './FloatingSpace3D';
 import './FloatingDrop.css';
-
-const ORB_SLOTS = [
-  [0.08, 0.16],
-  [0.52, 0.06],
-  [0.34, 0.38],
-  [0.72, 0.44],
-  [0.14, 0.68],
-  [0.54, 0.74],
-  [0.80, 0.14],
-  [0.04, 0.44],
-];
 
 function formatBytes(n) {
   const bytes = Number(n || 0);
@@ -48,6 +39,7 @@ function transportLabel(transport) {
 }
 
 export default function FloatingDropFeature() {
+  const { theme } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const roomTokenFromUrl = searchParams.get('room') || '';
 
@@ -689,155 +681,27 @@ export default function FloatingDropFeature() {
             </div>
           )}
 
-          {/* Floating Files Space Canvas */}
-          <section
-            className={`fd-space ${dragging ? 'dragging' : ''}`}
-            aria-label="떠다니는 파일 공유 공간"
-            onDragEnter={(e) => {
-              if (!isHost) return;
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragOver={(e) => {
-              if (!isHost) return;
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false);
-            }}
-            onDrop={(e) => {
-              if (!isHost) return;
-              e.preventDefault();
-              setDragging(false);
-              if (e.dataTransfer?.files?.length) {
-                adapterRef.current?.addHostFiles(e.dataTransfer.files);
-              }
-            }}
-          >
-            <div className="fd-stage-label">
-              <span>FLOATING FILE SPACE · {wsFallbackActive ? 'P2P 우선 + WS 중계 허용' : 'WebRTC P2P 전용 (WS_FALLBACK OFF)'}</span>
-            </div>
-            <div className="fd-center-ring" />
-
-            {(!room.files || room.files.length === 0) && (
-              <div className="fd-drop-hint">
-                <strong style={{ display: 'block', fontSize: 18, marginBottom: 6 }}>
-                  {isHost ? '전송할 파일을 여기로 끌어다 놓거나 선택하세요' : '호스트가 아직 파일을 띄우지 않았습니다'}
-                </strong>
-                <span style={{ fontSize: 13 }}>
-                  {isHost
-                    ? '선택한 파일은 서버에 저장되지 않고, 동료가 가져가기를 요청해 승인될 때만 P2P로 직접 전송됩니다.'
-                    : '호스트가 파일을 선택하면 이 공간에 파일 버블이 실시간으로 나타납니다.'}
-                </span>
-              </div>
-            )}
-
-            <div className="fd-float-area">
-              {(room.files || []).slice(0, 8).map((f, idx) => {
-                const st = fileStatusMap[f.fileId];
-                const emoji = fileEmoji(f.name);
-                return (
-                  <div
-                    key={f.fileId}
-                    ref={(el) => {
-                      if (el) orbRefs.current[f.fileId] = el;
-                    }}
-                    className={`fd-orb ${!isHost ? 'interactive' : ''} ${
-                      st?.status === 'transferring' ? 'transferring' : st?.status === 'completed' ? 'completed' : ''
-                    }`}
-                    style={{
-                      left: `${Math.round(ORB_SLOTS[idx][0] * 78)}%`,
-                      top: `${Math.round(ORB_SLOTS[idx][1] * 76)}%`,
-                    }}
-                    role={!isHost ? 'button' : undefined}
-                    tabIndex={!isHost ? 0 : undefined}
-                    aria-label={!isHost ? `${f.name} (${formatBytes(f.size)}) 가져가기 요청` : f.name}
-                    onClick={(e) => {
-                      if (e.target.closest('.fd-orb-remove')) return;
-                      handleOrbAction(f);
-                    }}
-                    onKeyDown={(e) => {
-                      if (!isHost && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        handleOrbAction(f);
-                      }
-                    }}
-                  >
-                    <span className="fd-orb-emoji" aria-hidden="true">{emoji}</span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="fd-orb-name" title={f.name}>{f.name}</div>
-                      <div className="fd-orb-meta">
-                        {formatBytes(f.size)}
-                        {!isHost && (
-                          <>
-                            {' '}·{' '}
-                            {st?.status === 'awaiting-approval'
-                              ? '승인 대기'
-                              : st?.status === 'queued'
-                              ? `대기열 #${st.queuePosition}`
-                              : st?.status === 'transferring'
-                              ? `${st.percent}%`
-                              : st?.status === 'completed'
-                              ? '완료 ✓'
-                              : '클릭해 가져가기'}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    {isHost && (
-                      <button
-                        type="button"
-                        className="fd-orb-remove"
-                        aria-label={`${f.name} 목록에서 제거`}
-                        onClick={() => adapterRef.current?.removeHostFile(f.fileId)}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Self Peer Node */}
-            <div
-              className="fd-peer-card self"
-              ref={(el) => {
-                if (el) peerRefs.current.self = el;
-              }}
-            >
-              <div className="fd-peer-avatar" aria-hidden="true">💻</div>
-              <strong style={{ fontSize: 12 }}>{selfInfo.displayName || '내 기기'}</strong>
-              <span style={{ fontSize: 10, opacity: 0.78 }}>{isHost ? '호스트 (보내는 쪽)' : '참여자 (받는 쪽)'}</span>
-            </div>
-
-            {/* Connected Room Members */}
-            {otherMembers.slice(0, 3).map((m, idx) => {
-              const ch = peerChannels[m.peerId];
-              const positions = [
-                { right: 20, top: 68 },
-                { right: 20, bottom: 20 },
-                { left: 20, top: 68 },
-              ];
-              return (
-                <div
-                  key={m.peerId}
-                  ref={(el) => {
-                    if (el) peerRefs.current[m.peerId] = el;
-                  }}
-                  className="fd-peer-card"
-                  style={positions[idx]}
-                >
-                  <div className="fd-peer-avatar" aria-hidden="true">{m.isHost ? '👑' : '🧑‍💻'}</div>
-                  <strong style={{ fontSize: 12 }}>{m.displayName}</strong>
-                  <span style={{ fontSize: 10, opacity: 0.8 }}>
-                    {ch?.connected ? '🟢 P2P 채널 연결됨' : '시그널링 대기'}
-                  </span>
-                </div>
-              );
-            })}
-          </section>
+          {/* Interactive Three.js 3D Orbital File Space */}
+          <FloatingSpace3D
+            theme={theme}
+            isHost={isHost}
+            wsFallbackActive={wsFallbackActive}
+            dragging={dragging}
+            files={room.files || []}
+            fileStatusMap={fileStatusMap}
+            selfInfo={selfInfo}
+            hostName={room.hostUser?.name}
+            otherMembers={otherMembers}
+            peerChannels={peerChannels}
+            formatBytes={formatBytes}
+            onSelectFile={handleOrbAction}
+            onRemoveFile={(fileId) => adapterRef.current?.removeHostFile(fileId)}
+            onDropFiles={(droppedFiles) => adapterRef.current?.addHostFiles(droppedFiles)}
+            onDragStateChange={setDragging}
+            orbRefs={orbRefs}
+            peerRefs={peerRefs}
+            prefersReducedMotion={prefersReducedMotion}
+          />
 
           {/* Accessible File List + Real-Time Byte Progress & Integrity Panel */}
           <div className="fd-bottom-grid">
