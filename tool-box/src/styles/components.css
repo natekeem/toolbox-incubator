@@ -4,7 +4,8 @@
   min-height: 100vh;
 }
 
-.tb-app-shell:has(.tb-iframe-stage) {
+.tb-app-shell:has(.tb-iframe-stage),
+.tb-app-shell:has(.fd-shell) {
   height: 100vh;
   height: 100dvh;
   max-height: 100dvh;

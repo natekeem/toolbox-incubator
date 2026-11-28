@@ -13,6 +13,8 @@
   'use strict';
 
   const MAX_CONCURRENT_UPLOADS = 2;
+  const MAX_FILES_PER_ROOM = 500;
+  const MAX_FILE_BYTES = 100 * 1024 * 1024; // Must match ShareRoomManager maxFileBytes guard
 
   // Fix endpoint resolution when loaded at `/pairdrop/engine.html`
   ServerConnection.prototype._endpoint = function () {
@@ -579,8 +581,23 @@
     },
     async addHostFiles(fileList) {
       const incoming = Array.from(fileList || []);
+      const rejectedOversize = [];
+      let addedCount = 0;
+
+      // Also purge any stale invalid entries if present so state.localFiles is always clean
+      for (const [fid, entry] of state.localFiles.entries()) {
+        if (!entry || entry.size > MAX_FILE_BYTES || entry.size < 0) {
+          state.localFiles.delete(fid);
+        }
+      }
+
       for (const file of incoming) {
-        if (state.localFiles.size >= 500) break;
+        if (!file) continue;
+        if (file.size > MAX_FILE_BYTES || file.size < 0) {
+          rejectedOversize.push(file.name);
+          continue;
+        }
+        if (state.localFiles.size >= MAX_FILES_PER_ROOM) break;
         const fileId = 'f_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
         const sha256 = await sha256Hex(file);
         state.localFiles.set(fileId, {
@@ -591,8 +608,19 @@
           mime: file.type || 'application/octet-stream',
           sha256,
         });
+        addedCount += 1;
       }
-      this.syncManifest();
+
+      if (addedCount > 0) {
+        this.syncManifest();
+      }
+      if (rejectedOversize.length > 0) {
+        const preview = rejectedOversize.slice(0, 2).join(', ') + (rejectedOversize.length > 2 ? ` 외 ${rejectedOversize.length - 2}개` : '');
+        emit('engineError', {
+          code: 'FILE_TOO_LARGE',
+          message: `허용 용량 한도(100MB)를 초과한 파일은 제외되었습니다: ${preview}`,
+        });
+      }
     },
     removeHostFile(fileId) {
       state.localFiles.delete(fileId);
