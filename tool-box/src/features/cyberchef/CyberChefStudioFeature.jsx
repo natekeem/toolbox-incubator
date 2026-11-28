@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { CYBERCHEF_SAMPLE_PRESETS, SAMPLE_RECIPE_CATEGORIES } from './samplePresets';
 import './CyberChef.css';
 
 export default function CyberChefStudioFeature() {
@@ -13,6 +14,10 @@ export default function CyberChefStudioFeature() {
   const [recipes, setRecipes] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [sampleModalOpen, setSampleModalOpen] = useState(false);
+  const [sampleCategory, setSampleCategory] = useState('전체');
+  const [selectedSampleId, setSelectedSampleId] = useState(CYBERCHEF_SAMPLE_PRESETS[0].id);
+  const [activeSampleTitle, setActiveSampleTitle] = useState('');
 
   // Active corporate recipe when editing an existing saved recipe
   const [editingRecipe, setEditingRecipe] = useState(null);
@@ -148,6 +153,7 @@ export default function CyberChefStudioFeature() {
     if (bridge) {
       bridge.setRecipeOnly(rec.recipe_json);
     }
+    setActiveSampleTitle('');
     if (rec.author_id === user?.id || user?.role === 'admin') {
       setEditingRecipe(rec);
     } else {
@@ -155,6 +161,32 @@ export default function CyberChefStudioFeature() {
     }
     setDrawerOpen(false);
   };
+
+  const applySamplePreset = (preset) => {
+    if (!preset) return;
+    const bridge = iframeRef.current?.contentWindow?.__cyberchefToolBox;
+    if (bridge?.loadSample) {
+      bridge.loadSample(preset.recipe_json, preset.sampleInput);
+    } else {
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: 'toolbox:load-sample', recipe: preset.recipe_json, input: preset.sampleInput },
+        window.location.origin
+      );
+    }
+    setEditingRecipe(null);
+    setActiveSampleTitle(preset.title);
+    setSampleModalOpen(false);
+  };
+
+  const filteredSamples =
+    sampleCategory === '전체'
+      ? CYBERCHEF_SAMPLE_PRESETS
+      : CYBERCHEF_SAMPLE_PRESETS.filter((p) => p.category === sampleCategory);
+
+  const selectedSample =
+    filteredSamples.find((p) => p.id === selectedSampleId) ||
+    filteredSamples[0] ||
+    CYBERCHEF_SAMPLE_PRESETS[0];
 
   const handleChangeStatus = async (rec, nextStatus) => {
     try {
@@ -179,7 +211,7 @@ export default function CyberChefStudioFeature() {
     }
   };
 
-  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&v=ko4&theme=${encodeURIComponent(theme)}`);
+  const initialSrcRef = useRef(`/tool-integrations/cyberchef/index.html?embed=1&v=ko5&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">
@@ -193,10 +225,23 @@ export default function CyberChefStudioFeature() {
                 {' '}· 편집 중: <strong>{editingRecipe.title}</strong> (현재 v{editingRecipe.version})
               </>
             )}
+            {!editingRecipe && activeSampleTitle && (
+              <>
+                {' '}· 예시 적용됨: <strong>{activeSampleTitle}</strong>
+              </>
+            )}
           </span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="tb-btn cc-btn-sample"
+            disabled={!studioReady}
+            onClick={() => setSampleModalOpen(true)}
+          >
+            💡 샘플 조합 미리보기
+          </button>
           {editingRecipe && (
             <button type="button" className="tb-btn" onClick={() => openPublishModal(true)}>
               ＋ 새 레시피로 저장
@@ -226,6 +271,157 @@ export default function CyberChefStudioFeature() {
           if (bridge?.isReady()) setStudioReady(true);
         }}
       />
+
+      {sampleModalOpen && (
+        <div
+          className="tb-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cc-sample-title"
+          onClick={(e) => e.target === e.currentTarget && setSampleModalOpen(false)}
+        >
+          <div className="cc-sample-modal">
+            <div className="cc-sample-header">
+              <div>
+                <h2 id="cc-sample-title" style={{ margin: 0, fontSize: 18 }}>
+                  💡 실무 활용 샘플 조합 미리보기 ({CYBERCHEF_SAMPLE_PRESETS.length}종)
+                </h2>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  여러 연산 도구를 파이프라인으로 연결해 원하는 목적 결과를 만드는 대표 예시입니다. 항목을 선택해 조합 구조를 확인하고 샘플 입력값과 함께 바로 실행해 보세요.
+                </div>
+              </div>
+              <button type="button" className="tb-btn" onClick={() => setSampleModalOpen(false)}>
+                닫기
+              </button>
+            </div>
+
+            <div className="cc-sample-cats" role="tablist" aria-label="샘플 카테고리 필터">
+              {SAMPLE_RECIPE_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`cc-cat-chip ${sampleCategory === cat ? 'active' : ''}`}
+                  onClick={() => {
+                    setSampleCategory(cat);
+                    const nextList =
+                      cat === '전체'
+                        ? CYBERCHEF_SAMPLE_PRESETS
+                        : CYBERCHEF_SAMPLE_PRESETS.filter((p) => p.category === cat);
+                    if (nextList.length > 0) setSelectedSampleId(nextList[0].id);
+                  }}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="cc-sample-split">
+              <div className="cc-sample-list" aria-label="샘플 레시피 목록">
+                {filteredSamples.map((preset) => {
+                  const isSelected = selectedSample?.id === preset.id;
+                  return (
+                    <div
+                      key={preset.id}
+                      className={`cc-sample-card ${isSelected ? 'selected' : ''}`}
+                      onClick={() => setSelectedSampleId(preset.id)}
+                      onDoubleClick={() => applySamplePreset(preset)}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
+                        <span className="tb-badge">{preset.category}</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                          {preset.badge}
+                        </span>
+                      </div>
+                      <strong style={{ fontSize: 13.5, lineHeight: 1.35 }}>{preset.title}</strong>
+                      <div className="cc-op-chain">
+                        {preset.recipe_json.map((step, idx) => (
+                          <React.Fragment key={`${preset.id}-step-${idx}`}>
+                            {idx > 0 && <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}>→</span>}
+                            <span className="cc-op-pill">{step.op}</span>
+                          </React.Fragment>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}>
+                        <button
+                          type="button"
+                          className="tb-btn tb-btn-primary"
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            applySamplePreset(preset);
+                          }}
+                        >
+                          ⚡ 바로 적용
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {selectedSample && (
+                <div className="cc-sample-detail">
+                  <div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+                      <span className="tb-badge ok">{selectedSample.category}</span>
+                      <span className="tb-badge">{selectedSample.badge}</span>
+                    </div>
+                    <h3 style={{ margin: '0 0 6px', fontSize: 17 }}>{selectedSample.title}</h3>
+                    <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                      {selectedSample.goal}
+                    </p>
+                  </div>
+
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>
+                      🔗 파이프라인 조합 구성 ({selectedSample.stepsDetail.length}단계 연속 처리)
+                    </div>
+                    <div className="cc-step-flow">
+                      {selectedSample.stepsDetail.map((step, idx) => (
+                        <div key={`${selectedSample.id}-detail-${idx}`} className="cc-step-box">
+                          <span className="cc-step-num">{idx + 1}</span>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13, fontFamily: 'ui-monospace, Consolas, monospace' }}>
+                              {step.op}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                              {step.role}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
+                      📥 함께 입력될 샘플 데이터 (Sample Input)
+                    </div>
+                    <pre className="cc-sample-pre">{selectedSample.sampleInput}</pre>
+                  </div>
+
+                  <div className="tb-alert ok" style={{ margin: 0, fontSize: 12.5 }}>
+                    ✨ <strong>기대 출력 결과:</strong> {selectedSample.expectedResultHint}
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 'auto', paddingTop: 4 }}>
+                    <button type="button" className="tb-btn" onClick={() => setSampleModalOpen(false)}>
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      className="tb-btn tb-btn-primary"
+                      onClick={() => applySamplePreset(selectedSample)}
+                    >
+                      🚀 작업대에 파이프라인 + 샘플 인풋 불러오기
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {publishOpen && (
         <div className="tb-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cc-pub-title">

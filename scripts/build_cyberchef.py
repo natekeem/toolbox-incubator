@@ -905,6 +905,51 @@ BRIDGE_JS = """\
         }
       });
     },
+    setInput: function (inputText) {
+      waitReady(function () {
+        var val = String(inputText ?? '');
+        try {
+          if (window.app.manager && window.app.manager.input && typeof window.app.manager.input.setInput === 'function') {
+            window.app.manager.input.setInput(val, false);
+          } else if (typeof window.app.setInput === 'function') {
+            window.app.setInput(val);
+            window.dispatchEvent(window.app.manager.statechange);
+          }
+        } catch (err) {
+          console.warn('[CyberChef Bridge] setInput failed:', err);
+        }
+        setTimeout(function () {
+          try {
+            if (!window.app.autoBake_ && window.app.manager && window.app.manager.input && typeof window.app.manager.input.bakeAll === 'function') {
+              window.app.manager.input.bakeAll();
+            }
+          } catch (e) {}
+        }, 90);
+      });
+    },
+    loadSample: function (recipeConfig, inputText) {
+      waitReady(function () {
+        window.app.setRecipeConfig(Array.isArray(recipeConfig) ? recipeConfig : []);
+        var val = String(inputText ?? '');
+        try {
+          if (window.app.manager && window.app.manager.input && typeof window.app.manager.input.setInput === 'function') {
+            window.app.manager.input.setInput(val, false);
+          } else if (typeof window.app.setInput === 'function') {
+            window.app.setInput(val);
+          }
+        } catch (err) {
+          console.warn('[CyberChef Bridge] loadSample setInput failed:', err);
+        }
+        window.dispatchEvent(window.app.manager.statechange);
+        setTimeout(function () {
+          try {
+            if (window.app.manager && window.app.manager.input && typeof window.app.manager.input.bakeAll === 'function') {
+              window.app.manager.input.bakeAll();
+            }
+          } catch (e) {}
+        }, 110);
+      });
+    },
     setTheme: applyTheme,
     bakeInBrowser: function (recipeConfig, inputData) {
       return new Promise(function (resolve, reject) {
@@ -950,6 +995,8 @@ BRIDGE_JS = """\
     if (ev.origin !== window.location.origin || !ev.data) return;
     if (ev.data.type === 'toolbox:theme') applyTheme(ev.data.theme);
     if (ev.data.type === 'toolbox:set-recipe') window.__cyberchefToolBox.setRecipeOnly(ev.data.recipe);
+    if (ev.data.type === 'toolbox:set-input') window.__cyberchefToolBox.setInput(ev.data.input);
+    if (ev.data.type === 'toolbox:load-sample') window.__cyberchefToolBox.loadSample(ev.data.recipe, ev.data.input);
   });
 
   function enhanceSingleOperationCard(li) {
@@ -1262,10 +1309,10 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko4" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko5" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko4"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko5"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
     for ext in (".gz", ".br"):
