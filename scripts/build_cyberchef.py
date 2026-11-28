@@ -204,33 +204,120 @@ THEME_CSS = """\
   padding: 9px 12px !important;
 }
 
-/* Bake control bar */
+/* Bake control bar — compact, balanced sizing for Korean labels */
 #controls {
   border-top: 1px solid var(--primary-border-colour) !important;
   background: var(--title-background-colour) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 10px !important;
-  padding: 10px 12px !important;
+  gap: 8px !important;
+  padding: 6px 10px !important;
+  height: 46px !important;
+  min-height: 46px !important;
 }
 #bake {
-  border-radius: 9px !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
   font-weight: 700 !important;
   letter-spacing: -0.2px !important;
   background: linear-gradient(135deg, #2563eb, #4f46e5) !important;
   border: 0 !important;
-  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3) !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
   white-space: nowrap !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  width: auto !important;
+  min-width: 96px !important;
+  padding: 0 14px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  line-height: 1 !important;
+}
+#bake img {
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+}
+#bake span {
+  font-size: 12.5px !important;
+  line-height: 1 !important;
 }
 #step {
-  border-radius: 9px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
   white-space: nowrap !important;
   width: auto !important;
-  min-width: 78px !important;
-  padding: 8px 12px !important;
-  line-height: 1.3 !important;
+  min-width: 68px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  line-height: 30px !important;
+}
+#auto-bake-form,
+#controls .form-check,
+#controls > div {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#auto-bake-label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  margin: 0 0 0 2px !important;
+  padding-left: 20px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  cursor: pointer !important;
+}
+#controls .bmd-form-group,
+#controls .checkbox label .checkbox-decorator,
+#controls input[type="checkbox"] {
+  transform: scale(0.84);
+  transform-origin: left center;
+}
+
+/* Korean Operation Hover Popover Styling */
+.popover {
+  max-width: 350px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--primary-border-colour) !important;
+  background: var(--primary-background-colour) !important;
+  color: var(--primary-font-colour) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25) !important;
+  font-family: var(--primary-font-family) !important;
+  font-size: 12.5px !important;
+  line-height: 1.5 !important;
+}
+.popover-header {
+  background: var(--title-background-colour) !important;
+  color: var(--title-colour) !important;
+  border-bottom: 1px solid var(--primary-border-colour) !important;
+  font-weight: 700 !important;
+  font-size: 12.5px !important;
+}
+.popover-body {
+  color: var(--primary-font-colour) !important;
+  padding: 10px 12px !important;
+}
+.tb-op-ko-desc {
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--primary-font-colour);
+}
+.tb-op-ko-ex {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--primary-border-colour);
+  font-size: 11.5px;
+  color: var(--subtext-font-colour);
 }
 
 .gutter {
@@ -290,6 +377,221 @@ BRIDGE_JS = """\
     ['타임스탬프', 'Timestamp'],
     ['유니코드', 'Unescape Unicode']
   ];
+
+  // Keep CyberChef operation names in English while providing clear Korean hover descriptions!
+  var OP_KO_DESC = {
+    'To Base64': '원본 바이트/텍스트 데이터를 ASCII Base64 문자열로 인코딩합니다.',
+    'From Base64': 'Base64로 인코딩된 문자열을 원본 바이트/텍스트 데이터로 디코딩합니다.',
+    'To Hex': '입력 데이터를 16진수(Hexadecimal) 바이트 문자열로 변환합니다.',
+    'From Hex': '16진수(Hex) 문자열을 원본 바이트/텍스트 데이터로 복원합니다.',
+    'To Hexdump': '바이너리 데이터를 오프셋·16진수·ASCII 미리보기가 포함된 표준 Hexdump 형식으로 출력합니다.',
+    'From Hexdump': 'Hexdump 형식의 출력물을 다시 원본 바이너리/텍스트 데이터로 복원합니다.',
+    'URL Encode': 'URL에 포함하기 어려운 특수문자·한글·공백을 퍼센트(%XX) 형식으로 인코딩합니다.',
+    'URL Decode': '퍼센트(%XX) 인코딩된 URL 문자열을 사람이 읽을 수 있는 원본 문자열로 디코딩합니다.',
+    'Regular expression': '정규표현식(Regex) 패턴을 사용해 원하는 문자열을 검색·하이라이트하거나 매칭 항목만 추출합니다.',
+    'JSON Beautify': '압축되거나 한 줄로 된 JSON 데이터를 들여쓰기와 줄바꿈을 적용해 보기 좋게 정렬합니다.',
+    'JSON Minify': 'JSON 데이터의 공백과 줄바꿈을 제거하여 한 줄의 최소 크기로 압축합니다.',
+    'JPath expression': 'JSONPath 쿼리식을 사용해 복합 JSON 구조에서 특정 필드나 배열 요소만 추출합니다.',
+    'Gunzip': 'Gzip(.gz) 알고리즘으로 압축된 데이터를 압축 해제하여 원본을 복원합니다.',
+    'Gzip': '입력 데이터를 Gzip 포맷으로 압축합니다.',
+    'Unzip': 'ZIP 압축 아카이브에서 파일을 추출하고 압축을 해제합니다.',
+    'Zip': '입력 데이터를 ZIP 압축 파일 포맷으로 생성합니다.',
+    'Zlib Inflate': 'Zlib 헤더가 포함된 Deflate 압축 스트림을 해제합니다.',
+    'Zlib Deflate': '입력 데이터를 Zlib Deflate 알고리즘으로 압축합니다.',
+    'Raw Inflate': '헤더 없는 순수 Deflate 압축 데이터를 압축 해제합니다.',
+    'Raw Deflate': '입력 데이터를 헤더 없는 순수 Deflate 스트림으로 압축합니다.',
+    'Bzip2 Decompress': 'Bzip2(.bz2) 알고리즘으로 압축된 데이터를 해제합니다.',
+    'Bzip2 Compress': '입력 데이터를 Bzip2 알고리즘으로 압축합니다.',
+    'Tar': '입력 데이터를 TAR 아카이브로 묶습니다.',
+    'Untar': 'TAR 아카이브에서 포함된 파일들을 풀어서 추출합니다.',
+    'AES Decrypt': 'AES 대칭키 알고리즘(CBC/GCM/CTR/ECB 등)으로 암호화된 데이터를 복호화합니다.',
+    'AES Encrypt': 'AES 대칭키 알고리즘을 사용하여 입력 데이터를 암호화합니다.',
+    'DES Decrypt': 'DES 알고리즘으로 암호화된 데이터를 복호화합니다.',
+    'DES Encrypt': 'DES 알고리즘으로 데이터를 암호화합니다.',
+    'Triple DES Decrypt': '3DES(Triple DES) 암호화 데이터를 복호화합니다.',
+    'RSA Decrypt': 'RSA 개인키를 사용해 암호문을 복호화합니다.',
+    'RSA Encrypt': 'RSA 공개키를 사용해 데이터를 암호화합니다.',
+    'JWT Decode': 'JSON Web Token(JWT)의 Header와 Payload 클레임을 서명 검증 없이 디코딩하여 JSON으로 확인합니다.',
+    'JWT Sign': '비밀키 또는 개인키로 JSON 페이로드에 서명하여 JWT 토큰을 생성합니다.',
+    'JWT Verify': 'JWT 토큰의 서명 유효성을 검증하고 디코딩된 페이로드를 반환합니다.',
+    'MD5': '입력 데이터의 128비트 MD5 해시 다이제스트를 계산합니다.',
+    'SHA1': '입력 데이터의 160비트 SHA-1 해시값을 계산합니다.',
+    'SHA2': 'SHA-2 계열(SHA-256, SHA-384, SHA-512) 보안 해시값을 계산합니다.',
+    'SHA3': 'SHA-3(Keccak 기반) 해시값을 계산합니다.',
+    'HMAC': '지정한 키와 해시 함수(SHA-256 등)를 결합하여 메시지 인증 코드(HMAC)를 생성합니다.',
+    'BCrypt': '비밀번호 해싱용 BCrypt 해시를 생성합니다.',
+    'CRC-32': '데이터 무결성 확인용 32비트 CRC 체크섬을 계산합니다.',
+    'Entropy': '데이터의 섀넌 엔트로피(무작위성/압축·암호화 여부 추정 지표, 0~8)를 분석합니다.',
+    'Fork': '입력 데이터를 구분자(줄바꿈 등)로 쪼개어 아래 연산들을 각 조각마다 병렬/개별 실행합니다.',
+    'Merge': 'Fork로 나뉘어 처리된 각 분기 결과를 다시 하나로 합칩니다.',
+    'Subsection': '정규식에 매칭되는 부분 문자열에만 이후 연산들을 선택적으로 적용합니다.',
+    'Register': '정규식 캡처 그룹 값을 변수($R0, $R1 등)로 저장해 다음 연산의 인자로 재사용합니다.',
+    'Jump': '레시피 내 지정한 라벨 위치로 실행 순서를 이동합니다.',
+    'Conditional Jump': '정규식 일치 여부에 따라 지정한 라벨 위치로 조건부 분기합니다.',
+    'Label': 'Jump / Conditional Jump 연산이 이동할 목표 지점 이름을 정의합니다.',
+    'Comment': '레시피 실행에는 영향을 주지 않는 설명 주석 블록을 추가합니다.',
+    'Magic': '입력 데이터의 인코딩·압축·포맷 패턴을 자동으로 추론하여 복원 가능한 후보 결과를 찾아줍니다.',
+    'Extract IP addresses': '텍스트/로그 속에서 IPv4 및 IPv6 주소만 자동으로 모두 추출합니다.',
+    'Extract URLs': '본문 데이터에서 웹 주소(http/https/ftp 등 URL) 목록만 추출합니다.',
+    'Extract email addresses': '텍스트 속에서 이메일 주소 패턴을 모두 찾아 추출합니다.',
+    'Extract domains': '본문에서 도메인 이름(호스트명)만 추출합니다.',
+    'Extract MAC addresses': '네트워크 장비의 MAC 주소 패턴을 추출합니다.',
+    'Extract dates': '텍스트 내에 포함된 다양한 날짜 표기 문자열을 추출합니다.',
+    'From UNIX Timestamp': '유닉스 타임스탬프(초/밀리초/나노초 숫자)를 사람이 읽기 쉬운 날짜·시간으로 변환합니다.',
+    'To UNIX Timestamp': '날짜·시간 문자열을 유닉스 타임스탬프 숫자로 변환합니다.',
+    'Parse DateTime': '지정한 포맷의 날짜·시간 문자열을 분석하고 표준 형식으로 변환합니다.',
+    'Translate DateTime Format': '날짜·시간 문자열을 원하는 출력 포맷(예: YYYY-MM-DD HH:mm:ss)으로 재변환합니다.',
+    'Escape Unicode Characters': '유니코드(한글·이모지 등) 문자를 유니코드 이스케이프(\\\\u1234 형태) 시퀀스로 변환합니다.',
+    'Unescape Unicode Characters': '유니코드 이스케이프(\\\\u1234 형태) 문자열을 실제 한글·문자로 복원합니다.',
+    'Decode text': '지정한 문자 인코딩(EUC-KR, CP949, UTF-16LE, ISO-8859-1 등) 바이트를 UTF-8 텍스트로 디코딩합니다.',
+    'Encode text': '텍스트를 지정한 문자셋(EUC-KR, UTF-16 등) 바이트로 인코딩합니다.',
+    'Find / Replace': '단순 문자열 또는 정규표현식을 찾아 원하는 문자열로 일괄 치환합니다.',
+    'Split': '지정한 구분자 기준으로 문자열을 분리하고 원하는 구분자로 재결합합니다.',
+    'Head': '줄(Line) 또는 바이트 기준으로 앞부분 N개 항목만 잘라냅니다.',
+    'Tail': '줄(Line) 또는 바이트 기준으로 뒷부분 N개 항목만 추출합니다.',
+    'Sort': '줄 단위로 알파벳순·숫자순·길이순·IP순 정렬을 수행합니다.',
+    'Unique': '중복된 줄이나 항목을 제거하여 고유한 값만 남깁니다.',
+    'Count occurrences': '특정 문자열이나 정규식 패턴이 입력 데이터에 몇 번 등장하는지 개수를 셉니다.',
+    'Diff': '두 텍스트 블록 사이의 추가·삭제·변경된 차이점(Diff)을 비교해 보여줍니다.',
+    'Reverse': '문자 단위, 바이트 단위 또는 줄 단위로 순서를 역순으로 뒤집습니다.',
+    'To Upper case': '영문자를 모두 대문자(UPPER CASE)로 변환합니다.',
+    'To Lower case': '영문자를 모두 소문자(lower case)로 변환합니다.',
+    'Remove whitespace': '공백, 탭, 줄바꿈 등 불필요한 공백 문자를 선택적으로 제거합니다.',
+    'Remove null bytes': '바이너리/유니코드 문자열 사이에 끼어 있는 Null 바이트(0x00)를 제거합니다.',
+    'Pad lines': '각 줄의 앞 또는 뒤에 지정한 문자를 채워 길이를 맞춥니다.',
+    'XOR': '지정한 키(Hex/UTF8 등)와 입력 데이터를 바이트 단위로 XOR 연산합니다.',
+    'XOR Brute Force': '가능한 모든 1~2바이트 키로 XOR를 시도하여 평문 가능성이 높은 결과를 탐색합니다.',
+    'ADD': '각 바이트에 지정한 값을 더합니다(모듈러 연산).',
+    'SUB': '각 바이트에서 지정한 값을 뺍니다.',
+    'AND': '각 바이트에 비트 논리곱(AND) 마스크를 적용합니다.',
+    'OR': '각 바이트에 비트 논리합(OR)을 적용합니다.',
+    'NOT': '모든 비트를 반전(1의 보수, NOT)시킵니다.',
+    'ROT13': '영문 알파벳을 13글자씩 회전 치환하는 ROT13 인코딩/디코딩을 수행합니다.',
+    'ROT47': '출력 가능한 ASCII 문자를 47칸 회전 치환합니다.',
+    'From Binary': '0과 1로 된 이진수(Binary) 문자열을 원본 바이트/텍스트로 변환합니다.',
+    'To Binary': '입력 데이터를 0과 1로 구성된 이진수(Binary) 문자열로 변환합니다.',
+    'From Decimal': '10진수 바이트 값 목록을 원본 데이터로 복원합니다.',
+    'To Decimal': '입력 데이터의 각 바이트를 10진수 숫자 목록으로 변환합니다.',
+    'From Octal': '8진수(Octal) 문자열을 원본 데이터로 변환합니다.',
+    'To Octal': '입력 데이터를 8진수(Octal) 문자열로 변환합니다.',
+    'From Charcode': '유니코드/ASCII 문자 코드값 목록을 실제 문자열로 복원합니다.',
+    'To Charcode': '각 문자를 유니코드/ASCII 코드 번호로 변환합니다.',
+    'From HTML Entity': '&amp;lt;, &amp;#xAC00; 같은 HTML 엔티티를 실제 문자로 복원합니다.',
+    'To HTML Entity': '특수문자를 안전한 HTML 엔티티(&amp;amp;, &amp;lt; 등)로 변환합니다.',
+    'Strip HTML tags': 'HTML 문서에서 태그를 모두 제거하고 순수 본문 텍스트만 추출합니다.',
+    'XML Beautify': 'XML 문서를 계층 구조에 맞게 들여쓰기하여 정렬합니다.',
+    'XML Minify': 'XML 문서의 불필요한 공백과 줄바꿈을 제거합니다.',
+    'SQL Beautify': '복잡한 SQL 쿼리문을 절(SELECT/FROM/WHERE 등) 단위로 보기 좋게 정렬합니다.',
+    'JavaScript Beautify': '압축/난독화된 JavaScript 코드를 읽기 좋게 들여쓰기 정렬합니다.',
+    'CSS Beautify': 'CSS 스타일시트 코드를 보기 좋게 정렬합니다.',
+    'Generic Code Beautify': 'C/Java/C# 등 중괄호 기반 소스 코드를 자동 들여쓰기로 정렬합니다.',
+    'CSV to JSON': '표 형태의 CSV 데이터를 JSON 배열/객체 구조로 변환합니다.',
+    'JSON to CSV': 'JSON 배열 데이터를 엑셀에서 열 수 있는 CSV 표 포맷으로 변환합니다.',
+    'YAML to JSON': 'YAML 설정 파일을 JSON 포맷으로 변환합니다.',
+    'JSON to YAML': 'JSON 데이터를 가독성 높은 YAML 포맷으로 변환합니다.',
+    'Strings': '바이너리 실행 파일이나 덤프에서 사람이 읽을 수 있는 ASCII/유니코드 문자열만 추출합니다.',
+    'Detect File Type': '매직 바이트(파일 시그니처 헤더)를 분석하여 실제 파일 확장자와 포맷을 판별합니다.',
+    'Scan for Embedded Files': '파일 내부에 숨겨지거나 연결된 다른 파일 시그니처를 탐지합니다.',
+    'Extract Files': '바이너리 내부에서 탐지된 내장 파일들을 분리해 추출합니다.',
+    'Render Image': '바이너리/Base64/Hex 이미지 데이터를 화면에서 바로 시각적 이미지로 렌더링해 보여줍니다.',
+    'Extract EXIF': '사진(JPEG/TIFF) 메타데이터에서 촬영 기기, 날짜, GPS 위치 등 EXIF 정보를 추출합니다.',
+    'Remove EXIF': '이미지 파일에서 개인정보가 될 수 있는 EXIF 메타데이터를 제거합니다.',
+    'Parse URI': '복잡한 URL/URI를 프로토콜, 호스트, 경로, 쿼리 파라미터별로 분해해 표로 보여줍니다.',
+    'Parse User Agent': '브라우저 User-Agent 문자열에서 OS, 브라우저 종류·버전, 기기 정보를 분석합니다.',
+    'Parse X.509 certificate': 'PEM/DER 형식의 SSL/TLS X.509 인증서 내용을 발급자·주체·유효기간·공개키별로 파싱합니다.',
+    'Parse IPv6 address': '축약된 IPv6 주소를 전체 표기 및 네트워크 속성별로 분석합니다.',
+    'Parse IP range': 'CIDR(예: 10.0.0.0/24) 또는 IP 대역의 시작·끝 주소와 호스트 수를 계산합니다.',
+    'Defang URL': '악성/피싱 URL을 실수로 클릭하지 못하도록 hxxps://, [.] 형태로 무해화합니다.',
+    'Fang URL': 'hxxps://, [.] 등으로 무해화된 URL을 다시 원래 클릭 가능한 URL로 복원합니다.'
+  };
+
+  // Synthesizes a clean Korean description for any remaining operation out of the 506!
+  function buildKoreanOpPopover(opName, rawDescHtml) {
+    var ko = OP_KO_DESC[opName];
+    if (!ko) {
+      if (/^From\s+(.+)/i.test(opName)) {
+        ko = RegExp.$1 + ' 인코딩/포맷 데이터를 원본 바이트 또는 텍스트로 디코딩(복원)합니다.';
+      } else if (/^To\s+(.+)/i.test(opName)) {
+        ko = '입력 데이터를 ' + RegExp.$1 + ' 인코딩/포맷으로 변환합니다.';
+      } else if (/^Parse\s+(.+)/i.test(opName)) {
+        ko = RegExp.$1 + ' 구조나 헤더를 분석하여 세부 필드를 보기 쉽게 출력합니다.';
+      } else if (/^Extract\s+(.+)/i.test(opName)) {
+        ko = '입력 데이터에서 ' + RegExp.$1 + ' 항목만 찾아 추출합니다.';
+      } else if (/(.+)\s+Decrypt$/i.test(opName)) {
+        ko = RegExp.$1 + ' 알고리즘으로 암호화된 데이터를 복호화합니다.';
+      } else if (/(.+)\s+Encrypt$/i.test(opName)) {
+        ko = RegExp.$1 + ' 알고리즘을 사용해 입력 데이터를 암호화합니다.';
+      } else if (/(.+)\s+Decode$/i.test(opName)) {
+        ko = RegExp.$1 + ' 형식의 데이터를 디코딩하여 원본 내용을 복원합니다.';
+      } else if (/(.+)\s+Encode$/i.test(opName)) {
+        ko = '입력 데이터를 ' + RegExp.$1 + ' 형식으로 인코딩합니다.';
+      } else if (/Beautify$/i.test(opName)) {
+        ko = opName.replace(/\s*Beautify$/i, '') + ' 코드를 들여쓰기와 줄바꿈으로 읽기 좋게 정렬합니다.';
+      } else if (/Minify$/i.test(opName)) {
+        ko = opName.replace(/\s*Minify$/i, '') + ' 데이터의 공백·줄바꿈을 제거해 최소 크기로 압축합니다.';
+      } else if (/Decompress|Inflate|Unpack/i.test(opName)) {
+        ko = opName + ' 압축 데이터를 해제하여 원본 데이터를 복원합니다.';
+      } else if (/Compress|Deflate|Pack/i.test(opName)) {
+        ko = '입력 데이터를 ' + opName + ' 방식으로 압축합니다.';
+      } else {
+        var plain = String(rawDescHtml || '').replace(/<hr[\s\S]*$/i, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        var ioMeta = window.app && window.app.operations && window.app.operations[opName];
+        var ioHint = ioMeta ? (' (' + (ioMeta.inputType || '입력') + ' → ' + (ioMeta.outputType || '출력') + ')') : '';
+        ko = '<b>' + opName + '</b> 연산을 수행합니다' + ioHint + '.' + (plain ? '<br><span style="font-size:11.5px;opacity:0.86">' + plain.slice(0, 180) + (plain.length > 180 ? '…' : '') + '</span>' : '');
+      }
+    }
+
+    // Preserve useful <code> example snippet from CyberChef's original description if present!
+    var exMatch = String(rawDescHtml || '').match(/(?:e\.g\.|Example)[\s\S]*?(?=<hr|$)/i);
+    var exHtml = '';
+    if (exMatch) {
+      exHtml = '<div class="tb-op-ko-ex">' + exMatch[0].replace(/^e\.g\./i, '예시:') + '</div>';
+    }
+    return '<div class="tb-op-ko-desc">' + ko + '</div>' + exHtml;
+  }
+
+  function localizeOperationTooltips(root) {
+    // 1. Update app.operations master dictionary once so newly rendered search/recipe items inherit Korean tooltips!
+    if (window.app && window.app.operations && !window.app.__tbKoOpsApplied) {
+      window.app.__tbKoOpsApplied = true;
+      Object.keys(window.app.operations).forEach(function (opName) {
+        var op = window.app.operations[opName];
+        if (op && typeof op.description === 'string') {
+          op.description = buildKoreanOpPopover(opName, op.description);
+        }
+      });
+    }
+    // 2. Update any already-mounted <li class="operation"> elements while keeping their English text untouched!
+    var scope = root || document;
+    var items = scope.querySelectorAll('li.operation');
+    items.forEach(function (li) {
+      if (li.dataset.tbKoTip === '1') return;
+      // Extract clean English operation name (first text node in #categories/#search-results, or .op-title in #rec-list)
+      var titleEl = li.querySelector('.op-title');
+      var opName = titleEl ? titleEl.textContent.trim() : '';
+      if (!opName) {
+        for (var i = 0; i < li.childNodes.length; i++) {
+          if (li.childNodes[i].nodeType === 3 && li.childNodes[i].nodeValue.trim()) {
+            opName = li.childNodes[i].nodeValue.trim();
+            break;
+          }
+        }
+      }
+      if (!opName) return;
+      var orig = li.getAttribute('data-content') || '';
+      var koHtml = (window.app && window.app.operations && window.app.operations[opName] && window.app.operations[opName].description)
+        || buildKoreanOpPopover(opName, orig);
+      li.setAttribute('data-content', koHtml);
+      li.dataset.tbKoTip = '1';
+      // Sync Bootstrap jQuery popover cache if initialized
+      try {
+        if (window.jQuery) {
+          var pop = window.jQuery(li).data('bs.popover');
+          if (pop && pop.config) pop.config.content = koHtml;
+        }
+      } catch (e) {}
+    });
+  }
 
   function localizeCategories() {
     var links = document.querySelectorAll('#categories a[data-toggle="collapse"], #categories .card-header a, #categories a');
@@ -550,11 +852,17 @@ BRIDGE_JS = """\
     if (isEmbed) {
       window.app.options.updateUrl = false;
       localizeStudioChrome();
-      // Re-localize categories if favourites reset re-renders #categories
-      var catBox = document.getElementById('categories');
-      if (catBox && window.MutationObserver) {
-        new MutationObserver(function () { localizeCategories(); }).observe(catBox, { childList: true });
-      }
+      localizeOperationTooltips(document);
+      // Re-localize categories & operation tooltips when categories/search/recipe lists re-render
+      ['categories', 'search-results', 'rec-list'].forEach(function (id) {
+        var box = document.getElementById(id);
+        if (box && window.MutationObserver) {
+          new MutationObserver(function () {
+            if (id === 'categories') localizeCategories();
+            localizeOperationTooltips(box);
+          }).observe(box, { childList: true, subtree: true });
+        }
+      });
     }
     if (initTheme) applyTheme(initTheme);
     if (window.parent && window.parent !== window) {
@@ -596,10 +904,10 @@ def main() -> None:
     src_html = html_candidates[0].read_text(encoding="utf-8")
     injected = src_html.replace(
         "</head>",
-        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko" /></head>',
+        '<link rel="stylesheet" href="./cyberchef-toolbox-theme.css?v=20261128-ko3" /></head>',
     ).replace(
         "</body>",
-        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko"></script></body>',
+        '<script src="./cyberchef-toolbox-bridge.js?v=20261128-ko3"></script></body>',
     )
     (TARGET_DIR / "index.html").write_text(injected, encoding="utf-8")
 

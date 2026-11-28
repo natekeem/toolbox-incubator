@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index e2d0680..f1d8acc 100644
+index e2d0680..b81899f 100644
 --- a/index.html
 +++ b/index.html
 @@ -1,9 +1,9 @@
@@ -14,7 +14,7 @@ index e2d0680..f1d8acc 100644
    <link rel="manifest" href="manifest.webmanifest">
    <link rel="icon" href="icon.svg">
    <meta name="theme-color" content="#2563eb">
-@@ -54,88 +54,108 @@
+@@ -54,88 +54,109 @@
  
    <header>
      <div class="topbar">
@@ -68,7 +68,8 @@ index e2d0680..f1d8acc 100644
 -        <button data-tool="whiteout" title="Cover content with white (hides it visually; the text underneath is NOT removed) (W)"><svg><use href="#i-whiteout"/></svg>Whiteout</button>
 -        <button data-tool="redact" title="Black out content and delete it from the file when you save"><svg><use href="#i-redact"/></svg>Redact</button>
 -        <button id="ocr" title="Recognize text in scanned pages (runs on your device)"><svg><use href="#i-ocr"/></svg>OCR</button>
-+        <button data-tool="edit" title="기존 문구를 클릭하여 바로 수정합니다. 스캔 이미지인 경우 해당 줄을 한·영 OCR로 자동 인식합니다 (단축키 E)"><svg><use href="#i-edit"/></svg>문구 수정</button>
++        <button data-tool="edit" title="클릭하면 단어 단위로, 드래그하면 선택한 글자 구간만 원본 서체 그대로 수정합니다 (단축키 E)"><svg><use href="#i-edit"/></svg>문구 수정</button>
++        <button id="editScopeBtn" type="button" class="scope-pill" title="문구 수정 클릭 범위 전환: [부분·단어]는 클릭한 단어 또는 드래그한 구간만 수정하고, [한 줄 전체]는 해당 줄 전체를 불러옵니다">범위: 부분·단어</button>
 +        <button data-tool="text" title="원하는 위치에 새 한글·영문 텍스트 상자 추가 (단축키 T)"><svg><use href="#i-text"/></svg>텍스트 추가</button>
 +        <button id="image" title="로컬 이미지/도장 사진 삽입"><svg><use href="#i-image"/></svg>이미지 삽입</button>
 +        <button data-tool="whiteout" title="흰색 박스로 화면만 가립니다 (주의: 원본 텍스트는 파일 내부에 남음, 단축키 W)"><svg><use href="#i-whiteout"/></svg>흰색 가림</button>
@@ -174,7 +175,7 @@ index e2d0680..f1d8acc 100644
      </div>
    </main>
    <aside id="side" hidden>
-@@ -144,16 +164,16 @@
+@@ -144,16 +165,16 @@
    </aside>
  
    <footer>
@@ -196,7 +197,7 @@ index e2d0680..f1d8acc 100644
      </span>
    </footer>
  
-@@ -163,65 +183,66 @@
+@@ -163,65 +184,66 @@
    <input id="imageFile" type="file" accept="image/*" hidden>
  
    <dialog id="sigDlg">
@@ -1016,7 +1017,7 @@ index 4e9d07d..959ae5a 100644
        } else if (it.type === 'ink') {
          const pts = it.points.map(([px, py]) => ({ x: it.x + px * it.w / it.ow, y: H - it.y - py * it.h / it.oh }))
 diff --git a/src/main.js b/src/main.js
-index 1633915..4e58620 100644
+index 1633915..1eb6516 100644
 --- a/src/main.js
 +++ b/src/main.js
 @@ -1,20 +1,60 @@
@@ -1506,17 +1507,37 @@ index 1633915..4e58620 100644
        drag(e, (dx, dy) => { step1(); it.w = Math.max(4, w + dx); it.h = keep ? it.w * keep : Math.max(4, h + dy); place(node, it) },
          () => it.type === 'shape' && select({ i, it, node: drawItem(i, it) }))
      } else drag(e, (dx, dy) => { step1(); it.x = x + dx; it.y = y + dy; place(node, it) })
-@@ -565,20 +656,24 @@ function startTool(e, i, layer) {
+@@ -565,20 +656,44 @@ function startTool(e, i, layer) {
  
    if (tool === 'edit') {
      e.preventDefault()
 -    editTextAt(i, x, y)
 +    if (ocrBusy) return
-+    const pulse = el('div', { className: 'click-pulse' })
-+    pulse.style.left = x * zoom + 'px'
-+    pulse.style.top = y * zoom + 'px'
-+    layer.append(pulse)
-+    editTextAt(i, x, y).finally(() => pulse.remove())
++    let lasso = null, dragged = false, bx = x, by = y, bw = 0, bh = 0
++    drag(e, (dx, dy) => {
++      if (Math.hypot(dx, dy) >= 6) dragged = true
++      if (!dragged) return
++      if (!lasso) {
++        lasso = el('div', { className: 'edit-lasso' })
++        layer.append(lasso)
++      }
++      bx = Math.min(x, x + dx)
++      by = Math.min(y, y + dy)
++      bw = Math.abs(dx)
++      bh = Math.abs(dy)
++      Object.assign(lasso.style, { left: bx * zoom + 'px', top: by * zoom + 'px', width: bw * zoom + 'px', height: bh * zoom + 'px' })
++    }, () => {
++      lasso?.remove()
++      if (dragged && bw >= 6) {
++        editTextInBox(i, { x0: bx, y0: by, x1: bx + bw, y1: by + bh })
++      } else {
++        const pulse = el('div', { className: 'click-pulse' })
++        pulse.style.left = x * zoom + 'px'
++        pulse.style.top = y * zoom + 'px'
++        layer.append(pulse)
++        editTextAt(i, x, y, editScope).finally(() => pulse.remove())
++      }
++    })
    } else if (tool === 'text') {
      const it = { type: 'text', x, y, size: +$('size').value || 14, color, text: '', font: $('font').value }
      e.preventDefault()
@@ -1537,7 +1558,7 @@ index 1633915..4e58620 100644
      add(it)
      drag(e, (dx, dy) => {
        Object.assign(it, { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy) })
-@@ -591,7 +686,7 @@ function startTool(e, i, layer) {
+@@ -591,7 +706,7 @@ function startTool(e, i, layer) {
      const it = { type: 'shape', kind: tool, x, y, w: 0, h: 0, a: [0, 0], b: [1, 1], color, width: stroke() }
      add(it)
      drag(e, (dx, dy) => {
@@ -1546,7 +1567,7 @@ index 1633915..4e58620 100644
        Object.assign(it, { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy), a, b: a.map(v => 1 - v) })
        drawItem(i, it)
      }, () => it.w < 3 && it.h < 3 ? remove(i, it) : select({ i, it, node: it.node }))
-@@ -600,7 +695,6 @@ function startTool(e, i, layer) {
+@@ -600,7 +715,6 @@ function startTool(e, i, layer) {
      const it = { type: 'ink', x: 0, y: 0, w, h, ow: w, oh: h, points: [[x, y]], color, width: stroke() }
      add(it)
      drag(e, (dx, dy) => { it.points.push([x + dx, y + dy]); drawItem(i, it) }, () => {
@@ -1554,7 +1575,7 @@ index 1633915..4e58620 100644
        const xs = it.points.map(p => p[0]), ys = it.points.map(p => p[1])
        const [mx, my] = [Math.min(...xs), Math.min(...ys)]
        Object.assign(it, { x: mx, y: my, w: Math.max(1, Math.max(...xs) - mx), h: Math.max(1, Math.max(...ys) - my) })
-@@ -614,7 +708,7 @@ function startTool(e, i, layer) {
+@@ -614,7 +728,7 @@ function startTool(e, i, layer) {
    } else if (tool === 'date') {
      e.preventDefault()
      const size = +$('size').value || 14
@@ -1563,7 +1584,7 @@ index 1633915..4e58620 100644
      setTool('select')
    } else if (tool === 'stamp' && stamp) {
      const img = new Image()
-@@ -631,7 +725,7 @@ function startTool(e, i, layer) {
+@@ -631,7 +745,7 @@ function startTool(e, i, layer) {
  const fieldNames = () => { try { return new Set(doc.getForm().getFields().map(f => f.getName())) } catch { return new Set() } }
  $('fieldName').oninput = () => {
    const n = $('fieldName').value.trim()
@@ -1572,7 +1593,7 @@ index 1633915..4e58620 100644
  }
  $('fieldKind').onchange = () => ($('fieldOptionsRow').hidden = $('fieldKind').value !== 'dropdown')
  async function newField(i, box) {
-@@ -645,10 +739,9 @@ async function newField(i, box) {
+@@ -645,10 +759,9 @@ async function newField(i, box) {
    const options = $('fieldOptions').value.split(',').map(s => s.trim()).filter(Boolean)
    addField(doc, i, { kind: $('fieldKind').value, name: $('fieldName').value.trim(), options, x: box.x, y: box.y, w: box.w, h: box.h })
    await refresh()
@@ -1584,7 +1605,7 @@ index 1633915..4e58620 100644
  function shapeSvg(it) {
    const w = Math.max(it.w, 0.01), h = Math.max(it.h, 0.01)
    const attrs = `fill="none" stroke="${it.color}" stroke-width="${it.width * zoom}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`
-@@ -665,110 +758,567 @@ function shapeSvg(it) {
+@@ -665,110 +778,856 @@ function shapeSvg(it) {
    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="overflow:visible">${body}</svg>`
  }
  
@@ -1641,6 +1662,11 @@ index 1633915..4e58620 100644
 -  if (!c.dataset.painted) return { bg: '#ffffff', fg: '#000000' }
 -  const k = c.width / viewBox(doc.getPage(i)).w
 -  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(x * k, y * k, Math.max(1, w * k), Math.max(1, h * k)).data
+-  let lo = [0, 0, 0], hi = [255, 255, 255], min = Infinity, max = -1
+-  for (let p = 0; p < d.length; p += 4) {
+-    const px = [d[p], d[p + 1], d[p + 2]], L = px[0] * 0.3 + px[1] * 0.59 + px[2] * 0.11
+-    if (L < min) { min = L; lo = px }
+-    if (L > max) { max = L; hi = px }
 +// Extracts embedded PDF font descriptors (/BaseFont, /Flags, /ItalicAngle, /FontWeight, /StemV) from pdf-lib
 +function getPdfPageFontCatalog(pageIdx) {
 +  const out = []
@@ -1722,7 +1748,7 @@ index 1633915..4e58620 100644
 +  // 3. English / Western Office & Publishing Typefaces
 +  if (/calibri|carlito|segoe|candara|corbel|optima|inter|roboto|lato|opensans|open\s*sans|nunito|poppins|montserrat|sourcesans|ubuntu|fira\s*sans/.test(lower)) {
 +    return hasKoOrHanja ? pickKo('IBMPlexSansKR') : pickEn('Carlito')
-+  }
+   }
 +  if (/times|tinos|liberationserif|georgia|garamond|baskerville|palatino|cambria|book\s*antiqua|century|minion|caslon|charter|merriweather|playfair|didot|bodoni|cmr|cmti|cmbx|computer\s*modern|dejavuserif/.test(lower)) {
 +    return hasKoOrHanja ? pickKo('NotoSerifKR') : pickEn('Tinos')
 +  }
@@ -1735,14 +1761,20 @@ index 1633915..4e58620 100644
 +  return hasKoOrHanja ? pickKo('IBMPlexSansKR') : pickEn('Arimo')
 +}
 +
-+// Analyzes a 3.2x high-DPI crop of (x, y, w, h) directly from pdf.js so anti-aliasing / bitmap strikes
-+// never blur thin 명조/Times horizontal bars (`hBar`) vs thicker vertical stems (`vStem`).
-+async function analyzeHighResRegionTypography(i, page, x, y, w, h) {
++// Analyzes a 3.2x high-DPI expanded crop around [seedX, seedY, seedW, seedH] directly from pdf.js:
++// 1. Walks outward top/bottom/left/right across ALL connected glyph ink so descenders (ㄴ,ㅜ,g,p) and trailing ')' NEVER clip!
++// 2. When `snapValleys` is true (partial word or drag-slice), snaps left/right cover edges to clean inter-character whitespace valleys!
++// 3. Classifies Serif (명조/바탕/Times) vs Sans (고딕/Arial) and Bold vs Regular from conditioned stroke mass!
++async function analyzeHighResRegionTypography(i, page, seedX, seedY, seedW, seedH, { snapValleys = false, atLineStart = false, atLineEnd = false } = {}) {
 +  const S = 3.2
 +  const baseVp = page.getViewport({ scale: S })
-+  const rx = Math.max(0, Math.floor(x * S)), ry = Math.max(0, Math.floor(y * S))
-+  const rw = Math.max(6, Math.min(Math.ceil(baseVp.width) - rx, Math.ceil(w * S)))
-+  const rh = Math.max(6, Math.min(Math.ceil(baseVp.height) - ry, Math.ceil(h * S)))
++  const padXPt = Math.max(8, seedH * 0.55)
++  const padYPt = Math.max(7, seedH * 0.50)
++  const cropXPt = Math.max(0, seedX - padXPt)
++  const cropYPt = Math.max(0, seedY - padYPt)
++  const rx = Math.floor(cropXPt * S), ry = Math.floor(cropYPt * S)
++  const rw = Math.max(8, Math.min(Math.ceil(baseVp.width) - rx, Math.ceil((seedW + padXPt * 2) * S)))
++  const rh = Math.max(8, Math.min(Math.ceil(baseVp.height) - ry, Math.ceil((seedH + padYPt * 2) * S)))
 +  const cropVp = page.getViewport({ scale: S, offsetX: -rx, offsetY: -ry })
 +
 +  const crop = el('canvas', { width: rw, height: rh })
@@ -1752,58 +1784,188 @@ index 1633915..4e58620 100644
 +  await page.render({ canvas: crop, viewport: cropVp }).promise
 +
 +  const d = g.getImageData(0, 0, rw, rh).data
-   let lo = [0, 0, 0], hi = [255, 255, 255], min = Infinity, max = -1
--  for (let p = 0; p < d.length; p += 4) {
--    const px = [d[p], d[p + 1], d[p + 2]], L = px[0] * 0.3 + px[1] * 0.59 + px[2] * 0.11
--    if (L < min) { min = L; lo = px }
--    if (L > max) { max = L; hi = px }
++  // Seed box pixel coordinates inside `crop`
++  const sL = Math.max(0, Math.min(rw - 2, Math.round(seedX * S - rx)))
++  const sR = Math.max(sL + 2, Math.min(rw, Math.round((seedX + seedW) * S - rx)))
++  const sT = Math.max(0, Math.min(rh - 2, Math.round(seedY * S - ry)))
++  const sB = Math.max(sT + 2, Math.min(rh, Math.round((seedY + seedH) * S - ry)))
++
++  // Determine clean paper/card background color (90th percentile brightness) and darkest foreground ink inside seed box
 +  const lum = new Float32Array(rw * rh)
-+  for (let p = 0, idx = 0; p < d.length; p += 4, idx++) {
-+    const L = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11
-+    lum[idx] = L
-+    if (L < min) { min = L; lo = [d[p], d[p + 1], d[p + 2]] }
-+    if (L > max) { max = L; hi = [d[p], d[p + 1], d[p + 2]] }
-   }
++  const lumSamples = []
++  let lo = [17, 24, 39], hi = [255, 255, 255], min = Infinity, max = -1
++  for (let py = 0; py < rh; py++) {
++    for (let px = 0; px < rw; px++) {
++      const idx = py * rw + px, p = idx * 4
++      const L = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11
++      lum[idx] = L
++      if (px >= sL && px < sR && py >= sT && py < sB) {
++        if (L < min) { min = L; lo = [d[p], d[p + 1], d[p + 2]] }
++      }
++      if ((py + px) % 3 === 0) lumSamples.push([L, d[p], d[p + 1], d[p + 2]])
++    }
++  }
++  lumSamples.sort((a, b) => a[0] - b[0])
++  const bgPick = lumSamples[Math.min(lumSamples.length - 1, Math.floor(lumSamples.length * 0.88))] ?? [255, 255, 255, 255]
++  max = bgPick[0]
++  hi = [bgPick[1], bgPick[2], bgPick[3]]
++  if (!Number.isFinite(min)) min = max
++
    const hex = px => '#' + px.map(v => v.toString(16).padStart(2, '0')).join('')
 -  return { bg: hex(hi), fg: hex(lo) }
 +  const bg = hex(hi), fg = hex(lo)
 +  const spanLum = max - min
-+  if (spanLum < 28) return { bg, fg, visualSerif: false, visualBold: false, inkTop: y, inkHeightPt: h * 0.78 }
++  if (spanLum < 22) {
++    return {
++      bg, fg, visualSerif: false, visualBold: false, contrast: 1,
++      inkHeightPt: seedH * 0.76,
++      inkCenterY: seedY + seedH * 0.5,
++      coverBox: { x: seedX - 1.2, y: seedY - 1.0, w: seedW + 2.4, h: seedH + 2.2 },
++    }
++  }
 +
 +  const mass = new Float32Array(rw * rh)
 +  for (let idx = 0; idx < lum.length; idx++) {
 +    mass[idx] = Math.max(0, Math.min(1, (max - lum[idx]) / spanLum))
 +  }
-+  const ink = (px, py) => px >= 0 && py >= 0 && px < rw && py < rh && mass[py * rw + px] > 0.24
++  const hasInk = (px, py, thr = 0.14) => px >= 0 && py >= 0 && px < rw && py < rh && mass[py * rw + px] > thr
++  const ink = (px, py) => hasInk(px, py, 0.24)
 +
-+  // Find tight vertical ink bounds (ignoring top/bottom horizontal table borders touching edge rows)
-+  const minRowInk = Math.max(1, Math.floor(rw * 0.015))
-+  const maxBorderRowInk = Math.floor(rw * 0.82)
-+  let topRow = 0, botRow = rh - 1
-+  while (topRow < rh) {
-+    let cnt = 0
-+    for (let px = 0; px < rw; px++) if (ink(px, topRow)) cnt++
-+    if (cnt >= minRowInk && cnt < maxBorderRowInk) break
-+    topRow++
++  // Detect continuous horizontal ruling lines across the wider crop so vertical expansion NEVER crosses a table/card border
++  const isHorizBorderRow = py => {
++    let run = 0, longest = 0
++    for (let px = 0; px < rw; px++) {
++      if (hasInk(px, py, 0.22)) { run++; if (run > longest) longest = run } else run = 0
++    }
++    return longest >= Math.max(36, Math.floor(rw * 0.72))
 +  }
-+  while (botRow > topRow) {
++
++  // Row ink count inside [xStart .. xEnd) with configurable sensitivity (`thr = 0.05` catches faint anti-aliased bottom/right fringes!)
++  const rowInkIn = (py, xA, xB, thr = 0.05) => {
++    if (py < 0 || py >= rh || isHorizBorderRow(py)) return 0
 +    let cnt = 0
-+    for (let px = 0; px < rw; px++) if (ink(px, botRow)) cnt++
-+    if (cnt >= minRowInk && cnt < maxBorderRowInk) break
-+    botRow--
++    for (let px = xA; px < xB; px++) if (hasInk(px, py, thr)) cnt++
++    return cnt
 +  }
++
++  // 1. Find vertical seed core inside [sT .. sB), then WALK OUTWARD top & bottom down to 5% AA fringe!
++  let topRow = sT, botRow = sB - 1
++  while (topRow < botRow && rowInkIn(topRow, sL, sR, 0.12) === 0) topRow++
++  while (botRow > topRow && rowInkIn(botRow, sL, sR, 0.12) === 0) botRow--
++  while (topRow > 0 && !isHorizBorderRow(topRow - 1) && (rowInkIn(topRow - 1, sL, sR, 0.04) > 0 || (topRow > 1 && rowInkIn(topRow - 2, sL, sR, 0.08) > 0 && topRow - (sT - Math.ceil(4 * S)) > 0))) {
++    if (rowInkIn(topRow - 1, sL, sR, 0.04) === 0 && rowInkIn(topRow - 2, sL, sR, 0.08) === 0) break
++    topRow--
++  }
++  while (botRow < rh - 1 && !isHorizBorderRow(botRow + 1)) {
++    if (rowInkIn(botRow + 1, sL, sR, 0.04) > 0) { botRow++; continue }
++    if (botRow + 2 < rh && !isHorizBorderRow(botRow + 2) && rowInkIn(botRow + 2, sL, sR, 0.08) > 0 && botRow - sB < Math.ceil(4 * S)) {
++      botRow += 2; continue
++    }
++    break
++  }
++
 +  const inkPxH = Math.max(6, botRow - topRow + 1)
-+  const maxStroke = Math.max(4, Math.ceil(inkPxH * 0.38))
 +
-+  // Measure vertical stem mass ONLY along continuous vertical stems (>= 7px tall, < full box border height)
-+  // and horizontal bar mass ONLY along continuous horizontal bars (>= 7px wide)
++  // Detect vertical table border columns so horizontal expansion never erases cell walls
++  const isVertBorderCol = px => {
++    if (px < 0 || px >= rw) return true
++    let span = 0
++    for (let py = Math.max(0, topRow - 6); py <= Math.min(rh - 1, botRow + 6); py++) {
++      if (hasInk(px, py, 0.22)) span++
++    }
++    const checkH = Math.min(rh - 1, botRow + 6) - Math.max(0, topRow - 6) + 1
++    return checkH >= 14 && span >= checkH * 0.90 && hasInk(px, Math.max(0, topRow - 5), 0.22) && hasInk(px, Math.min(rh - 1, botRow + 5), 0.22)
++  }
++
++  const colInk = new Float32Array(rw)
++  for (let px = 0; px < rw; px++) {
++    if (isVertBorderCol(px)) { colInk[px] = -1; continue }
++    let sum = 0
++    for (let py = topRow; py <= botRow; py++) {
++      if (hasInk(px, py, 0.05)) sum += mass[py * rw + px]
++    }
++    colInk[px] = sum
++  }
++
++  // 2. Horizontal bounds: snap inner partial boundaries to wide whitespace valleys, and march outer line ends across ALL connected glyph ink!
++  let leftCol = sL, rightCol = Math.max(sL + 1, sR - 1)
++  const snapLeft = snapValleys && !atLineStart
++  const snapRight = snapValleys && !atLineEnd
++  const searchR = Math.max(6, Math.round(inkPxH * 0.48))
++  const snapToNearestValley = startX => {
++    let best = startX, bestScore = Infinity
++    const loX = Math.max(1, startX - searchR), hiX = Math.min(rw - 2, startX + searchR)
++    for (let x = loX; x <= hiX; x++) {
++      if (colInk[x] < 0 || colInk[x - 1] < 0 || colInk[x + 1] < 0) continue
++      const windowInk = colInk[x] * 14 + (colInk[x - 1] + colInk[x + 1]) * 4
++      const score = windowInk + Math.abs(x - startX) * 0.28
++      if (score < bestScore) { bestScore = score; best = x }
++    }
++    return best
++  }
++
++  if (snapLeft) {
++    leftCol = snapToNearestValley(sL)
++    while (leftCol < rightCol && colInk[leftCol] <= 0.03) leftCol++
++    leftCol = Math.max(0, leftCol - 2)
++  } else {
++    while (leftCol < rightCol && colInk[leftCol] <= 0.03) leftCol++
++    while (leftCol > 0 && colInk[leftCol - 1] >= 0) {
++      if (colInk[leftCol - 1] > 0.03) { leftCol--; continue }
++      if (leftCol > 1 && colInk[leftCol - 2] > 0.06) { leftCol -= 2; continue }
++      break
++    }
++  }
++
++  if (snapRight) {
++    rightCol = Math.max(leftCol + 2, snapToNearestValley(sR))
++    while (rightCol > leftCol && colInk[rightCol] <= 0.03) rightCol--
++    rightCol = Math.min(rw - 1, rightCol + 2)
++  } else {
++    while (rightCol > leftCol && colInk[rightCol] <= 0.03) rightCol--
++    while (rightCol < rw - 1 && colInk[rightCol + 1] >= 0) {
++      if (colInk[rightCol + 1] > 0.03) { rightCol++; continue }
++      if (rightCol + 2 < rw && colInk[rightCol + 2] > 0.06) { rightCol += 2; continue }
++      break
++    }
++  }
++
++  // Re-check vertical top/bottom over the final [leftCol .. rightCol] down to 4% AA halo!
++  while (topRow > 0 && !isHorizBorderRow(topRow - 1) && rowInkIn(topRow - 1, leftCol, rightCol + 1, 0.04) > 0) topRow--
++  while (botRow < rh - 1 && !isHorizBorderRow(botRow + 1) && rowInkIn(botRow + 1, leftCol, rightCol + 1, 0.04) > 0) botRow++
++
++  // Generous safety cushion around [leftCol..rightCol, topRow..botRow], stopping only at real borders or separate adjacent text!
++  let covL = Math.max(0, leftCol - (snapLeft ? 2 : Math.round(1.8 * S)))
++  let covR = Math.min(rw - 1, rightCol + (snapRight ? 2 : Math.round(2.4 * S)))
++  while (covL < leftCol && (colInk[covL] < 0 || (snapLeft && colInk[covL] > 0.12))) covL++
++  while (covR > rightCol && (colInk[covR] < 0 || (snapRight && colInk[covR] > 0.12))) covR--
++
++  let covT = topRow
++  const maxUp = Math.round(1.6 * S)
++  for (let step = 1; step <= maxUp && topRow - step >= 0; step++) {
++    const ryTest = topRow - step
++    if (isHorizBorderRow(ryTest) || rowInkIn(ryTest, covL, covR + 1, 0.20) > 0) break
++    covT = ryTest
++  }
++  let covB = botRow
++  const maxDown = Math.round(2.4 * S)
++  for (let step = 1; step <= maxDown && botRow + step < rh; step++) {
++    const ryTest = botRow + step
++    if (isHorizBorderRow(ryTest) || rowInkIn(ryTest, covL, covR + 1, 0.20) > 0) break
++    covB = ryTest
++  }
++
++  const finalInkPxH = Math.max(6, botRow - topRow + 1)
++  const maxStroke = Math.max(4, Math.ceil(finalInkPxH * 0.38))
++
++  // 3. Conditioned vertical-stem vs horizontal-bar stroke mass for Serif (명조/Times) vs Sans (고딕/Arial)
 +  const vStems = [], hBars = []
 +  for (let py = Math.max(3, topRow); py <= Math.min(rh - 4, botRow); py++) {
-+    let px = 0
-+    while (px < rw) {
++    let px = leftCol
++    while (px <= rightCol) {
 +      if (!ink(px, py)) { px++; continue }
 +      let x1 = px
-+      while (x1 < rw && ink(x1, py)) x1++
++      while (x1 <= rightCol && ink(x1, py)) x1++
 +      const mid = (px + x1) >> 1
 +      if (x1 - px <= maxStroke && ink(mid, py - 3) && ink(mid, py - 2) && ink(mid, py - 1) && ink(mid, py + 1) && ink(mid, py + 2) && ink(mid, py + 3)) {
 +        let m = 0
@@ -1813,14 +1975,15 @@ index 1633915..4e58620 100644
 +      px = x1
 +    }
 +  }
-+  for (let px = 3; px < rw - 3; px++) {
++  for (let px = Math.max(3, leftCol); px <= Math.min(rw - 4, rightCol); px++) {
 +    let py = topRow
 +    while (py <= botRow) {
-+      if (!ink(px, py)) { py++; continue }
++      if (!hasInk(px, py, 0.18)) { py++; continue }
 +      let y1 = py
-+      while (y1 <= botRow && ink(px, y1)) y1++
++      while (y1 <= botRow && hasInk(px, y1, 0.18)) y1++
 +      const mid = (py + y1) >> 1
-+      if (y1 - py <= maxStroke && ink(px - 3, mid) && ink(px - 2, mid) && ink(px - 1, mid) && ink(px + 1, mid) && ink(px + 2, mid) && ink(px + 3, mid)) {
++      const hasHoriz = dx => hasInk(px + dx, mid, 0.16) || hasInk(px + dx, mid - 1, 0.22) || hasInk(px + dx, mid + 1, 0.22)
++      if (y1 - py <= maxStroke && hasHoriz(-3) && hasHoriz(-2) && hasHoriz(-1) && hasHoriz(1) && hasHoriz(2) && hasHoriz(3)) {
 +        let m = 0
 +        for (let q = Math.max(0, py - 1); q <= Math.min(rh - 1, y1); q++) m += mass[q * rw + px]
 +        hBars.push(m)
@@ -1838,25 +2001,43 @@ index 1633915..4e58620 100644
 +  const hBar = median(hBars)
 +  const ratio = (vStem && hBar) ? vStem / hBar : 1
 +  const avgMass = vStem && hBar ? (vStem + hBar) * 0.5 : (vStem || hBar || 1.8)
-+  const strokeRatio = avgMass / inkPxH
++  const strokeRatio = avgMass / finalInkPxH
 +
-+  // Empirically calibrated at 3.2x: Serif (Batang/NotoSerifKR/Times/Georgia) has ratio 1.85..2.65; Sans has 1.10..1.35
-+  const visualSerif = vStems.length >= 4 && hBars.length >= 4 && ratio >= 1.48
-+  const visualBold = visualSerif ? (vStem / inkPxH >= 0.095) : (strokeRatio >= 0.092)
++  const visualSerif = vStems.length >= 3 && hBars.length >= 3 && ratio >= 1.36
++  const visualBold = visualSerif ? (vStem / finalInkPxH >= 0.095) : (strokeRatio >= 0.092)
 +
++  const trueInkTopPt = (ry + topRow) / S
++  const trueInkBotPt = (ry + botRow + 1) / S
++  const trueInkLeftPt = (rx + leftCol) / S
 +  return {
 +    bg,
 +    fg,
 +    visualSerif,
 +    visualBold,
 +    contrast: Math.round(ratio * 100) / 100,
-+    inkTop: y + topRow / S,
-+    inkHeightPt: inkPxH / S,
++    inkLeftPt: trueInkLeftPt,
++    inkTop: trueInkTopPt,
++    inkHeightPt: finalInkPxH / S,
++    inkCenterY: (trueInkTopPt + trueInkBotPt) * 0.5,
++    coverBox: {
++      x: (rx + covL) / S,
++      y: (ry + covT) / S,
++      w: Math.max(4, (covR - covL + 1) / S),
++      h: Math.max(6, (covB - covT + 1) / S),
++    },
 +  }
-+}
-+
-+// Unified 3-layer font & metric detector (PDF FontDict + PDF.js commonObjs + 3.2x High-DPI Pixel Classifier)
-+async function detectSmartFontAndMetrics(pageIdx, page, line) {
+ }
+ 
+-async function editTextAt(i, x, y) {
+-  const { page, lines } = await textLines(i)
+-  const l = lines.find(l => x >= l.x0 - 2 && x <= l.x1 + 2 && y >= l.y - l.size && y <= l.y + l.size * 0.3)
+-  if (!l) return status('No text there. If this is a scanned page, run OCR first.')
+-  const font = matchFont(page, l), top = l.y - l.size * 1.05, h = l.size * 1.35
+-  const { bg, fg } = sampleColors(i, l.x0, top, l.x1 - l.x0, h)
+-  const cover = { type: 'rect', x: l.x0 - 1, y: top, w: l.x1 - l.x0 + 2, h, color: bg, opacity: 1 }
+-  const text = { type: 'text', x: l.x0, y: l.y - FONTS[font].base * l.size, size: Math.round(l.size * 10) / 10, color: fg, text: l.text.trim(), font }
++// Unified 3-layer font & metric detector (PDF FontDict + PDF.js commonObjs + 3.2x High-DPI Pixel Envelope)
++async function detectSmartFontAndMetrics(pageIdx, page, line, { snapValleys = false } = {}) {
 +  const f = page.commonObjs.has(line.fontName) ? page.commonObjs.get(line.fontName) : {}
 +  const catalog = getPdfPageFontCatalog(pageIdx)
 +  const jsName = f.name ?? ''
@@ -1876,10 +2057,14 @@ index 1633915..4e58620 100644
 +    (!rawName && !line.family) ||
 +    (catalog.length > 0 && catalog.every(c => /folioocr|glyphlessfont|hiddenhorzocr/i.test(c.baseFont)))
 +
-+  const padTop = line.y - line.size * 1.04
-+  const padH = line.size * 1.32
-+  const pxInfo = await analyzeHighResRegionTypography(pageIdx, page, line.x0, padTop, Math.max(6, line.x1 - line.x0), padH)
-+  const hasKoOrHanja = /[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(line.text)
++  const seedTop = line.y - line.size * 1.06
++  const seedH = line.size * 1.38
++  const pxInfo = await analyzeHighResRegionTypography(
++    pageIdx, page, line.x0, seedTop, Math.max(4, line.x1 - line.x0), seedH,
++    { snapValleys, atLineStart: Boolean(line.atLineStart), atLineEnd: Boolean(line.atLineEnd) }
++  )
++  const sampleText = line.fullLineText || line.text
++  const hasKoOrHanja = /[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(sampleText)
 +
 +  let fontKey
 +  let calibratedSize = line.size
@@ -1897,7 +2082,7 @@ index 1633915..4e58620 100644
 +    }
 +    if (pxInfo.inkHeightPt > 4) {
 +      const est = pxInfo.inkHeightPt / (hasKoOrHanja ? 0.80 : 0.74)
-+      calibratedSize = Math.max(line.size * 0.78, Math.min(line.size * 1.16, est))
++      calibratedSize = Math.max(line.size * 0.78, Math.min(line.size * 1.18, est))
 +    }
 +  } else {
 +    fontKey = matchByFontNameAndStyle({
@@ -1906,8 +2091,15 @@ index 1633915..4e58620 100644
 +      flags,
 +      bold,
 +      italic,
-+      text: line.text,
++      text: sampleText,
 +    })
++    // Also guard digital PDFs whose PDF `Tm` scale differs slightly from rendered glyph height (e.g. HTML-to-PDF resumes!)
++    if (pxInfo.inkHeightPt > 5) {
++      const est = pxInfo.inkHeightPt / (hasKoOrHanja ? 0.78 : 0.72)
++      if (est > line.size * 1.12 || est < line.size * 0.82) {
++        calibratedSize = Math.max(line.size * 0.80, Math.min(line.size * 1.35, est))
++      }
++    }
 +  }
 +
 +  return {
@@ -1915,8 +2107,9 @@ index 1633915..4e58620 100644
 +    size: Math.round(calibratedSize * 2) / 2,
 +    bg: pxInfo.bg,
 +    fg: pxInfo.fg,
-+    top: padTop,
-+    h: padH,
++    coverBox: pxInfo.coverBox,
++    inkLeftPt: pxInfo.inkLeftPt ?? line.x0,
++    inkCenterY: pxInfo.inkCenterY,
 +    isOcrFont,
 +    contrast: pxInfo.contrast,
 +    rawFontName: rawName,
@@ -1945,8 +2138,8 @@ index 1633915..4e58620 100644
 +    })
 +  }
 +  return ocrWorkerPromise
- }
- 
++}
++
 +// Removes thin long horizontal & vertical table borders on the temporary offscreen OCR canvas ONLY
 +// so Tesseract's layout/line finder doesn't abort on boxed Korean certificates (가족관계증명서, 등본, 표 문서)
 +function preprocessCanvasForTableOcr(canvas) {
@@ -2036,43 +2229,93 @@ index 1633915..4e58620 100644
 +}
 +
 +let ocrBusy = false
- async function editTextAt(i, x, y) {
--  const { page, lines } = await textLines(i)
--  const l = lines.find(l => x >= l.x0 - 2 && x <= l.x1 + 2 && y >= l.y - l.size && y <= l.y + l.size * 0.3)
--  if (!l) return status('No text there. If this is a scanned page, run OCR first.')
--  const font = matchFont(page, l), top = l.y - l.size * 1.05, h = l.size * 1.35
--  const { bg, fg } = sampleColors(i, l.x0, top, l.x1 - l.x0, h)
--  const cover = { type: 'rect', x: l.x0 - 1, y: top, w: l.x1 - l.x0 + 2, h, color: bg, opacity: 1 }
--  const text = { type: 'text', x: l.x0, y: l.y - FONTS[font].base * l.size, size: Math.round(l.size * 10) / 10, color: fg, text: l.text.trim(), font }
-+  let { page, lines } = await textLines(i)
-+  let l = lines.find(item => x >= item.x0 - 3 && x <= item.x1 + 3 && y >= item.y - item.size * 1.1 && y <= item.y + item.size * 0.35)
++let editScope = 'partial' // 'partial' (word click + drag slice) | 'line' (full line/cell)
 +
-+  // If this page is a scanned image with no text layer yet, show prominent loading modal & run kor+eng OCR!
-+  if (!l && !lines.length && !ocrBusy) {
-+    status('스캔 이미지 페이지 감지 — 한·영 OCR로 문구와 서체를 자동 인식하고 있습니다…')
-+    await runOcrOnPages([i], false, '스캔 문서 문구 · 서체 자동 인식 중…')
-+    ;({ page, lines } = await textLines(i))
-+    l = lines.find(item => x >= item.x0 - 5 && x <= item.x1 + 5 && y >= item.y - item.size * 1.2 && y <= item.y + item.size * 0.45)
++// Computes proportional character horizontal bounds across [line.x0 .. line.x1]
++function computeLineCharBoxes(line) {
++  const chars = [...line.text]
++  if (!chars.length) return []
++  const charWeight = ch => (/[가-힣ㄱ-ㅎㅏ-ㅣ\u4E00-\u9FFF]/.test(ch) ? 1.0 : /[A-Z0-9@%₩]/.test(ch) ? 0.66 : /\s/.test(ch) ? 0.34 : 0.50)
++  const weights = chars.map(charWeight)
++  const totalW = weights.reduce((s, w) => s + w, 0) || 1
++  const spanW = Math.max(4, line.x1 - line.x0)
++  let acc = 0
++  return chars.map((ch, idx) => {
++    const x0 = line.x0 + (acc / totalW) * spanW
++    acc += weights[idx]
++    const x1 = line.x0 + (acc / totalW) * spanW
++    return { ch, idx, x0, x1, mid: (x0 + x1) * 0.5 }
++  })
++}
++
++// Isolates the clicked word token in `partial` mode (keeps letter-spaced headings like "가 족 관 계" intact on single click)
++function isolateWordAtClick(line, clickX) {
++  const tokens = [...line.text.matchAll(/\S+/g)]
++  if (tokens.length <= 1) return { target: line, partial: false }
++  // If almost all tokens are single Hangul syllables (e.g. "가 족 관 계 증 명 서"), treat single-click as full phrase (user can drag to slice!)
++  const singleHangulCount = tokens.filter(m => /^[가-힣]$/.test(m[0])).length
++  if (singleHangulCount >= Math.ceil(tokens.length * 0.65)) return { target: line, partial: false }
++
++  const cboxes = computeLineCharBoxes(line)
++  let best = null, bestDist = Infinity
++  for (const m of tokens) {
++    const startIdx = [...line.text.slice(0, m.index)].length
++    const lenChars = [...m[0]].length
++    const first = cboxes[startIdx], last = cboxes[startIdx + lenChars - 1]
++    if (!first || !last) continue
++    const dist = clickX < first.x0 ? first.x0 - clickX : clickX > last.x1 ? clickX - last.x1 : 0
++    if (dist < bestDist) {
++      bestDist = dist
++      best = {
++        ...line,
++        text: m[0],
++        fullLineText: line.text,
++        x0: first.x0,
++        x1: last.x1,
++        atLineStart: startIdx === 0,
++        atLineEnd: startIdx + lenChars >= cboxes.length,
++      }
++    }
 +  }
++  if (!best || (best.x0 <= line.x0 + 0.5 && best.x1 >= line.x1 - 0.5)) return { target: line, partial: false }
++  return { target: best, partial: true }
++}
 +
-+  if (!l) {
-+    status('클릭한 위치에 인식된 텍스트가 없습니다. 스캔 문서라면 [한·영 OCR]을 실행하거나 [흰색 가림] 후 [텍스트 추가]를 사용하세요.')
-+    showToast('클릭한 위치에서 문구를 찾지 못했습니다. 글자 위를 정확히 클릭하거나 [한·영 OCR]을 실행해 보세요.')
-+    return
++// Slices exact characters intersecting a user-dragged lasso box `[box.x0 .. box.x1]`
++function sliceLineByDragBox(line, box) {
++  const cboxes = computeLineCharBoxes(line)
++  const picked = cboxes.filter(c => !/\s/.test(c.ch) && c.mid >= box.x0 - 1.5 && c.mid <= box.x1 + 1.5)
++  if (!picked.length) return null
++  const i0 = picked[0].idx, i1 = picked[picked.length - 1].idx
++  const subText = cboxes.slice(i0, i1 + 1).map(c => c.ch).join('').trim()
++  if (!subText) return null
++  const isFull = i0 === 0 && i1 === cboxes.length - 1
++  return {
++    target: {
++      ...line,
++      text: subText,
++      fullLineText: line.text,
++      x0: cboxes[i0].x0,
++      x1: cboxes[i1].x1,
++      atLineStart: i0 === 0,
++      atLineEnd: i1 >= cboxes.length - 1,
++    },
++    partial: !isFull,
 +  }
++}
 +
-+  const hasGarbledCmap = /[\uFFFD\uE000-\uF8FF]/.test(l.text)
-+  const initialText = hasGarbledCmap ? '' : l.text.trim()
++async function openInlineEditorForTarget(i, page, targetLine, snapValleys) {
++  const hasGarbledCmap = /[\uFFFD\uE000-\uF8FF]/.test(targetLine.text)
++  const initialText = hasGarbledCmap ? '' : targetLine.text.trim()
 +
-+  // Detect font & metrics (renders 3.2x high-DPI crop if OCR page) and preload matching TrueType @font-face
 +  let busyShown = false
 +  const busyTimer = setTimeout(() => {
 +    busyShown = true
-+    showBusy('원본 서체 스타일 분석 및 적용 중…', '클릭한 문구와 가장 유사한 한글·영문 서체를 맞추고 있습니다.')
++    showBusy('원본 서체 · 글자 경계 정밀 분석 중…', '클릭/드래그한 문구 영역과 가장 유사한 한글·영문 서체를 맞추고 있습니다.')
 +  }, 110)
 +  let detected, spec
 +  try {
-+    detected = await detectSmartFontAndMetrics(i, page, l)
++    detected = await detectSmartFontAndMetrics(i, page, targetLine, { snapValleys })
 +    spec = getFontSpec(detected.font)
 +    await ensurePreviewFontFace(detected.font)
 +  } finally {
@@ -2080,11 +2323,16 @@ index 1633915..4e58620 100644
 +    if (busyShown) hideBusy()
 +  }
 +
-+  const cover = { type: 'rect', x: l.x0 - 0.8, y: detected.top, w: l.x1 - l.x0 + 1.6, h: detected.h, color: detected.bg, opacity: 1 }
++  const cb = detected.coverBox
++  const cover = { type: 'rect', x: cb.x, y: cb.y, w: cb.w, h: cb.h, color: detected.bg, opacity: 1 }
++  const textX = snapValleys ? Math.max(cb.x + 0.4, detected.inkLeftPt) : targetLine.x0
++  const textY = Number.isFinite(detected.inkCenterY)
++    ? detected.inkCenterY - detected.size * 0.60
++    : targetLine.y - spec.base * detected.size
 +  const text = {
 +    type: 'text',
-+    x: l.x0,
-+    y: l.y - spec.base * detected.size,
++    x: textX,
++    y: textY,
 +    size: detected.size,
 +    color: detected.fg,
 +    text: initialText,
@@ -2102,10 +2350,11 @@ index 1633915..4e58620 100644
 -  status('Editing text. Click elsewhere when done.')
 +
 +  const shortLabel = spec.label.split('(')[0].trim()
-+  showToast(`✨ 서체 자동 맞춤: ${shortLabel} (${detected.size}pt) · 상단에서 변경 가능`)
++  const modeTag = snapValleys ? '부분 구간' : '줄/셀'
++  showToast(`✨ ${modeTag} 편집 · 서체 자동 맞춤: ${shortLabel} (${detected.size}pt)`)
 +  status(hasGarbledCmap
 +    ? `비표준 인코딩 영역 감지 — [${shortLabel}] 서체로 새 문구를 바로 입력하세요.`
-+    : `문구 편집 중 (자동 감지: ${spec.label}, ${detected.size}pt) — 수정 후 바깥을 클릭하면 적용됩니다.`)
++    : `문구 편집 중 (${modeTag} · ${spec.label}, ${detected.size}pt) — 원하는 부분만 드래그해서 수정할 수도 있습니다.`)
  }
  
 -// ---------- OCR ----------
@@ -2115,6 +2364,69 @@ index 1633915..4e58620 100644
 -  const todo = []
 -  for (let i = 0; i < pages.length; i++) if (!(await textLines(i)).lines.length) todo.push(i)
 -  if (!todo.length) return status('Every page already has text. OCR is only needed for scans.')
++async function ensurePageHasTextLines(i) {
++  let { page, lines } = await textLines(i)
++  if (!lines.length && !ocrBusy) {
++    status('스캔 이미지 페이지 감지 — 한·영 OCR로 문구와 서체를 자동 인식하고 있습니다…')
++    await runOcrOnPages([i], false, '스캔 문서 문구 · 서체 자동 인식 중…')
++    ;({ page, lines } = await textLines(i))
++  }
++  return { page, lines }
++}
++
++async function editTextAt(i, x, y, scope = editScope) {
++  const { page, lines } = await ensurePageHasTextLines(i)
++  const l = lines.find(item => x >= item.x0 - 4 && x <= item.x1 + 4 && y >= item.y - item.size * 1.18 && y <= item.y + item.size * 0.45)
++
++  if (!l) {
++    status('클릭한 위치에 인식된 텍스트가 없습니다. 글자 위를 클릭하거나 수정할 글자 구간을 마우스로 드래그해 보세요.')
++    showToast('클릭한 위치에서 문구를 찾지 못했습니다. 수정할 글자만 드래그하거나 글자 위를 클릭하세요.')
++    return
++  }
++
++  const { target, partial } = scope === 'partial' ? isolateWordAtClick(l, x) : { target: l, partial: false }
++  await openInlineEditorForTarget(i, page, target, partial)
++}
++
++async function editTextInBox(i, box) {
++  const { page, lines } = await ensurePageHasTextLines(i)
++  const cy = (box.y0 + box.y1) * 0.5
++  // Find lines vertically overlapping the dragged box and horizontally intersecting `[box.x0 .. box.x1]`
++  const hits = lines.filter(l => {
++    const lTop = l.y - l.size * 1.1, lBot = l.y + l.size * 0.35
++    const yOverlap = Math.min(box.y1, lBot) - Math.max(box.y0, lTop)
++    const xOverlap = Math.min(box.x1, l.x1) - Math.max(box.x0, l.x0)
++    return (yOverlap > 0 || (cy >= lTop && cy <= lBot)) && xOverlap > 1
++  })
++  if (!hits.length) {
++    showToast('드래그한 영역 안에 인식된 글자가 없습니다.')
++    return
++  }
++
++  // Pick the primary line closest to vertical center; if multiple adjacent tokens on that same row hit, combine & slice!
++  hits.sort((a, b) => Math.abs((a.y - a.size * 0.4) - cy) - Math.abs((b.y - b.size * 0.4) - cy))
++  const rowY = hits[0].y, rowSize = hits[0].size
++  const sameRow = hits
++    .filter(h => Math.abs(h.y - rowY) < rowSize * 0.35)
++    .sort((a, b) => a.x0 - b.x0)
++
++  const mergedLine = sameRow.length === 1
++    ? sameRow[0]
++    : {
++        ...sameRow[0],
++        text: sameRow.map(s => s.text).join(' '),
++        x0: sameRow[0].x0,
++        x1: sameRow.at(-1).x1,
++      }
++
++  const sliced = sliceLineByDragBox(mergedLine, box)
++  if (!sliced) {
++    showToast('선택한 범위에서 글자를 추출하지 못했습니다. 조금 더 넓게 드래그해 보세요.')
++    return
++  }
++  await openInlineEditorForTarget(i, page, sliced.target, sliced.partial)
++}
++
 +async function stripExistingPageTextForReOcr(pageIdx) {
 +  // Rasterizes the visual page cleanly so stale/broken English OCR text layers are removed before fresh kor+eng OCR
 +  const S = 2.5
@@ -2216,7 +2528,7 @@ index 1633915..4e58620 100644
  }
  $('ocr').onclick = ocr
  
-@@ -776,24 +1326,25 @@ function setTool(t) {
+@@ -776,24 +1635,35 @@ function setTool(t) {
    tool = t
    document.body.className = 'tool-' + t
    document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t))
@@ -2235,7 +2547,7 @@ index 1633915..4e58620 100644
 -    field: 'Drag a box where the form field goes',
 +    select: '개체를 클릭해 이동/크기 조절하거나 본문 텍스트를 드래그해 복사합니다.',
 +    stamp: '문서 내 원하는 위치를 클릭해 배치하세요 (Esc로 취소)',
-+    edit: '수정할 기존 문구를 클릭하세요 (스캔 문서는 자동으로 한·영 OCR 인식을 수행합니다)',
++    edit: '수정할 단어를 클릭하거나, 원하는 글자 범위만 마우스로 드래그하여 부분 수정하세요 (상단 [범위] 버튼으로 한 줄 전체 모드 전환 가능)',
 +    text: '새 텍스트를 입력할 위치를 클릭하세요 (한글·한자·특수문자 자동 서브셋 임베딩)',
 +    note: '메모 주석을 남길 위치를 클릭하세요',
 +    check: '클릭하여 체크(✓) 표시를 찍습니다 (종료: Esc)',
@@ -2247,12 +2559,22 @@ index 1633915..4e58620 100644
    }[t] ?? '')
  }
  document.querySelectorAll('#tools [data-tool]').forEach(b => (b.onclick = () => setTool(b.dataset.tool)))
++if ($('editScopeBtn')) {
++  $('editScopeBtn').onclick = () => {
++    if (tool !== 'edit') setTool('edit')
++    editScope = editScope === 'partial' ? 'line' : 'partial'
++    $('editScopeBtn').textContent = editScope === 'partial' ? '범위: 부분·단어' : '범위: 한 줄 전체'
++    showToast(editScope === 'partial'
++      ? '✂️ [부분·단어 수정] 모드: 클릭한 단어 또는 드래그한 글자 구간만 수정합니다'
++      : '📏 [한 줄 전체 수정] 모드: 클릭한 줄(셀) 전체를 한꺼번에 수정합니다')
++  }
++}
  
 -// Ribbon tabs only change which tool buttons show; CSS reads data-tab.
  function showTab(t) {
    $('tools').dataset.tab = t
    document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t))
-@@ -805,18 +1356,33 @@ $('emptyBlank').onclick = () => $('blank').click()
+@@ -805,18 +1675,33 @@ $('emptyBlank').onclick = () => $('blank').click()
  
  const useStamp = (src, width) => { stamp = { src, width }; setTool('stamp'); $('sigDlg').close() }
  
@@ -2291,7 +2613,7 @@ index 1633915..4e58620 100644
    if (offset) { copy.x += 10; copy.y += 10 }
    pages[i].items.push(copy)
    select({ i, it: copy, node: drawItem(i, copy) })
-@@ -825,6 +1391,7 @@ function paste(i, it, offset) {
+@@ -825,6 +1710,7 @@ function paste(i, it, offset) {
  
  const LETTERS = { v: 'select', e: 'edit', t: 'text', w: 'whiteout', h: 'highlight', d: 'draw', n: 'note' }
  addEventListener('keydown', e => {
@@ -2299,7 +2621,7 @@ index 1633915..4e58620 100644
    const typing = document.activeElement.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)
    if (e.key === 'Escape') { select(null); setTool('select') }
    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !typing) { mark(); remove(sel.i, sel.it) }
-@@ -840,20 +1407,16 @@ addEventListener('keydown', e => {
+@@ -840,20 +1726,16 @@ addEventListener('keydown', e => {
    if (k === '=' || k === '+') return e.preventDefault(), setZoom(zoom * 1.2)
    if (k === '-') return e.preventDefault(), setZoom(zoom / 1.2)
    if (k === '0') return e.preventDefault(), $('fitWidth').click()
@@ -2320,7 +2642,7 @@ index 1633915..4e58620 100644
  async function find(q) {
    lastQ = q
    hits = []
-@@ -861,9 +1424,7 @@ async function find(q) {
+@@ -861,9 +1743,7 @@ async function find(q) {
    if (q && doc) for (let i = 0; i < pages.length; i++) {
      for (const l of (await textLines(i)).lines) {
        const t = l.text.toLowerCase()
@@ -2331,7 +2653,7 @@ index 1633915..4e58620 100644
        for (let k = t.indexOf(q); k >= 0; k = t.indexOf(q, k + 1))
          hits.push({ i, x: l.x0 + per * k, y: l.y - l.size, w: per * q.length, h: l.size * 1.25 })
      }
-@@ -878,7 +1439,7 @@ function drawHits() {
+@@ -878,7 +1758,7 @@ function drawHits() {
      Object.assign(d.style, { left: h.x * zoom + 'px', top: h.y * zoom + 'px', width: h.w * zoom + 'px', height: h.h * zoom + 'px' })
      $('viewer').children[h.i]?.querySelector('.layer').append(d)
    })
@@ -2340,7 +2662,7 @@ index 1633915..4e58620 100644
  }
  
  function step(d) {
-@@ -898,47 +1459,45 @@ $('q').onsearch = () => go(1)
+@@ -898,47 +1778,45 @@ $('q').onsearch = () => go(1)
  $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1) } }
  
  // ---------- redaction ----------
@@ -2419,7 +2741,7 @@ index 1633915..4e58620 100644
  let incoming = []
  async function loadAnnots() {
    incoming = []
-@@ -954,16 +1513,16 @@ function buildNotes() {
+@@ -954,16 +1832,16 @@ function buildNotes() {
    box.replaceChildren()
    const mine = pages.flatMap((p, i) => p.items.filter(it => it.type === 'note').map(it => ({ i, it })))
    if (!mine.length && !incoming.length) return showSide()
@@ -2440,7 +2762,7 @@ index 1633915..4e58620 100644
      box.append(row)
    }
    showSide()
-@@ -977,7 +1536,7 @@ const toImage = (src, type = 'image/png') => new Promise((res, rej) => {
+@@ -977,7 +1855,7 @@ const toImage = (src, type = 'image/png') => new Promise((res, rej) => {
      c.getContext('2d').drawImage(img, 0, 0)
      res(c.toDataURL(type, 0.92))
    }
@@ -2449,7 +2771,7 @@ index 1633915..4e58620 100644
    img.src = src
  })
  $('image').onclick = () => doc && $('imageFile').click()
-@@ -1004,7 +1563,6 @@ pad.onpointerdown = e => {
+@@ -1004,7 +1882,6 @@ pad.onpointerdown = e => {
    pad.onpointerup = pad.onpointerleave = () => (pad.onpointermove = null)
  }
  
@@ -2457,7 +2779,7 @@ index 1633915..4e58620 100644
  function trim(c) {
    const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height)
    let [x0, y0, x1, y1] = [width, height, 0, 0]
-@@ -1018,7 +1576,7 @@ function trim(c) {
+@@ -1018,7 +1895,7 @@ function trim(c) {
  
  const savedSigs = () => { try { return JSON.parse(localStorage.getItem('folio.sigs')) ?? [] } catch { return [] } }
  function useSig(src) {
@@ -2466,7 +2788,7 @@ index 1633915..4e58620 100644
    useStamp(src, 180)
  }
  
-@@ -1026,7 +1584,7 @@ $('sign').onclick = () => {
+@@ -1026,7 +1903,7 @@ $('sign').onclick = () => {
    if (!doc) return
    clearPad()
    $('saved').replaceChildren(...savedSigs().map(src => {
@@ -2475,7 +2797,7 @@ index 1633915..4e58620 100644
      img.onclick = () => useSig(src)
      img.oncontextmenu = e => { e.preventDefault(); localStorage.setItem('folio.sigs', JSON.stringify(savedSigs().filter(s => s !== src))); img.remove() }
      return img
-@@ -1039,14 +1597,13 @@ $('typedUse').onclick = () => {
+@@ -1039,14 +1916,13 @@ $('typedUse').onclick = () => {
    const text = $('typed').value.trim()
    if (!text) return
    const c = el('canvas', { width: 1200, height: 200 }), g = c.getContext('2d')
@@ -2492,7 +2814,7 @@ index 1633915..4e58620 100644
  $('certSign').onclick = () => $('certFile').click()
  $('certFile').onchange = async e => {
    const f = e.target.files[0]
-@@ -1055,20 +1612,42 @@ $('certFile').onchange = async e => {
+@@ -1055,20 +1931,45 @@ $('certFile').onchange = async e => {
    $('sigDlg').close()
    const { readP12, signPdf } = await import('./sign.js')
    const bytes = new Uint8Array(await f.arrayBuffer())
@@ -2535,16 +2857,19 @@ index 1633915..4e58620 100644
 +    return full
 +  },
 +  runKorEngOcr: (pageIndices, replace = false) => runOcrOnPages(pageIndices, replace),
-+  editAt: (pageIndex, x, y) => editTextAt(pageIndex, x, y),
++  editAt: (pageIndex, x, y, scope) => editTextAt(pageIndex, x, y, scope),
++  editBox: (pageIndex, box) => editTextInBox(pageIndex, box),
++  setEditScope: s => { editScope = s; if ($('editScopeBtn')) $('editScopeBtn').textContent = s === 'partial' ? '범위: 부분·단어' : '범위: 한 줄 전체' },
 +  matchFontPreview: spec => matchByFontNameAndStyle(spec),
 +  getFontCount: () => Object.keys(ALL_FONTS).length,
-+  getState: () => ({ hasDoc: !!doc, pageCount: pages.length, name, tool, selectedFont: $('font').value }),
++  getItems: pageIndex => pages[pageIndex]?.items ?? [],
++  getState: () => ({ hasDoc: !!doc, pageCount: pages.length, name, tool, editScope, selectedFont: $('font').value }),
  }
 diff --git a/src/style.css b/src/style.css
-index 705921b..4905671 100644
+index 705921b..b09ddf9 100644
 --- a/src/style.css
 +++ b/src/style.css
-@@ -1,106 +1,516 @@
+@@ -1,106 +1,537 @@
  * { box-sizing: border-box; }
 -/* Follows the system theme. Pages stay white: they are the document. */
 -:root {
@@ -2912,6 +3237,27 @@ index 705921b..4905671 100644
 +  color: var(--danger-fg);
 +  border-color: var(--danger-fg);
 +}
++.ribbon button.scope-pill {
++  flex-direction: row;
++  align-self: center;
++  min-width: 0;
++  height: 30px;
++  padding: 0 10px;
++  margin: 0 4px 0 -2px;
++  border-radius: 999px;
++  border: 1px solid var(--control);
++  background: var(--bg);
++  color: var(--accent-fg);
++  font-size: 11px;
++  font-weight: 700;
++}
++body:not(.tool-edit) #editScopeBtn {
++  opacity: 0.65;
++}
++body.tool-edit #editScopeBtn {
++  border-color: var(--accent);
++  background: var(--accent-soft);
++}
 +.sep {
 +  width: 1px;
 +  margin: 6px 6px;
@@ -3159,7 +3505,7 @@ index 705921b..4905671 100644
  .textLayer br::selection { background: transparent; }
  .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; user-select: none; }
  .textLayer.selecting .endOfContent { top: 0; }
-@@ -108,43 +518,328 @@ body:not(.tool-select) .textLayer { pointer-events: none; }
+@@ -108,43 +539,338 @@ body:not(.tool-select) .textLayer { pointer-events: none; }
  body:not(.tool-select) .layer { cursor: crosshair; touch-action: none; }
  body.tool-text .layer { cursor: text; }
  
@@ -3189,10 +3535,20 @@ index 705921b..4905671 100644
 +  display: block;
 +  min-width: 1ch;
 +  font-family: "Noto Sans KR", "Pretendard", "Malgun Gothic", Helvetica, Arial, sans-serif;
-+  line-height: 1.2;
++  line-height: 1.24;
++  padding: 1px 1px 2px;
++  overflow: visible;
 +  white-space: pre;
 +  outline: none;
 +  cursor: text;
++}
++.edit-lasso {
++  position: absolute;
++  border: 1.5px dashed var(--accent);
++  background: rgba(37, 99, 235, 0.12);
++  border-radius: 3px;
++  pointer-events: none;
++  z-index: 25;
 +}
 +.handle {
 +  position: absolute;
