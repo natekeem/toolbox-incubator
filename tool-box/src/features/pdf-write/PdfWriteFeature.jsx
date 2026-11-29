@@ -15,7 +15,7 @@ export default function PdfWriteFeature() {
   }, [theme, loaded]);
 
   // Freeze initial iframe URL so toggling Dark/Light theme updates via postMessage without reloading open PDFs
-  const initialSrcRef = useRef(`/tool-integrations/pdf-write/index.html?v=20261128b&embed=1&theme=${encodeURIComponent(theme)}`);
+  const initialSrcRef = useRef(`/tool-integrations/pdf-write/index.html?v=20261129&embed=1&theme=${encodeURIComponent(theme)}`);
 
   return (
     <div className="tb-main-full">
@@ -23,7 +23,7 @@ export default function PdfWriteFeature() {
         <div className="tb-subbar-info">
           <span className="tb-badge ok">로컬 브라우저 전용 (서버 업로드 0)</span>
           <span>
-            <strong>PDF Write (Folio)</strong> · 한글 추가/편집 시 <strong>Noto Sans KR (SIL OFL 1.1)</strong> 서브셋이 자동 임베딩됩니다.
+            <strong>PDF Write (Folio)</strong> · 문구 수정 시 PDF에 포함된 서체를 우선 사용하고, 빠진 글자는 대체 서체로 채웁니다.
           </span>
         </div>
         <div className="tb-subbar-info">

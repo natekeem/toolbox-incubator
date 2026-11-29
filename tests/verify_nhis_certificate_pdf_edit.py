@@ -5,11 +5,11 @@
 
 Verifies:
 - Clicking '국민건강보험공단' in partial mode:
-  1) Selects Medium (500) or SemiBold (600) Gothic font (NOT thin 400 Regular and NOT oversized 700 Bold)
+  1) Reuses the embedded Medium face even when its PDF resource has a generic name
   2) Leaves ZERO dark remnant pixels ('잔재') between '국민건강보험공단' and '이사장' even when edited text is shortened (e.g. '국민연금공단')
   3) Matches original glyph height & total width so '국민건강보험공단' NEVER collides into '이사장'
 - Clicking '2026년07월12일':
-  4) Auto-detects Korean Serif ('NotoSerifKR-*') despite generic/unnamed PDF font metadata
+  4) Reuses the source face and its fractional PDF point size
 - Clicking '이사장' overlapping the red square seal:
   5) Preserves the red square seal pixels (`cover.type === 'image'`) while cleanly erasing dark '이사장' ink and keeping font size ~20pt (not inflated to seal height!)
 - Exporting saved PDF (`exportBytes`) renders cleanly with calibrated tracking & weight.
@@ -17,8 +17,11 @@ Verifies:
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from pypdf import PdfWriter
+from pypdf.generic import NameObject
 
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS = ROOT / "tests" / "artifacts" / "e2e"
@@ -57,9 +60,8 @@ def main() -> None:
         # - '2026년07월12일' in NotoSerifKR-Regular at 12.5pt
         # - '국민건강보험공단 이사장' in NotoSansKR-Medium at 20pt
         # - Red official square seal overlapping '이사장'
-        setup_info = cf.evaluate(
+        sample = cf.evaluate(
             """async () => {
-                const { PDFDocument, rgb } = await import('https://esm.sh/pdf-lib@1.17.1').catch(() => ({}));
                 // Use Folio's own blank page + bake + pdf-lib via __folioToolBox!
                 document.getElementById('emptyBlank').click();
                 await new Promise(r => setTimeout(r, 300));
@@ -94,28 +96,22 @@ def main() -> None:
                     font: 'NotoSansKR-Medium', text: '국민건강보험공단 이사장'
                 });
 
-                let pdfBytes = await window.__folioToolBox.exportBytes();
-
-                // Byte-exact ASCII replacement on Uint8Array (avoids WHATWG TextDecoder('latin1') windows-1252 0x80..0x9F remapping!)
-                const out = new Uint8Array(pdfBytes);
-                const replaceAsciiBytes = (buf, fromStr, toStr) => {
-                    const f = [...fromStr].map(c => c.charCodeAt(0));
-                    const t = [...toStr.padEnd(fromStr.length, '_')].slice(0, f.length).map(c => c.charCodeAt(0));
-                    for (let i = 0; i <= buf.length - f.length; i++) {
-                        let ok = true;
-                        for (let k = 0; k < f.length; k++) if (buf[i + k] !== f[k]) { ok = false; break; }
-                        if (ok) for (let k = 0; k < f.length; k++) buf[i + k] = t[k];
-                    }
-                };
-                replaceAsciiBytes(out, 'NotoSerifKR-Regular', 'CIDFontF1_Subset001');
-                replaceAsciiBytes(out, 'NotoSansKR-Medium', 'CIDFontF2_Subset2');
-                replaceAsciiBytes(out, '/FontWeight 500', '/FontWeight 0  ');
-                replaceAsciiBytes(out, '/FontWeight 400', '/FontWeight 0  ');
-
-                await window.__folioToolBox.openBytes(out, 'nhis-certificate.pdf');
-                return { fontCount: window.__folioToolBox.getFontCount() };
+                return Array.from(await window.__folioToolBox.exportBytes());
             }"""
         )
+        writer = PdfWriter(clone_from=BytesIO(bytes(sample)))
+        for n, ref in enumerate(writer.pages[0]["/Resources"]["/Font"].values()):
+            font = ref.get_object()
+            generic = NameObject(f"/CIDFontF{n}")
+            font[NameObject("/BaseFont")] = generic
+            child = font["/DescendantFonts"][0].get_object()
+            child[NameObject("/BaseFont")] = generic
+            descriptor = child["/FontDescriptor"]
+            descriptor[NameObject("/FontName")] = generic
+            descriptor.pop("/FontWeight", None)
+        pdf = BytesIO()
+        writer.write(pdf)
+        cf.evaluate("bytes => window.__folioToolBox.openBytes(Uint8Array.from(bytes), 'nhis-certificate.pdf')", list(pdf.getvalue()))
         frame_loc.locator(".page canvas[data-painted='1']").wait_for(timeout=15000)
         page.wait_for_timeout(400)
         page.screenshot(path=str(ARTIFACTS / "nhis_01_original.png"))
@@ -123,7 +119,8 @@ def main() -> None:
         # 1. Click '국민건강보험공단' (around x=240, y=180) in partial mode!
         frame_loc.locator('[data-tool="edit"]').click()
         cf.evaluate("() => window.__folioToolBox.editAt(0, 240, 180, 'partial')")
-        page.wait_for_timeout(450)
+        assert cf.evaluate("() => getSelection().toString()") == "국민건강보험공단"
+        page.keyboard.insert_text("국민연금공단")
         page.screenshot(path=str(ARTIFACTS / "nhis_02_clicked_org_name.png"))
 
         org_check = cf.evaluate(
@@ -153,7 +150,7 @@ def main() -> None:
                     if (im[p] < 140 && im[p+1] < 140 && im[p+2] < 140) darkRemnantPixels++;
                 }
                 return {
-                    selectedFont: document.getElementById('font').value,
+                    selectedFont: document.getElementById('font').selectedOptions[0].textContent,
                     size: txt.size,
                     letterSpacing: txt.letterSpacing,
                     text: txt.text,
@@ -166,33 +163,31 @@ def main() -> None:
         )
         print("ORG_CHECK:", json.dumps(org_check, ensure_ascii=False))
 
-        assert org_check["text"] == "국민건강보험공단", org_check
+        assert org_check["text"] == "국민연금공단", org_check
         assert org_check["darkRemnantPixels"] == 0, f"Remnant pixels found right of cover box: {org_check}"
-        assert any(w in org_check["selectedFont"] for w in ("Medium", "SemiBold")), (
-            f"Expected Medium/SemiBold Gothic auto-match, got {org_check['selectedFont']}"
-        )
+        assert org_check["selectedFont"].startswith("원본 · CIDFontF"), org_check
         assert 18.5 <= org_check["size"] <= 21.5, f"Expected calibrated size ~20pt, got {org_check['size']}"
         # '이사장' starts around x=342pt; spanRightPt MUST NOT collide into '이사장'!
         assert org_check["spanRightPt"] <= 339.0, f"Edited span collided rightward into 이사장: {org_check}"
 
         # 2. Click '2026년07월12일' (x=280, y=126) -> must auto-detect Korean Serif ('NotoSerifKR-*')!
         cf.evaluate("() => window.__folioToolBox.editAt(0, 280, 126, 'partial')")
-        page.wait_for_timeout(350)
+        assert cf.evaluate("() => getSelection().toString()") == "2026년07월12일"
+        page.keyboard.insert_text("2026년07월21일")
         date_check = cf.evaluate(
             """() => {
                 const items = window.__folioToolBox.getItems(0);
                 const txt = items.at(-1);
-                return { font: txt.font, size: txt.size, text: txt.text };
+                return { sourceFont: txt.sourceFont, size: txt.size, text: txt.text };
             }"""
         )
         print("DATE_CHECK:", json.dumps(date_check, ensure_ascii=False))
-        assert "Serif" in date_check["font"] or "Batang" in date_check["font"] or "Myeongjo" in date_check["font"], (
-            f"Expected Serif font for '2026년07월12일', got {date_check}"
-        )
+        assert date_check["sourceFont"] and date_check["size"] == 12.5, date_check
 
         # 3. Click '이사장' overlapping the red seal (x=362, y=180) -> must preserve red seal (`cover.type === 'image'`) and size ~20pt!
         cf.evaluate("() => window.__folioToolBox.editAt(0, 362, 180, 'partial')")
-        page.wait_for_timeout(400)
+        assert cf.evaluate("() => getSelection().toString()") == "이사장"
+        page.keyboard.insert_text("이사")
         seal_check = cf.evaluate(
             """() => {
                 const items = window.__folioToolBox.getItems(0);
@@ -203,7 +198,7 @@ def main() -> None:
         )
         page.screenshot(path=str(ARTIFACTS / "nhis_03_all_three_edited_seal_preserved.png"))
         print("SEAL_CHECK:", json.dumps(seal_check, ensure_ascii=False))
-        assert seal_check["text"] == "이사장", seal_check
+        assert seal_check["text"] == "이사", seal_check
         assert seal_check["coverType"] == "image", f"Expected stamp-preserving image cover on red seal overlap, got {seal_check}"
         assert 18.0 <= seal_check["size"] <= 22.0, f"Red seal must not inflate font size of 이사장: {seal_check}"
 

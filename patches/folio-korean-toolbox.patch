@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index e2d0680..8a0cd0e 100644
+index e2d0680..05b360f 100644
 --- a/index.html
 +++ b/index.html
 @@ -1,9 +1,9 @@
@@ -14,7 +14,15 @@ index e2d0680..8a0cd0e 100644
    <link rel="manifest" href="manifest.webmanifest">
    <link rel="icon" href="icon.svg">
    <meta name="theme-color" content="#2563eb">
-@@ -54,88 +54,110 @@
+@@ -26,6 +26,7 @@
+       <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol>
+       <symbol id="i-select" viewBox="0 0 24 24"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></symbol>
+       <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
++      <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+       <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+       <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+       <symbol id="i-whiteout" viewBox="0 0 24 24"><path d="M7 21l-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21M22 21H7M5 11l9 9"/></symbol>
+@@ -54,88 +55,118 @@
  
    <header>
      <div class="topbar">
@@ -68,8 +76,16 @@ index e2d0680..8a0cd0e 100644
 -        <button data-tool="whiteout" title="Cover content with white (hides it visually; the text underneath is NOT removed) (W)"><svg><use href="#i-whiteout"/></svg>Whiteout</button>
 -        <button data-tool="redact" title="Black out content and delete it from the file when you save"><svg><use href="#i-redact"/></svg>Redact</button>
 -        <button id="ocr" title="Recognize text in scanned pages (runs on your device)"><svg><use href="#i-ocr"/></svg>OCR</button>
-+        <button data-tool="edit" title="클릭하면 단어 단위로, 드래그하면 선택한 글자 구간만 원본 서체 그대로 수정합니다 (단축키 E)"><svg><use href="#i-edit"/></svg>문구 수정</button>
-+        <button id="editScopeBtn" type="button" class="scope-pill" title="문구 수정 클릭 범위 전환: [부분·단어]는 클릭한 단어 또는 드래그한 구간만 수정하고, [한 줄 전체]는 해당 줄 전체를 불러옵니다">범위: 부분·단어</button>
++        <div class="edit-tools">
++          <button data-tool="edit" title="편집할 문구를 클릭하거나 글자 구간을 드래그하세요 (E)"><svg><use href="#i-edit"/></svg>문구 수정</button>
++          <label class="edit-scope">선택 범위
++            <select id="editScope" title="클릭으로 선택할 범위입니다. 드래그하면 원하는 글자만 선택합니다.">
++              <option value="partial">단어</option>
++              <option value="sentence">문장</option>
++              <option value="line">한 줄</option>
++            </select>
++          </label>
++        </div>
 +        <button data-tool="text" title="원하는 위치에 새 한글·영문 텍스트 상자 추가 (단축키 T)"><svg><use href="#i-text"/></svg>텍스트 추가</button>
 +        <button id="image" title="로컬 이미지/도장 사진 삽입"><svg><use href="#i-image"/></svg>이미지 삽입</button>
 +        <button data-tool="whiteout" title="흰색 박스로 화면만 가립니다 (주의: 원본 텍스트는 파일 내부에 남음, 단축키 W)"><svg><use href="#i-whiteout"/></svg>흰색 가림</button>
@@ -176,12 +192,12 @@ index e2d0680..8a0cd0e 100644
      </div>
    </main>
    <aside id="side" hidden>
-@@ -144,16 +166,16 @@
+@@ -144,16 +175,16 @@
    </aside>
  
    <footer>
 -    <span id="status"></span>
-+    <span id="status">준비 완료 · 문서를 열면 편집을 시작할 수 있습니다.</span>
++    <span id="status" role="status">준비 완료 · 문서를 열면 편집을 시작할 수 있습니다.</span>
      <span class="group">
 -      <input id="pageNo" type="number" min="1" title="Page number: type one to jump there" aria-label="Page number">
 +      <input id="pageNo" type="number" min="1" title="이동할 페이지 번호 입력" aria-label="현재 페이지">
@@ -198,7 +214,7 @@ index e2d0680..8a0cd0e 100644
      </span>
    </footer>
  
-@@ -163,65 +185,66 @@
+@@ -163,65 +194,66 @@
    <input id="imageFile" type="file" accept="image/*" hidden>
  
    <dialog id="sigDlg">
@@ -370,7 +386,7 @@ index b35a766..335d976 100644
 +  if (existsSync(resolve(notoDir, 'OFL.txt'))) cpSync(resolve(notoDir, 'OFL.txt'), 'public/fonts/LICENSE-NotoSansKR-OFL.txt')
 +}
 diff --git a/src/bake.js b/src/bake.js
-index 4e9d07d..d649b9f 100644
+index 4e9d07d..f245aa1 100644
 --- a/src/bake.js
 +++ b/src/bake.js
 @@ -1,23 +1,550 @@
@@ -440,8 +456,7 @@ index 4e9d07d..d649b9f 100644
 +  [StandardFonts.TimesRomanBold]: bold(serif, 'Times Roman 굵게', StandardFonts.TimesRomanBold, 'NotoSerifKR-Bold', 'Folio-Tinos-Bold'),
 +  [StandardFonts.Courier]: mono,
 +  [StandardFonts.CourierBold]: bold(mono, 'Courier 굵게', StandardFonts.CourierBold, 'NanumGothicCoding-Bold', null),
- }
--export const TTF_FILES = Object.values(FONTS).map(f => f.ttf + '.ttf')
++}
 +
 +// Rich Korean + English Font Suite (48 static TrueType glyf fonts with 400/500/600/700 weights, subset-embedded on save)
 +export const EXTRA_FONTS = {
@@ -918,7 +933,8 @@ index 4e9d07d..d649b9f 100644
 +    cjk: 'NanumGothicCoding-Bold',
 +    stdFallback: StandardFonts.CourierBoldOblique,
 +  },
-+}
+ }
+-export const TTF_FILES = Object.values(FONTS).map(f => f.ttf + '.ttf')
 +
 +export const ALL_FONTS = { ...FONTS, ...EXTRA_FONTS }
 +export const getFontSpec = name => ALL_FONTS[name] ?? FONTS[StandardFonts.Helvetica]
@@ -1094,7 +1110,7 @@ index 4e9d07d..d649b9f 100644
    }
    page.pushOperators(popGraphicsState())
  }
-@@ -110,26 +745,32 @@ export async function stampPages(doc, which, { text, pos, size = 10, color = '#0
+@@ -110,32 +745,63 @@ export async function stampPages(doc, which, { text, pos, size = 10, color = '#0
    const last = start + which.length - 1, M0 = 30
    for (const [k, i] of which.entries()) {
      const s = text.replace(/\{(n|N)(?::(\d+))?\}/g, (_, v, pad) => String(v === 'n' ? start + k : last).padStart(+pad || 0, '0'))
@@ -1141,7 +1157,40 @@ index 4e9d07d..d649b9f 100644
      page.pushOperators(popGraphicsState())
    }
  }
-@@ -154,10 +795,24 @@ export async function bake(bytes, pages, loadFont) {
+ 
+-// loadFont(fileName) -> TTF bytes. Without it, text the standard fonts can't draw is saved with '?'.
+-export async function bake(bytes, pages, loadFont) {
++// A PDF subset often covers only the letters already printed in the document.
++// Keep those glyphs when a replacement also needs characters from the fallback.
++async function editedLineRuns(doc, item, line, loadFont, source) {
++  if (!source) return resolveLineRuns(doc, item.font, line, loadFont)
++  const runs = []
++  let buffer = '', supported
++  const flush = async () => {
++    if (!buffer) return
++    if (supported) {
++      const font = await getFont(doc, item.sourceFont, () => source.bytes, source.pdfName)
++      runs.push({ text: buffer, font })
++    } else {
++      runs.push(...await resolveLineRuns(doc, item.font, buffer, loadFont))
++    }
++    buffer = ''
++  }
++  for (const ch of line.normalize('NFC')) {
++    const covered = source.hasGlyph(ch)
++    if (covered !== supported) await flush()
++    supported = covered
++    buffer += ch
++  }
++  await flush()
++  return runs
++}
++
++export async function bake(bytes, pages, loadFont, sourceFonts) {
+   const doc = await PDFDocument.load(bytes)
+   const images = new Map()
+ 
+@@ -154,10 +820,24 @@ export async function bake(bytes, pages, loadFont) {
          page.drawImage(images.get(it.src), { x: it.x, y: H - it.y - it.h, width: it.w, height: it.h })
        } else if (it.type === 'text') {
          const name = it.font ?? StandardFonts.Helvetica
@@ -1152,7 +1201,7 @@ index 4e9d07d..d649b9f 100644
 +        const track = Number(it.letterSpacing) || 0
 +        const lines = it.text.split('\n')
 +        for (let n = 0; n < lines.length; n++) {
-+          const runs = await resolveLineRuns(doc, name, lines[n], loadFont)
++          const runs = await editedLineRuns(doc, it, lines[n], loadFont, sourceFonts?.get(it.sourceFont))
 +          let rx = it.x
 +          const ry = H - it.y - (n * 1.2 + (it.baseRatio || getFontSpec(name).base)) * it.size
 +          for (const r of runs) {
@@ -1170,7 +1219,7 @@ index 4e9d07d..d649b9f 100644
        } else if (it.type === 'shape') {
          const stroke = { borderColor: hex(it.color), borderWidth: it.width }
          if (it.kind === 'rect') page.drawRectangle({ x: it.x, y: H - it.y - it.h, width: it.w, height: it.h, ...stroke })
-@@ -178,7 +833,7 @@ export async function bake(bytes, pages, loadFont) {
+@@ -178,7 +858,7 @@ export async function bake(bytes, pages, loadFont) {
          page.node.addAnnot(doc.context.register(doc.context.obj({
            Type: 'Annot', Subtype: 'Text', Name: 'Comment', Open: false, C: [1, 0.85, 0.3],
            Rect: [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)],
@@ -1180,22 +1229,24 @@ index 4e9d07d..d649b9f 100644
        } else if (it.type === 'ink') {
          const pts = it.points.map(([px, py]) => ({ x: it.x + px * it.w / it.ow, y: H - it.y - py * it.h / it.oh }))
 diff --git a/src/main.js b/src/main.js
-index 1633915..9934a47 100644
+index 1633915..8651eaf 100644
 --- a/src/main.js
 +++ b/src/main.js
-@@ -1,20 +1,64 @@
+@@ -1,20 +1,120 @@
  import * as pdfjs from 'pdfjs-dist'
  import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 -import { PDFDocument, StandardFonts, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from 'pdf-lib'
 -import { bake as bakeWith, viewBox, addTextLayer, addField, stampPages, FONTS, arrowHead, ends, MARKS } from './bake.js'
-+import { PDFDocument, PDFName, PDFDict, PDFNumber, StandardFonts, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from 'pdf-lib'
++import { PDFDocument, PDFName, PDFDict, PDFNumber, PDFRawStream, decodePDFRawStream, StandardFonts, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from 'pdf-lib'
 +import { bake as bakeWith, viewBox, addTextLayer, addField, stampPages, FONTS, EXTRA_FONTS, ALL_FONTS, getFontSpec, arrowHead, ends, MARKS } from './bake.js'
  import { parseRange } from './range.js'
  
  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
  const BASE = import.meta.env.BASE_URL
- const pdfjsOpts = { cMapUrl: BASE + 'pdfjs/cmaps/', standardFontDataUrl: BASE + 'pdfjs/standard_fonts/' }
+-const pdfjsOpts = { cMapUrl: BASE + 'pdfjs/cmaps/', standardFontDataUrl: BASE + 'pdfjs/standard_fonts/' }
 -const loadFont = async f => new Uint8Array(await (await fetch(BASE + 'fonts/' + f)).arrayBuffer())
+-const bake = (bytes, pages) => bakeWith(bytes, pages, loadFont)
++const pdfjsOpts = { cMapUrl: BASE + 'pdfjs/cmaps/', standardFontDataUrl: BASE + 'pdfjs/standard_fonts/', fontExtraProperties: true }
 +const fontBytesCache = new Map()
 +const previewFaceCache = new Map()
 +const loadFont = async f => {
@@ -1228,7 +1279,63 @@ index 1633915..9934a47 100644
 +  return previewFaceCache.get(ttfStem)
 +}
 +
- const bake = (bytes, pages) => bakeWith(bytes, pages, loadFont)
++const sourceFonts = new Map()
++const bake = (bytes, pages) => bakeWith(bytes, pages, loadFont, sourceFonts)
++
++// PDF.js rebuilds embedded outlines with a Unicode cmap, including CID subsets
++// whose original font stream cannot be used directly by an HTML text field.
++async function sourceFontFor(pdfFont, fallback, sample, activeDoc, fontFile) {
++  if (!pdfFont?.data || pdfFont.missingFile || pdfFont.disableFontFace || pdfFont.isType3Font) return null
++  const key = 'source-' + pdfFont.loadedName
++  if (sourceFonts.has(key)) return sourceFonts.get(key)
++  try {
++    const fontkit = (await import('@pdf-lib/fontkit')).default
++    let bytes = pdfFont.data
++    let parsed = fontkit.create(bytes)
++    // A full TrueType stream can also contain letters never used on this page.
++    // Only trust its native cmap if it agrees with the PDF's decoded glyph IDs.
++    if (fontFile instanceof PDFRawStream) {
++      try {
++        const nativeBytes = decodePDFRawStream(fontFile).decode()
++        const native = fontkit.create(nativeBytes)
++        const chars = [...new Set(sample)].filter(ch => ch.trim())
++        if (chars.length && chars.every(ch => {
++          const cp = ch.codePointAt(0)
++          return parsed.hasGlyphForCodePoint(cp) && native.glyphForCodePoint(cp).id === parsed.glyphForCodePoint(cp).id
++        }) && native.characterSet.some(cp => cp < 0xe000 && !parsed.hasGlyphForCodePoint(cp))) {
++          const probe = new FontFace(key, nativeBytes)
++          await probe.load()
++          bytes = nativeBytes
++          parsed = native
++        }
++      } catch { /* PDF subsets can omit tables required by a standalone font. */ }
++    }
++    const hasGlyph = ch => parsed.hasGlyphForCodePoint(ch.codePointAt(0))
++    if (![...sample].some(ch => ch.trim() && hasGlyph(ch))) return null
++    const spec = getFontSpec(fallback)
++    const family = new FontFace(key, bytes, {
++      weight: String(spec.weight || (spec.bold ? 700 : 400)), style: spec.italic ? 'italic' : 'normal',
++    })
++    await family.load()
++    if (doc !== activeDoc) return null
++    if (sourceFonts.has(key)) return sourceFonts.get(key)
++    const pdfName = (pdfFont.name || parsed.postscriptName || 'DocumentFont').replace(/^[A-Z]{6}\+/, '')
++    const advance = (text, size) => parsed.layout(text).glyphs.reduce((sum, glyph) => sum + glyph.advanceWidth, 0) * size / parsed.unitsPerEm
++    const source = { key, bytes, hasGlyph, advance, family, pdfName, fallback }
++    sourceFonts.set(key, source)
++    document.fonts.add(family)
++    $('font').prepend(el('option', { value: key, textContent: '원본 · ' + pdfName }))
++    return source
++  } catch {
++    return null
++  }
++}
++
++function editFontCss(fallback, source) {
++  const spec = getFontSpec(fallback)
++  const families = [source && '"' + source.key + '"', spec.css.split(',')[0], spec.cjk && '"Folio-' + spec.cjk + '"', spec.css]
++  return families.filter(Boolean).join(', ')
++}
  
  const $ = id => document.getElementById(id)
  const el = (tag, props = {}) => Object.assign(document.createElement(tag), props)
@@ -1254,7 +1361,7 @@ index 1633915..9934a47 100644
  window.launchQueue?.setConsumer(async ({ files }) => {
    if (!files.length) return
    const f = await files[0].getFile()
-@@ -22,21 +66,61 @@ window.launchQueue?.setConsumer(async ({ files }) => {
+@@ -22,21 +122,62 @@ window.launchQueue?.setConsumer(async ({ files }) => {
  })
  addEventListener('unhandledrejection', e => alert(e.reason?.message ?? e.reason))
  
@@ -1270,6 +1377,7 @@ index 1633915..9934a47 100644
 +// Prominent on-screen loading modal + click guard so users never double-click blindly during OCR / font work
 +let busyDepth = 0
 +function showBusy(title, sub = '화면의 다른 곳을 클릭하지 말고 잠시만 기다려 주세요. 완료 즉시 반영됩니다.', pct = null) {
++  clearTextHover()
 +  busyDepth++
 +  const ov = $('busyOverlay')
 +  if (!ov) return
@@ -1321,7 +1429,7 @@ index 1633915..9934a47 100644
  async function askPassword(msg, confirm = false) {
    $('pwMsg').textContent = msg
    $('pw').value = $('pw2').value = ''
-@@ -44,19 +128,18 @@ async function askPassword(msg, confirm = false) {
+@@ -44,19 +185,18 @@ async function askPassword(msg, confirm = false) {
    $('pw2Row').hidden = $('pw2').disabled = !confirm
    return (await ask($('pwDlg'))) === 'ok' ? $('pw').value : null
  }
@@ -1344,7 +1452,18 @@ index 1633915..9934a47 100644
    }
    return { d: await PDFDocument.load(plain), pw }
  }
-@@ -68,7 +151,7 @@ async function open(bytes, fileName) {
+@@ -64,11 +204,18 @@ async function loadPdf(bytes, fileName) {
+ async function open(bytes, fileName) {
+   const { d, pw } = await loadPdf(bytes, fileName)
+   if (!d) return
++  for (const font of sourceFonts.values()) {
++    document.fonts.delete(font.family)
++    $('font').querySelector(`option[value="${font.key}"]`)?.remove()
++  }
++  sourceFonts.clear()
++  clip = null
++  $('font').value = 'NotoSansKR-Regular'
+   doc = d
    name = fileName
    lockPw = pw
    syncLock()
@@ -1353,7 +1472,7 @@ index 1633915..9934a47 100644
    pages = doc.getPages().map(() => ({ items: [] }))
    picked.clear()
    undos = []
-@@ -79,7 +162,6 @@ async function open(bytes, fileName) {
+@@ -79,7 +226,6 @@ async function open(bytes, fileName) {
  
  async function refresh(forms = true) {
    docBytes = await doc.save()
@@ -1361,7 +1480,7 @@ index 1633915..9934a47 100644
    pdf = await pdfjs.getDocument({ data: docBytes.slice(), ...pdfjsOpts }).promise
    await loadAnnots()
    build()
-@@ -94,7 +176,6 @@ const observer = new IntersectionObserver(entries => entries.forEach(e => {
+@@ -94,7 +240,6 @@ const observer = new IntersectionObserver(entries => entries.forEach(e => {
    if (e.target.classList.contains('page')) textLayer(e.target)
  }), { rootMargin: '400px' })
  
@@ -1369,12 +1488,26 @@ index 1633915..9934a47 100644
  async function textLayer(node) {
    const page = await pdf.getPage(+node.dataset.i + 1), container = node.querySelector('.textLayer')
    await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container, viewport: page.getViewport({ scale: 1 }) }).render()
-@@ -124,20 +205,22 @@ function build() {
+@@ -110,6 +255,8 @@ async function paint(canvas, i, cssWidth) {
+ }
+ 
+ function build() {
++  clearTextHover()
++  if (sel) select(null)
+   const top = $('viewer').scrollTop
+   $('viewer').replaceChildren()
+   $('thumbs').replaceChildren()
+@@ -124,20 +271,27 @@ function build() {
      page.style.setProperty('--total-scale-factor', zoom)
      const layer = el('div', { className: 'layer' })
      layer.onpointerdown = e => e.target === layer && startTool(e, i, layer)
 -    page.onpointerdown = e => e.target.closest('.textLayer') && select(null) // Select tool: clicks pass through to the text
-+    page.onpointerdown = e => e.target.closest('.textLayer') && select(null)
++    page.onpointermove = e => queueTextHover(e, i, layer)
++    page.onpointerleave = page.onpointercancel = clearTextHover
++    page.onpointerdown = e => {
++      clearTextHover()
++      if (e.target.closest('.textLayer')) select(null)
++    }
      page.append(el('canvas'), el('div', { className: 'textLayer' }), layer)
      $('viewer').append(page)
      p.items.forEach(it => drawItem(i, it))
@@ -1397,7 +1530,7 @@ index 1633915..9934a47 100644
      t.lastChild.append(rot, del)
      t.onclick = e => {
        if (!(e.ctrlKey || e.metaKey)) return page.scrollIntoView({ behavior: 'smooth' })
-@@ -159,7 +242,6 @@ function build() {
+@@ -159,7 +313,6 @@ function build() {
  }
  
  // ---------- page number & zoom ----------
@@ -1405,7 +1538,16 @@ index 1633915..9934a47 100644
  let current = 0
  function trackPage() {
    const v = $('viewer'), mid = v.getBoundingClientRect().top + v.clientHeight / 2
-@@ -186,13 +268,10 @@ $('zoomOut').onclick = () => setZoom(zoom / 1.2)
+@@ -167,7 +320,7 @@ function trackPage() {
+   current = n < 0 ? Math.max(0, pages.length - 1) : n
+   if (document.activeElement !== $('pageNo')) $('pageNo').value = pages.length ? current + 1 : ''
+ }
+-$('viewer').addEventListener('scroll', trackPage, { passive: true })
++$('viewer').addEventListener('scroll', () => { clearTextHover(); trackPage() }, { passive: true })
+ $('pageNo').onchange = () => {
+   const n = Math.min(Math.max(1, Math.round(+$('pageNo').value) || 1), pages.length)
+   $('viewer').children[n - 1]?.scrollIntoView()
+@@ -186,13 +339,10 @@ $('zoomOut').onclick = () => setZoom(zoom / 1.2)
  $('fitWidth').onclick = () => {
    if (!doc) return
    const widest = Math.max(...pages.map((_, i) => viewBox(doc.getPage(i)).w))
@@ -1420,7 +1562,7 @@ index 1633915..9934a47 100644
  let undos = [], redos = []
  const snap = () => ({ bytes: docBytes, items: JSON.parse(JSON.stringify(pages)) })
  const syncUndo = () => { $('undo').disabled = !undos.length; $('redo').disabled = !redos.length }
-@@ -220,7 +299,6 @@ $('redo').onclick = () => restore(redos, undos)
+@@ -220,7 +370,6 @@ $('redo').onclick = () => restore(redos, undos)
  
  // ---------- page operations ----------
  async function bakeInto(which) {
@@ -1428,7 +1570,7 @@ index 1633915..9934a47 100644
    const only = pages.map((p, i) => (which.includes(i) ? p : { items: [] }))
    doc = await PDFDocument.load(await bake(await doc.save(), only))
    which.forEach(i => (pages[i].items = []))
-@@ -231,11 +309,11 @@ async function rotatePage(i) {
+@@ -231,11 +380,11 @@ async function rotatePage(i) {
    if (pages[i].items.length) await bakeInto([i])
    const p = doc.getPage(i)
    p.setRotation(degrees((p.getRotation().angle + 90) % 360))
@@ -1442,7 +1584,7 @@ index 1633915..9934a47 100644
    mark()
    doc.removePage(i)
    pages.splice(i, 1)
-@@ -254,7 +332,6 @@ async function movePage(from, to) {
+@@ -254,7 +403,6 @@ async function movePage(from, to) {
    await refresh(false)
  }
  
@@ -1450,7 +1592,7 @@ index 1633915..9934a47 100644
  async function insertFiles(files) {
    if (doc) mark()
    for (const f of files) {
-@@ -268,11 +345,10 @@ async function insertFiles(files) {
+@@ -268,11 +416,10 @@ async function insertFiles(files) {
        }
      } else {
        if (!doc) { doc = await PDFDocument.create(); pages = []; name = f.name.replace(/\.[^.]+$/, '') + '.pdf' }
@@ -1463,7 +1605,7 @@ index 1633915..9934a47 100644
        doc.addPage([img.width * k, img.height * k]).drawImage(img, { x: 0, y: 0, width: img.width * k, height: img.height * k })
        pages.push({ items: [] })
      }
-@@ -300,22 +376,30 @@ $('blank').onclick = async () => {
+@@ -300,22 +447,30 @@ $('blank').onclick = async () => {
  }
  $('save').onclick = async () => {
    if (!doc) return
@@ -1500,7 +1642,7 @@ index 1633915..9934a47 100644
  }
  
  // ---------- compress ----------
-@@ -323,23 +407,22 @@ const mb = n => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB'
+@@ -323,23 +478,22 @@ const mb = n => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB'
  $('compress').onclick = async () => {
    if (!doc) return
    $('compress').disabled = true
@@ -1527,7 +1669,7 @@ index 1633915..9934a47 100644
      const len = (j[p + 2] << 8) | j[p + 3]
      if (j[p + 1] !== 0xe1) parts.push(j.subarray(p, p + 2 + len))
      p += 2 + len
-@@ -348,8 +431,6 @@ function noExif(j) {
+@@ -348,8 +502,6 @@ function noExif(j) {
    return new Blob(parts, { type: 'image/jpeg' })
  }
  
@@ -1536,7 +1678,7 @@ index 1633915..9934a47 100644
  async function recodeImage(input, width, height) {
    let src
    if (input.jpeg) src = await createImageBitmap(noExif(input.jpeg)).catch(() => null)
-@@ -372,11 +453,11 @@ async function recodeImage(input, width, height) {
+@@ -372,11 +524,11 @@ async function recodeImage(input, width, height) {
  // ---------- header / footer / watermark ----------
  $('ptPos').onchange = () => {
    const wm = $('ptPos').value === 'watermark'
@@ -1551,7 +1693,7 @@ index 1633915..9934a47 100644
    catch (e) { $('ptPages').setCustomValidity(e.message) }
  }
  $('pageText').onclick = async () => {
-@@ -392,7 +473,7 @@ $('pageText').onclick = async () => {
+@@ -392,7 +544,7 @@ $('pageText').onclick = async () => {
  $('extract').onclick = async () => {
    if (!doc) return
    const suggest = [...picked].sort((a, b) => a - b).map(i => i + 1).join(', ') || `1-${pages.length}`
@@ -1560,7 +1702,7 @@ index 1633915..9934a47 100644
    if (!range) return
    const which = parseRange(range, pages.length)
    if (!which.length) return
-@@ -402,8 +483,7 @@ $('extract').onclick = async () => {
+@@ -402,8 +554,7 @@ $('extract').onclick = async () => {
    for (const p of await out.copyPages(src, which)) out.addPage(p)
    download(await protect(await out.save()), name.replace(/\.pdf$/i, '') + '-extract.pdf')
  }
@@ -1570,7 +1712,7 @@ index 1633915..9934a47 100644
  $('print').onclick = async () => {
    if (!doc) return
    $('print').disabled = true
-@@ -411,7 +491,7 @@ $('print').onclick = async () => {
+@@ -411,7 +562,7 @@ $('print').onclick = async () => {
    const out = await task.promise
    try {
      for (let n = 1; n <= out.numPages; n++) {
@@ -1579,7 +1721,7 @@ index 1633915..9934a47 100644
        const page = await out.getPage(n), viewport = page.getViewport({ scale: 150 / 72 })
        const canvas = el('canvas', { width: viewport.width, height: viewport.height })
        await page.render({ canvas, viewport }).promise
-@@ -428,6 +508,7 @@ $('print').onclick = async () => {
+@@ -428,6 +579,7 @@ $('print').onclick = async () => {
      $('print').disabled = false
    }
  }
@@ -1587,7 +1729,7 @@ index 1633915..9934a47 100644
  addEventListener('dragover', e => e.preventDefault())
  addEventListener('drop', async e => {
    const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf' || f.type.startsWith('image/'))
-@@ -439,15 +520,27 @@ addEventListener('drop', async e => {
+@@ -439,15 +591,27 @@ addEventListener('drop', async e => {
  // ---------- forms ----------
  function buildForms() {
    const box = $('forms')
@@ -1618,7 +1760,7 @@ index 1633915..9934a47 100644
      } else if (f instanceof PDFCheckBox) {
        input = el('input', { type: 'checkbox', checked: f.isChecked() })
        input.onchange = commit(() => (input.checked ? f.check() : f.uncheck()))
-@@ -462,7 +555,7 @@ function buildForms() {
+@@ -462,7 +626,7 @@ function buildForms() {
      label.append(input)
      box.append(label)
    }
@@ -1627,7 +1769,96 @@ index 1633915..9934a47 100644
    showSide()
  }
  
-@@ -510,10 +603,10 @@ function drawItem(i, it) {
+@@ -478,19 +642,76 @@ function place(node, it) {
+   }
+ }
+ 
+-function drag(e, onMove, onUp) {
++function drag(e, onMove, onUp, onCancel) {
+   const [x0, y0] = [e.clientX, e.clientY]
+-  const move = ev => onMove((ev.clientX - x0) / zoom, (ev.clientY - y0) / zoom)
+-  addEventListener('pointermove', move)
+-  addEventListener('pointerup', () => { removeEventListener('pointermove', move); onUp?.() }, { once: true })
++  const target = e.currentTarget
++  target.setPointerCapture(e.pointerId)
++  const move = ev => {
++    if (ev.pointerId === e.pointerId) onMove((ev.clientX - x0) / zoom, (ev.clientY - y0) / zoom)
++  }
++  const end = ev => {
++    if (ev.pointerId !== e.pointerId) return
++    target.removeEventListener('pointermove', move)
++    target.removeEventListener('pointerup', end)
++    target.removeEventListener('lostpointercapture', end)
++    if (ev.type === 'pointerup') onUp?.()
++    else onCancel?.()
++  }
++  target.addEventListener('pointermove', move)
++  target.addEventListener('pointerup', end)
++  target.addEventListener('lostpointercapture', end)
+ }
+ 
++let editRequest = 0, draft = null
+ function select(s) {
++  clearTextHover()
++  if (sel?.it !== s?.it || !s) {
++    editRequest++
++    if (draft && draft.it !== s?.it) {
++      draft.it.node?.remove()
++      draft = null
++    }
++  }
+   sel?.node.classList.remove('sel')
+   sel = s
+   sel?.node.classList.add('sel')
+ }
+ 
++function commitDraft(i, it) {
++  if (draft?.it !== it) return
++  mark()
++  const { cover } = draft
++  draft = null
++  pages[i].items.push(cover, it)
++  it.node.before(drawItem(i, cover))
++  it.node.classList.remove('source-draft')
++  it.node.querySelector('span').style.minWidth = ''
++}
++
++// Preserve native clicks, double-clicks, keyboard selection and IME. During a
++// mouse drag use the caret under the pointer, even over an already selected word.
++function dragTextSelection(e) {
++  if (e.button !== 0 || e.shiftKey || e.pointerType !== 'mouse') return
++  const span = e.currentTarget
++  const bounds = span.getBoundingClientRect()
++  const caretAt = (x, y) => {
++    const caret = document.caretPositionFromPoint(
++      Math.max(bounds.left + 0.5, Math.min(x, bounds.right - 0.5)),
++      Math.max(bounds.top + 0.5, Math.min(y, bounds.bottom - 0.5))
++    )
++    return caret && span.contains(caret.offsetNode) ? caret : null
++  }
++  const start = caretAt(e.clientX, e.clientY)
++  if (!start) return
++  let end = null
++  const extend = () => getSelection().setBaseAndExtent(start.offsetNode, start.offset, end.offsetNode, end.offset)
++  drag(e, (dx, dy) => {
++    if (!end && Math.hypot(dx, dy) * zoom < 3) return
++    end = caretAt(e.clientX + dx * zoom, e.clientY + dy * zoom)
++    if (end) extend()
++  }, () => { if (end) extend() })
++}
++
+ function remove(i, it) {
+   pages[i].items = pages[i].items.filter(x => x !== it)
+   if (sel?.it === it) sel = null
+@@ -500,6 +721,7 @@ function remove(i, it) {
+ 
+ function drawItem(i, it) {
+   const node = el('div', { className: 'item' })
++  if (it.editCover) node.classList.add('edit-cover')
+   it.node?.remove()
+   Object.defineProperty(it, 'node', { value: node, configurable: true, enumerable: false })
+   if (it.type === 'rect' || it.type === 'redact') {
+@@ -510,10 +732,10 @@ function drawItem(i, it) {
      node.classList.add('note')
      node.title = it.text
      node.ondblclick = () => {
@@ -1640,41 +1871,79 @@ index 1633915..9934a47 100644
        node.title = it.text
        buildNotes()
      }
-@@ -526,13 +619,24 @@ function drawItem(i, it) {
+@@ -525,16 +747,53 @@ function drawItem(i, it) {
+   } else if (it.type === 'shape') {
      node.innerHTML = shapeSvg(it)
    } else if (it.type === 'text') {
-     const span = el('span', { contentEditable: 'plaintext-only', innerText: it.text })
+-    const span = el('span', { contentEditable: 'plaintext-only', innerText: it.text })
 -    const f = FONTS[it.font ?? StandardFonts.Helvetica]
++    node.classList.add('text-item')
++    const span = el('span', { contentEditable: 'plaintext-only', innerText: it.text, role: 'textbox' })
++    span.setAttribute('aria-label', '문구 편집')
 +    const fontKey = it.font ?? 'NotoSansKR-Regular'
 +    const f = getFontSpec(fontKey)
++    const source = sourceFonts.get(it.sourceFont)
 +    const track = Number(it.letterSpacing) || 0
 +    ensurePreviewFontFace(fontKey)
      span.style.fontSize = it.size * zoom + 'px'
-     span.style.fontFamily = f.css
+-    span.style.fontFamily = f.css
 -    span.style.fontWeight = f.bold ? 'bold' : ''
++    span.style.fontFamily = editFontCss(fontKey, source)
 +    span.style.fontWeight = String(f.weight || (f.bold ? 700 : 400))
 +    span.style.fontStyle = f.italic ? 'italic' : 'normal'
 +    span.style.letterSpacing = Math.abs(track) > 0.005 ? (track * zoom).toFixed(2) + 'px' : '0px'
      span.style.color = it.color
 -    span.oninput = () => (it.text = span.innerText)
 -    span.onfocus = () => { select({ i, it, node }); $('font').value = it.font ?? StandardFonts.Helvetica; $('size').value = it.size; $('color').value = it.color }
-+    span.oninput = () => { it.text = span.innerText.normalize('NFC') }
+-    span.onblur = () => !it.text.trim() && remove(i, it)
+-    node.append(span)
++    span.onpointerdown = dragTextSelection
++    span.ondragstart = e => e.preventDefault()
++    span.oninput = () => {
++      const value = span.innerText.normalize('NFC')
++      if (value === it.text) return
++      commitDraft(i, it)
++      it.text = value
++      if (!source) status(`편집 중 · ${f.label}`)
++      else status([...value].some(ch => ch.trim() && !source.hasGlyph(ch))
++        ? '편집 중 · 원본 서체에 없는 글자는 대체 서체로 표시합니다.'
++        : `편집 중 · 원본 서체 ${source.pdfName}`)
++    }
 +    span.onfocus = () => {
 +      select({ i, it, node })
-+      $('font').value = fontKey
++      $('font').value = source?.key ?? fontKey
 +      $('size').value = it.size
 +      if ($('tracking')) $('tracking').value = Number(track.toFixed(2))
 +      $('color').value = it.color
 +    }
-     span.onblur = () => !it.text.trim() && remove(i, it)
-     node.append(span)
++    span.onblur = () => !it.text.trim() && draft?.it !== it && remove(i, it)
++    const grip = el('button', { className: 'text-grip', type: 'button', title: '문구 위치 이동 (드래그 또는 방향키)', ariaLabel: '문구 위치 이동' })
++    grip.innerHTML = '<svg aria-hidden="true"><use href="#i-move"/></svg>'
++    grip.onkeydown = e => {
++      const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
++      if (!delta) return
++      e.preventDefault()
++      if (draft?.it === it) commitDraft(i, it)
++      else mark()
++      it.x += delta[0]
++      it.y += delta[1]
++      place(node, it)
++    }
++    node.append(span, grip)
    }
-@@ -544,10 +648,9 @@ function drawItem(i, it) {
+   if (it.type !== 'text' && it.type !== 'note') node.append(el('div', { className: 'handle' }))
+   place(node, it)
+@@ -544,10 +803,14 @@ function drawItem(i, it) {
      select({ i, it, node })
      const [x, y, w, h] = [it.x, it.y, it.w, it.h]
      let stepped = false
 -    const step1 = () => { if (!stepped) { stepped = true; mark() } } // an undo step only if it really moves
-+    const step1 = () => { if (!stepped) { stepped = true; mark() } }
++    const step1 = () => {
++      if (stepped) return
++      stepped = true
++      if (draft?.it === it) commitDraft(i, it)
++      else mark()
++    }
      if (e.target.className === 'handle') {
 -      const keep = it.type === 'image' ? h / w : 0 // images keep aspect ratio
 -      // a shape is redrawn when the drag ends, so its arrowhead isn't left stretched
@@ -1682,7 +1951,17 @@ index 1633915..9934a47 100644
        drag(e, (dx, dy) => { step1(); it.w = Math.max(4, w + dx); it.h = keep ? it.w * keep : Math.max(4, h + dy); place(node, it) },
          () => it.type === 'shape' && select({ i, it, node: drawItem(i, it) }))
      } else drag(e, (dx, dy) => { step1(); it.x = x + dx; it.y = y + dy; place(node, it) })
-@@ -565,20 +668,44 @@ function startTool(e, i, layer) {
+@@ -557,28 +820,56 @@ function drawItem(i, it) {
+ }
+ 
+ function startTool(e, i, layer) {
++  if (!e.isPrimary || e.button !== 0) return
+   select(null)
+-  if (tool !== 'select') mark()
++  if (tool !== 'select' && tool !== 'edit') mark()
+   const r = layer.getBoundingClientRect()
+   const x = (e.clientX - r.left) / zoom, y = (e.clientY - r.top) / zoom
+   const color = $('color').value, add = it => (pages[i].items.push(it), drawItem(i, it))
  
    if (tool === 'edit') {
      e.preventDefault()
@@ -1690,7 +1969,7 @@ index 1633915..9934a47 100644
 +    if (ocrBusy) return
 +    let lasso = null, dragged = false, bx = x, by = y, bw = 0, bh = 0
 +    drag(e, (dx, dy) => {
-+      if (Math.hypot(dx, dy) >= 6) dragged = true
++      if (Math.abs(dx) * zoom >= 4) dragged = true
 +      if (!dragged) return
 +      if (!lasso) {
 +        lasso = el('div', { className: 'edit-lasso' })
@@ -1700,10 +1979,12 @@ index 1633915..9934a47 100644
 +      by = Math.min(y, y + dy)
 +      bw = Math.abs(dx)
 +      bh = Math.abs(dy)
-+      Object.assign(lasso.style, { left: bx * zoom + 'px', top: by * zoom + 'px', width: bw * zoom + 'px', height: bh * zoom + 'px' })
++      const height = Math.max(14, bh * zoom)
++      Object.assign(lasso.style, { left: bx * zoom + 'px', top: (by * zoom - (height - bh * zoom) / 2) + 'px', width: bw * zoom + 'px', height: height + 'px' })
 +    }, () => {
 +      lasso?.remove()
-+      if (dragged && bw >= 6) {
++      if (tool !== 'edit' || !layer.isConnected) return
++      if (dragged) {
 +        editTextInBox(i, { x0: bx, y0: by, x1: bx + bw, y1: by + bh })
 +      } else {
 +        const pulse = el('div', { className: 'click-pulse' })
@@ -1712,9 +1993,11 @@ index 1633915..9934a47 100644
 +        layer.append(pulse)
 +        editTextAt(i, x, y, editScope).finally(() => pulse.remove())
 +      }
-+    })
++    }, () => lasso?.remove())
    } else if (tool === 'text') {
-     const it = { type: 'text', x, y, size: +$('size').value || 14, color, text: '', font: $('font').value }
+-    const it = { type: 'text', x, y, size: +$('size').value || 14, color, text: '', font: $('font').value }
++    const source = sourceFonts.get($('font').value)
++    const it = { type: 'text', x, y, size: +$('size').value || 14, color, text: '', font: source?.fallback ?? $('font').value, sourceFont: source?.key }
      e.preventDefault()
      add(it).querySelector('span').focus()
    } else if (tool === 'note') {
@@ -1733,7 +2016,7 @@ index 1633915..9934a47 100644
      add(it)
      drag(e, (dx, dy) => {
        Object.assign(it, { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy) })
-@@ -591,7 +718,7 @@ function startTool(e, i, layer) {
+@@ -591,7 +882,7 @@ function startTool(e, i, layer) {
      const it = { type: 'shape', kind: tool, x, y, w: 0, h: 0, a: [0, 0], b: [1, 1], color, width: stroke() }
      add(it)
      drag(e, (dx, dy) => {
@@ -1742,7 +2025,7 @@ index 1633915..9934a47 100644
        Object.assign(it, { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy), a, b: a.map(v => 1 - v) })
        drawItem(i, it)
      }, () => it.w < 3 && it.h < 3 ? remove(i, it) : select({ i, it, node: it.node }))
-@@ -600,7 +727,6 @@ function startTool(e, i, layer) {
+@@ -600,7 +891,6 @@ function startTool(e, i, layer) {
      const it = { type: 'ink', x: 0, y: 0, w, h, ow: w, oh: h, points: [[x, y]], color, width: stroke() }
      add(it)
      drag(e, (dx, dy) => { it.points.push([x + dx, y + dy]); drawItem(i, it) }, () => {
@@ -1750,7 +2033,7 @@ index 1633915..9934a47 100644
        const xs = it.points.map(p => p[0]), ys = it.points.map(p => p[1])
        const [mx, my] = [Math.min(...xs), Math.min(...ys)]
        Object.assign(it, { x: mx, y: my, w: Math.max(1, Math.max(...xs) - mx), h: Math.max(1, Math.max(...ys) - my) })
-@@ -614,7 +740,7 @@ function startTool(e, i, layer) {
+@@ -614,7 +904,7 @@ function startTool(e, i, layer) {
    } else if (tool === 'date') {
      e.preventDefault()
      const size = +$('size').value || 14
@@ -1759,7 +2042,7 @@ index 1633915..9934a47 100644
      setTool('select')
    } else if (tool === 'stamp' && stamp) {
      const img = new Image()
-@@ -631,7 +757,7 @@ function startTool(e, i, layer) {
+@@ -631,7 +921,7 @@ function startTool(e, i, layer) {
  const fieldNames = () => { try { return new Set(doc.getForm().getFields().map(f => f.getName())) } catch { return new Set() } }
  $('fieldName').oninput = () => {
    const n = $('fieldName').value.trim()
@@ -1768,7 +2051,7 @@ index 1633915..9934a47 100644
  }
  $('fieldKind').onchange = () => ($('fieldOptionsRow').hidden = $('fieldKind').value !== 'dropdown')
  async function newField(i, box) {
-@@ -645,10 +771,9 @@ async function newField(i, box) {
+@@ -645,10 +935,9 @@ async function newField(i, box) {
    const options = $('fieldOptions').value.split(',').map(s => s.trim()).filter(Boolean)
    addField(doc, i, { kind: $('fieldKind').value, name: $('fieldName').value.trim(), options, x: box.x, y: box.y, w: box.w, h: box.h })
    await refresh()
@@ -1780,30 +2063,89 @@ index 1633915..9934a47 100644
  function shapeSvg(it) {
    const w = Math.max(it.w, 0.01), h = Math.max(it.h, 0.01)
    const attrs = `fill="none" stroke="${it.color}" stroke-width="${it.width * zoom}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`
-@@ -665,110 +790,1223 @@ function shapeSvg(it) {
+@@ -665,135 +954,1381 @@ function shapeSvg(it) {
    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="overflow:visible">${body}</svg>`
  }
  
 -// ---------- edit existing text ----------
 -// Groups pdf.js text fragments into lines (view units, y = baseline). ponytail: horizontal left-to-right text only.
+-async function textLines(i) {
+-  const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 })
 +// ---------- edit existing text & Korean/English cell-aware OCR ----------
 +// Groups pdf.js text fragments into cell-scoped lines (splits on column gaps >= 0.45em so table borders stay intact).
- async function textLines(i) {
-   const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 })
++// Space glyphs in particular can be absent from the browser cmap while still
++// having an explicit PDF advance. Use the painting instructions for hit testing.
++function pageFontMetrics(ops) {
++  const byFont = new Map(), stack = []
++  let font, mode = 0
++  for (let i = 0; i < ops.fnArray.length; i++) {
++    const op = ops.fnArray[i], args = ops.argsArray[i]
++    if (op === pdfjs.OPS.setFont) font = args[0]
++    else if (op === pdfjs.OPS.setTextRenderingMode) mode = args[0]
++    else if (op === pdfjs.OPS.save || op === pdfjs.OPS.paintFormXObjectBegin) stack.push([font, mode])
++    else if ((op === pdfjs.OPS.restore || op === pdfjs.OPS.paintFormXObjectEnd) && stack.length) [font, mode] = stack.pop()
++    else if (op === pdfjs.OPS.showText && font) {
++      if (!byFont.has(font)) byFont.set(font, { widths: new Map(), invisible: true })
++      const entry = byFont.get(font)
++      if ((mode & 3) !== 3) entry.invisible = false
++      for (const glyph of args[0]) {
++        if (glyph?.unicode && glyph.width > 0) entry.widths.set(glyph.unicode, glyph.width)
++      }
++    }
++  }
++  return byFont
++}
++
++const editLinesByPage = new WeakMap()
++async function textLines(i, withFonts = false) {
++  const page = await pdf.getPage(i + 1)
++  if (!withFonts) return collectTextLines(page, false)
++  if (!editLinesByPage.has(page)) {
++    // A click can arrive while the first hover is still loading this page's fonts.
++    editLinesByPage.set(page, collectTextLines(page, true).catch(err => {
++      editLinesByPage.delete(page)
++      throw err
++    }))
++  }
++  return editLinesByPage.get(page)
++}
++
++async function collectTextLines(page, withFonts) {
++  const vp = page.getViewport({ scale: 1 })
    const { items, styles } = await page.getTextContent()
++  const metrics = withFonts && items.length ? pageFontMetrics(await page.getOperatorList()) : null
++  if (metrics) await Promise.all([...metrics.keys()].map(id => new Promise(resolve => page.commonObjs.get(id, resolve))))
    const lines = []
++  let spaceBefore = false
    for (const t of items) {
 -    if (!t.str) continue
 +    const str = (t.str ?? '').normalize('NFC')
 +    // Skip pdf.js's synthetic whitespace-only bridge items (`str === ' '`) so separate table columns never merge!
-+    if (!str.trim()) continue
++    if (!str.trim()) { spaceBefore ||= Boolean(str); continue }
      const [a, b, c, d, e, f] = t.transform, n = Math.hypot(a, b), size = Math.hypot(c, d)
-+    if (!n || !size) continue
-     const [x0, y] = vp.convertToViewportPoint(e, f)
-     const [x1, y1] = vp.convertToViewportPoint(e + (a / n) * t.width, f + (b / n) * t.width)
+-    const [x0, y] = vp.convertToViewportPoint(e, f)
+-    const [x1, y1] = vp.convertToViewportPoint(e + (a / n) * t.width, f + (b / n) * t.width)
 -    if (Math.abs(y1 - y) > 1 || x1 < x0) continue
++    if (!n || !size) continue
++    let [x0, y] = vp.convertToViewportPoint(e, f)
++    let [x1, y1] = vp.convertToViewportPoint(e + (a / n) * t.width, f + (b / n) * t.width)
 +    if (Math.abs(y1 - y) > 1.5 || x1 < x0) continue
 +    const trimmed = str.trim()
++    const face = withFonts && page.commonObjs.has(t.fontName) && page.commonObjs.get(t.fontName)
++    const run = { text: trimmed, x0, x1 }
++    if (face?.loadedName) {
++      metricCanvas ??= el('canvas')
++      const ctx = metricCanvas.getContext('2d')
++      ctx.font = `100px "${face.loadedName}", ${styles[t.fontName]?.fontFamily || 'sans-serif'}`
++      const glyphs = metrics?.get(t.fontName)?.widths
++      const widths = [...str].map(ch => glyphs?.get(ch) ?? (ctx.measureText(ch).width * 10))
++      const scale = (x1 - x0) / (widths.reduce((a, w) => a + w, 0) || 1)
++      const left = str.length - str.trimStart().length
++      const end = left + [...trimmed].length
++      x0 += widths.slice(0, left).reduce((a, w) => a + w * scale, 0)
++      x1 -= widths.slice(end).reduce((a, w) => a + w * scale, 0)
++      Object.assign(run, { x0, x1, widths: widths.slice(left, end) })
++    }
      const prev = lines.at(-1)
 -    if (prev && Math.abs(prev.y - y) < size * 0.2 && Math.abs(prev.size - size) < 1 && x0 > prev.x1 - 1 && x0 - prev.x1 < size) {
 -      const gap = x0 - prev.x1 > size * 0.15 && !/\s$/.test(prev.text) && !/^\s/.test(t.str)
@@ -1811,10 +2153,10 @@ index 1633915..9934a47 100644
 -      prev.x1 = x1
 -    } else lines.push({ text: t.str, x0, x1, y, size, fontName: t.fontName, family: styles[t.fontName]?.fontFamily })
 +    // Keep separate table cells apart (`x0 - prev.x1 < size * 0.65`) so editing one cell doesn't wipe adjacent columns
-+    if (prev && Math.abs(prev.y - y) < size * 0.25 && Math.abs(prev.size - size) < 1.2 && x0 > prev.x1 - 1.5 && x0 - prev.x1 < size * 0.65) {
-+      const gap = x0 - prev.x1 > size * 0.14 && !/\s$/.test(prev.text) && !/^\s/.test(str)
++    if (prev && prev.fontName === t.fontName && Math.abs(prev.y - y) < size * 0.15 && Math.abs(prev.size - size) < 0.15 && x0 > prev.x1 - 1.5 && x0 - prev.x1 < size * 0.65) {
++      const gap = spaceBefore || /^\s/.test(str) || x0 - prev.x1 > size * 0.14
 +      prev.text += (gap ? ' ' : '') + trimmed
-+      prev.runs.push({ text: trimmed, x0, x1, spaceBefore: Boolean(gap) })
++      prev.runs.push({ ...run, spaceBefore: gap })
 +      prev.x1 = Math.max(prev.x1, x1)
 +    } else {
 +      lines.push({
@@ -1824,12 +2166,15 @@ index 1633915..9934a47 100644
 +        y,
 +        size,
 +        fontName: t.fontName,
++        invisible: metrics?.get(t.fontName)?.invisible,
 +        family: styles[t.fontName]?.fontFamily,
-+        runs: [{ text: trimmed, x0, x1, spaceBefore: false }],
++        runs: [run],
 +      })
 +    }
++    spaceBefore = /\s$/.test(str)
    }
-   return { page, lines: lines.filter(l => l.text.trim()) }
+-  return { page, lines: lines.filter(l => l.text.trim()) }
++  return { page, lines }
  }
  
 -// Closest standard font to the one used in the PDF.
@@ -1879,6 +2224,7 @@ index 1633915..9934a47 100644
 +      out.push({
 +        resKey: resKey.replace(/^\//, ''),
 +        baseFont,
++        fontFile: desc instanceof PDFDict ? desc.lookup(PDFName.of('FontFile2')) : null,
 +        flags: num('Flags'),
 +        italicAngle: num('ItalicAngle'),
 +        fontWeight: num('FontWeight'),
@@ -1910,15 +2256,15 @@ index 1633915..9934a47 100644
 +
 +  // Parse explicit weight from font name if present (including Korean HWP / ReportDesigner / Yoon / HY codes)
 +  let nameWeight = 0
-+  if (/extrabold|ultrabold|black|heavy|\b[789]00\b|bold|굵게|볼드|-b\b|_b\b|cmbx|h2hdrm|ydiygo3[56]|ydgo1[56]/.test(lower)) {
-+    nameWeight = 700
-+  } else if (/semibold|demibold|\b600\b|견고딕|견명조|h2gtre|h2mjre|ydiygo34|ydgo14/.test(lower)) {
++  if (/semibold|demibold|\b600\b|견고딕|견명조|h2gtre|h2mjre|ydiygo34|ydgo14/.test(lower)) {
 +    nameWeight = 600
++  } else if (/extrabold|ultrabold|black|heavy|\b[789]00\b|bold|굵게|볼드|-b\b|_b\b|cmbx|h2hdrm|ydiygo3[56]|ydgo1[56]/.test(lower)) {
++    nameWeight = 700
 +  } else if (/\bmedium\b|\b500\b|중고딕|중명조|h2gtrm|ydiygo33|ydgo13|-m\b|_m\b/.test(lower)) {
 +    nameWeight = 500
 +  } else if (/regular|normal|book|light|thin|\b[234]00\b|가는|세고딕|ydiygo3[12]|ydgo1[12]|-r\b|_r\b/.test(lower)) {
 +    nameWeight = 400
-+  }
+   }
 +
 +  const descWeight = weight >= 650 ? 700 : weight >= 550 ? 600 : weight >= 450 ? 500 : 0
 +  let w = nameWeight || descWeight || (bold ? 700 : 0)
@@ -1971,7 +2317,7 @@ index 1633915..9934a47 100644
 +  }
 +  if (/malgun|맑은|pretendard|프리텐다드|ibmplex|spoqa|스포카|applesdgothic|산돌|suit|wanted|카카오|토스|line\s*seed/.test(lower)) {
 +    return pickKo4('IBMPlexSansKR')
-   }
++  }
 +  if (/notosans|sourcehansans|본고딕|gothic|고딕/.test(lower) && (hasKoOrHanja || /kr|ko|cjk|kor/.test(lower))) {
 +    return pickKo4('NotoSansKR')
 +  }
@@ -2070,6 +2416,18 @@ index 1633915..9934a47 100644
 +
    const hex = px => '#' + px.map(v => v.toString(16).padStart(2, '0')).join('')
 -  return { bg: hex(hi), fg: hex(lo) }
+-}
+-
+-async function editTextAt(i, x, y) {
+-  const { page, lines } = await textLines(i)
+-  const l = lines.find(l => x >= l.x0 - 2 && x <= l.x1 + 2 && y >= l.y - l.size && y <= l.y + l.size * 0.3)
+-  if (!l) return status('No text there. If this is a scanned page, run OCR first.')
+-  const font = matchFont(page, l), top = l.y - l.size * 1.05, h = l.size * 1.35
+-  const { bg, fg } = sampleColors(i, l.x0, top, l.x1 - l.x0, h)
+-  const cover = { type: 'rect', x: l.x0 - 1, y: top, w: l.x1 - l.x0 + 2, h, color: bg, opacity: 1 }
+-  const text = { type: 'text', x: l.x0, y: l.y - FONTS[font].base * l.size, size: Math.round(l.size * 10) / 10, color: fg, text: l.text.trim(), font }
+-  pages[i].items.push(cover, text)
+-  drawItem(i, cover)
 +  const bg = hex(hi), fg = hex(lo)
 +  const spanLum = max - min
 +  if (spanLum < 22) {
@@ -2488,7 +2846,7 @@ index 1633915..9934a47 100644
 +  const catHit = catalog.find(c =>
 +    (cleanJs && c.baseFont.replace(/^[A-Z]{6}\+/, '') === cleanJs) ||
 +    c.resKey === line.fontName
-+  ) ?? (catalog.length === 1 ? catalog[0] : null)
++  ) ?? (!jsName && catalog.length === 1 ? catalog[0] : null)
 +
 +  const rawName = catHit?.baseFont || jsName || ''
 +  const flags = catHit?.flags ?? 0
@@ -2497,6 +2855,7 @@ index 1633915..9934a47 100644
 +  const italic = Boolean(f.italic || (catHit?.italicAngle && Math.abs(catHit.italicAngle) >= 4))
 +
 +  const isOcrFont =
++    line.invisible ||
 +    /folioocr|glyphlessfont|hiddenhorzocr|tesseract/i.test(rawName) ||
 +    (!rawName && !line.family) ||
 +    (catalog.length > 0 && catalog.every(c => /folioocr|glyphlessfont|hiddenhorzocr/i.test(c.baseFont)))
@@ -2509,7 +2868,9 @@ index 1633915..9934a47 100644
 +  )
 +  const sampleText = line.fullLineText || line.text
 +
-+  const fontKey = matchByFontNameAndStyle({
++  const canonicalName = rawName.replace(/^[A-Z]{6}\+/, '').replace(/-\d+$/, '')
++  const exact = !isOcrFont && Object.keys(ALL_FONTS).find(name => name.toLowerCase() === canonicalName.toLowerCase())
++  const fontKey = exact || matchByFontNameAndStyle({
 +    rawName: isOcrFont ? '' : rawName,
 +    family: isOcrFont ? '' : (line.family ?? ''),
 +    flags: isOcrFont ? 0 : flags,
@@ -2539,13 +2900,15 @@ index 1633915..9934a47 100644
 +    isOcrFont,
 +    contrast: pxInfo.contrast,
 +    rawFontName: rawName,
++    pdfFont: f,
++    fontFile: catHit?.fontFile,
 +  }
 +}
 +
 +// Calibrates exact point size, character tracking (`letterSpacing`), and sub-pixel `(x, y, baseRatio)`
 +// against the loaded replacement FontFace on a 2D canvas so the editor matches the original PDF glyphs 1:1!
 +let metricCanvas = null
-+function calibrateReplacementMetrics(initialText, fontKey, spec, detected, targetLine) {
++function calibrateReplacementMetrics(initialText, fontKey, spec, detected, targetLine, source) {
 +  const fallbackSize = Math.round((detected.nominalSize || targetLine.size || 14) * 2) / 2
 +  if (!initialText || typeof document === 'undefined') {
 +    return { size: fallbackSize, letterSpacing: 0, x: detected.inkLeftPt, y: targetLine.y - spec.base * fallbackSize, baseRatio: spec.base }
@@ -2555,8 +2918,17 @@ index 1633915..9934a47 100644
 +  const weightStr = String(spec.weight || (spec.bold ? 700 : 400))
 +  const styleStr = spec.italic ? 'italic' : 'normal'
 +  const REF = 100
-+  mctx.font = `${styleStr} ${weightStr} ${REF}px ${spec.css}`
++  const css = editFontCss(fontKey, source)
++  mctx.font = `${styleStr} ${weightStr} ${REF}px ${css}`
 +  const mRef = mctx.measureText(initialText)
++  if (!detected.isOcrFont) {
++    const size = targetLine.size
++    const baseRatio = (1.2 + (mRef.fontBoundingBoxAscent - mRef.fontBoundingBoxDescent) / REF) / 2
++    const gaps = [...initialText].length - 1
++    const natural = source && [...initialText].every(source.hasGlyph) ? source.advance(initialText, size) : mRef.width * size / REF
++    const letterSpacing = gaps > 0 ? (targetLine.x1 - targetLine.x0 - natural) / gaps : 0
++    return { size, x: targetLine.x0, y: targetLine.y - size * baseRatio, baseRatio, letterSpacing }
++  }
 +  const refInkH = (mRef.actualBoundingBoxAscent ?? 0) + (mRef.actualBoundingBoxDescent ?? 0)
 +
 +  let exactSize = fallbackSize
@@ -2729,7 +3101,9 @@ index 1633915..9934a47 100644
 +}
 +
 +let ocrBusy = false
-+let editScope = 'partial' // 'partial' (word click + drag slice) | 'line' (full line/cell)
++let editScope = 'partial'
++const scopeLabels = { partial: '단어', sentence: '문장', line: '한 줄' }
++const sentenceSegments = new Intl.Segmenter('ko', { granularity: 'sentence' })
 +
 +// Computes character horizontal bounds using exact pdf.js sub-run coordinates (`line.runs`) when available
 +function computeLineCharBoxes(line) {
@@ -2746,7 +3120,7 @@ index 1633915..9934a47 100644
 +      }
 +      const rChars = [...run.text]
 +      if (!rChars.length) continue
-+      const rWeights = rChars.map(charWeight)
++      const rWeights = run.widths || rChars.map(charWeight)
 +      const rTotal = rWeights.reduce((s, w) => s + w, 0) || 1
 +      const rSpan = Math.max(1, run.x1 - run.x0)
 +      let acc = 0
@@ -2775,11 +3149,14 @@ index 1633915..9934a47 100644
 +}
 +
 +// Isolates the clicked word token in `partial` mode (keeps letter-spaced headings like "가 족 관 계" intact on single click)
-+function isolateWordAtClick(line, clickX) {
-+  const tokens = [...line.text.matchAll(/\S+/g)]
++function isolateAtClick(line, clickX, scope) {
++  if (scope === 'line') return { target: line, boundaryMode: 'line' }
++  const tokens = scope === 'sentence'
++    ? [...sentenceSegments.segment(line.text)].map(({ segment, index }) => ({ 0: segment.trim(), index: index + segment.length - segment.trimStart().length }))
++    : [...line.text.matchAll(/\S+/g)]
 +  if (tokens.length <= 1) return { target: line, boundaryMode: 'line' }
 +  const singleHangulCount = tokens.filter(m => /^[가-힣]$/.test(m[0])).length
-+  if (singleHangulCount >= Math.ceil(tokens.length * 0.65)) return { target: line, boundaryMode: 'line' }
++  if (scope === 'partial' && singleHangulCount >= 3 && singleHangulCount >= Math.ceil(tokens.length * 0.65)) return { target: line, boundaryMode: 'line' }
 +
 +  const cboxes = computeLineCharBoxes(line)
 +  let best = null, bestDist = Infinity
@@ -2810,7 +3187,7 @@ index 1633915..9934a47 100644
 +// Slices exact characters intersecting a user-dragged lasso box `[box.x0 .. box.x1]`
 +function sliceLineByDragBox(line, box) {
 +  const cboxes = computeLineCharBoxes(line)
-+  const picked = cboxes.filter(c => !/\s/.test(c.ch) && c.mid >= box.x0 - 1.5 && c.mid <= box.x1 + 1.5)
++  const picked = cboxes.filter(c => !/\s/.test(c.ch) && c.mid >= box.x0 && c.mid <= box.x1)
 +  if (!picked.length) return null
 +  const i0 = picked[0].idx, i1 = picked[picked.length - 1].idx
 +  const subText = cboxes.slice(i0, i1 + 1).map(c => c.ch).join('').trim()
@@ -2831,17 +3208,10 @@ index 1633915..9934a47 100644
 +    },
 +    boundaryMode: isFull ? 'line' : (atWordLeft && atWordRight ? 'word' : 'slice'),
 +  }
- }
- 
--async function editTextAt(i, x, y) {
--  const { page, lines } = await textLines(i)
--  const l = lines.find(l => x >= l.x0 - 2 && x <= l.x1 + 2 && y >= l.y - l.size && y <= l.y + l.size * 0.3)
--  if (!l) return status('No text there. If this is a scanned page, run OCR first.')
--  const font = matchFont(page, l), top = l.y - l.size * 1.05, h = l.size * 1.35
--  const { bg, fg } = sampleColors(i, l.x0, top, l.x1 - l.x0, h)
--  const cover = { type: 'rect', x: l.x0 - 1, y: top, w: l.x1 - l.x0 + 2, h, color: bg, opacity: 1 }
--  const text = { type: 'text', x: l.x0, y: l.y - FONTS[font].base * l.size, size: Math.round(l.size * 10) / 10, color: fg, text: l.text.trim(), font }
-+async function openInlineEditorForTarget(i, page, targetLine, boundaryMode = 'line') {
++}
++
++async function openInlineEditorForTarget(i, page, targetLine, boundaryMode, request, model) {
++  if (request !== editRequest || pages[i] !== model) return
 +  const hasGarbledCmap = /[\uFFFD\uE000-\uF8FF]/.test(targetLine.text)
 +  const initialText = hasGarbledCmap ? '' : targetLine.text.trim()
 +
@@ -2850,12 +3220,15 @@ index 1633915..9934a47 100644
 +    busyShown = true
 +    showBusy('원본 서체 · 글자 경계 정밀 분석 중…', '클릭/드래그한 문구 영역의 굵기·크기·자간과 배경 잔재를 정밀 보정하고 있습니다.')
 +  }, 110)
-+  let detected, spec, calibrated
++  let detected, spec, calibrated, source
 +  try {
 +    detected = await detectSmartFontAndMetrics(i, page, targetLine, { boundaryMode })
 +    spec = getFontSpec(detected.font)
-+    await ensurePreviewFontFace(detected.font)
-+    calibrated = calibrateReplacementMetrics(initialText, detected.font, spec, detected, targetLine)
++    await Promise.all([ensurePreviewFontFace(detected.font), spec.cjk && ensurePreviewFontFace(spec.cjk)])
++    if (request !== editRequest || pages[i] !== model) return
++    source = !detected.isOcrFont && await sourceFontFor(detected.pdfFont, detected.font, initialText, doc, detected.fontFile)
++    if (request !== editRequest || pages[i] !== model) return
++    calibrated = calibrateReplacementMetrics(initialText, detected.font, spec, detected, targetLine, source)
 +  } finally {
 +    clearTimeout(busyTimer)
 +    if (busyShown) hideBusy()
@@ -2875,26 +3248,20 @@ index 1633915..9934a47 100644
 +    color: detected.fg,
 +    text: initialText,
 +    font: detected.font,
++    sourceFont: source?.key,
 +  }
-   pages[i].items.push(cover, text)
-   drawItem(i, cover)
++  cover.editCover = true
++  draft = { it: text, cover }
    const span = drawItem(i, text).querySelector('span')
-+  $('font').value = detected.font
-+  $('size').value = calibrated.size
-+  if ($('tracking')) $('tracking').value = Number((calibrated.letterSpacing || 0).toFixed(2))
-+  $('color').value = detected.fg
-   span.focus()
+-  span.focus()
++  text.node.classList.add('source-draft')
++  span.style.minWidth = Math.max(1, (targetLine.x1 - targetLine.x0) * zoom) + 'px'
++  span.focus({ preventScroll: true })
    getSelection().selectAllChildren(span)
-   getSelection().collapseToEnd()
+-  getSelection().collapseToEnd()
 -  status('Editing text. Click elsewhere when done.')
-+
-+  const shortLabel = spec.label.split('(')[0].trim()
-+  const modeTag = boundaryMode === 'line' ? '줄/셀' : '부분 구간'
-+  const trackTag = Math.abs(calibrated.letterSpacing) >= 0.05 ? `, 자간 ${calibrated.letterSpacing > 0 ? '+' : ''}${calibrated.letterSpacing.toFixed(1)}pt` : ''
-+  showToast(`✨ ${modeTag} 편집 · 서체 자동 맞춤: ${shortLabel} (${calibrated.size}pt${trackTag})`)
-+  status(hasGarbledCmap
-+    ? `비표준 인코딩 영역 감지 — [${shortLabel}] 서체로 새 문구를 바로 입력하세요.`
-+    : `문구 편집 중 (${modeTag} · ${spec.label}, ${calibrated.size}pt${trackTag}) — 상단 서체·크기·자간도 미세 조절 가능합니다.`)
++  const fontLabel = source ? `원본 서체 ${source.pdfName}` : `대체 서체 ${spec.label}`
++  status(`문구 선택됨 · ${fontLabel} · ${Number(calibrated.size.toFixed(2))}pt · 입력하면 바뀝니다.`)
  }
  
 -// ---------- OCR ----------
@@ -2905,31 +3272,94 @@ index 1633915..9934a47 100644
 -  for (let i = 0; i < pages.length; i++) if (!(await textLines(i)).lines.length) todo.push(i)
 -  if (!todo.length) return status('Every page already has text. OCR is only needed for scans.')
 +async function ensurePageHasTextLines(i) {
-+  let { page, lines } = await textLines(i)
++  let { page, lines } = await textLines(i, true)
 +  if (!lines.length && !ocrBusy) {
 +    status('스캔 이미지 페이지 감지 — 한·영 OCR로 문구와 서체를 자동 인식하고 있습니다…')
 +    await runOcrOnPages([i], false, '스캔 문서 문구 · 서체 자동 인식 중…')
-+    ;({ page, lines } = await textLines(i))
++    ;({ page, lines } = await textLines(i, true))
 +  }
 +  return { page, lines }
 +}
 +
-+async function editTextAt(i, x, y, scope = editScope) {
-+  const { page, lines } = await ensurePageHasTextLines(i)
-+  const l = lines.find(item => x >= item.x0 - 4 && x <= item.x1 + 4 && y >= item.y - item.size * 1.18 && y <= item.y + item.size * 0.45)
++function editTargetAt(lines, x, y, scope) {
++  let closest = null, best = Infinity
++  // When two runs overlap at the same baseline, prefer the last painted one.
++  for (const line of lines) {
++    if (x < line.x0 - 4 || x > line.x1 + 4 || y < line.y - line.size * 1.18 || y > line.y + line.size * 0.45) continue
++    const distance = Math.max(line.x0 - x, 0, x - line.x1) + Math.abs(y - (line.y - line.size * 0.35))
++    if (distance <= best) { closest = line; best = distance }
++  }
++  return closest && isolateAtClick(closest, x, scope)
++}
 +
-+  if (!l) {
++const hoverBox = el('div', { className: 'edit-hover' })
++hoverBox.setAttribute('aria-hidden', 'true')
++let hoverPoint = null, hoverFrame = 0
++function clearTextHover() {
++  hoverPoint = null
++  cancelAnimationFrame(hoverFrame)
++  hoverFrame = 0
++  hoverBox.remove()
++}
++addEventListener('blur', clearTextHover)
++
++function queueTextHover(e, i, layer) {
++  if (!e.isPrimary || e.pointerType === 'touch' || e.buttons || busyDepth ||
++      (tool !== 'edit' && tool !== 'select') || e.target.closest('.item')) {
++    clearTextHover()
++    return
++  }
++  hoverPoint = { i, layer, clientX: e.clientX, clientY: e.clientY }
++  if (!hoverFrame) hoverFrame = requestAnimationFrame(paintTextHover)
++}
++
++async function paintTextHover() {
++  hoverFrame = 0
++  const point = hoverPoint
++  const { i, layer, clientX, clientY } = point
++  // Read the existing text layer only. Scans acquire hover targets after OCR.
++  let content
++  try {
++    content = await textLines(i, true)
++  } catch {
++    if (hoverPoint === point) clearTextHover()
++    return
++  }
++  if (hoverPoint !== point || !layer.isConnected) return
++  const bounds = layer.getBoundingClientRect()
++  const x = (clientX - bounds.left) / zoom, y = (clientY - bounds.top) / zoom
++  const covered = pages[i].items.some(it => it.editCover && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h)
++  const hit = !covered && editTargetAt(content.lines, x, y, editScope)
++  if (!hit) { hoverBox.remove(); return }
++  const { target } = hit
++  Object.assign(hoverBox.style, {
++    left: target.x0 * zoom + 'px', top: (target.y - target.size * 0.94) * zoom + 'px',
++    width: (target.x1 - target.x0) * zoom + 'px', height: target.size * 1.2 * zoom + 'px',
++  })
++  if (hoverBox.parentNode !== layer) layer.prepend(hoverBox)
++}
++
++async function editTextAt(i, x, y, scope = editScope) {
++  select(null)
++  const request = editRequest, model = pages[i]
++  const { page, lines } = await ensurePageHasTextLines(i)
++  if (request !== editRequest || pages[i] !== model) return
++  const hit = editTargetAt(lines, x, y, scope)
++  if (!hit) {
 +    status('클릭한 위치에 인식된 텍스트가 없습니다. 글자 위를 클릭하거나 수정할 글자 구간을 마우스로 드래그해 보세요.')
 +    showToast('클릭한 위치에서 문구를 찾지 못했습니다. 수정할 글자만 드래그하거나 글자 위를 클릭하세요.')
 +    return
 +  }
 +
-+  const { target, boundaryMode } = scope === 'partial' ? isolateWordAtClick(l, x) : { target: l, boundaryMode: 'line' }
-+  await openInlineEditorForTarget(i, page, target, boundaryMode)
++  const { target, boundaryMode } = hit
++  await openInlineEditorForTarget(i, page, target, boundaryMode, request, model)
 +}
 +
 +async function editTextInBox(i, box) {
++  select(null)
++  const request = editRequest, model = pages[i]
 +  const { page, lines } = await ensurePageHasTextLines(i)
++  if (request !== editRequest || pages[i] !== model) return
 +  const cy = (box.y0 + box.y1) * 0.5
 +  const hits = lines.filter(l => {
 +    const lTop = l.y - l.size * 1.1, lBot = l.y + l.size * 0.35
@@ -2942,31 +3372,13 @@ index 1633915..9934a47 100644
 +    return
 +  }
 +
-+  hits.sort((a, b) => Math.abs((a.y - a.size * 0.4) - cy) - Math.abs((b.y - b.size * 0.4) - cy))
-+  const rowY = hits[0].y, rowSize = hits[0].size
-+  const sameRow = hits
-+    .filter(h => Math.abs(h.y - rowY) < rowSize * 0.35)
-+    .sort((a, b) => a.x0 - b.x0)
-+
-+  const mergedLine = sameRow.length === 1
-+    ? sameRow[0]
-+    : {
-+        ...sameRow[0],
-+        runs: sameRow.flatMap((s, idx) => (s.runs ?? [{ text: s.text, x0: s.x0, x1: s.x1 }]).map((r, rIdx) => ({
-+          ...r,
-+          spaceBefore: idx > 0 && rIdx === 0 ? true : r.spaceBefore,
-+        }))),
-+        text: sameRow.map(s => s.text).join(' '),
-+        x0: sameRow[0].x0,
-+        x1: sameRow.at(-1).x1,
-+      }
-+
-+  const sliced = sliceLineByDragBox(mergedLine, box)
++  hits.reverse().sort((a, b) => Math.abs((a.y - a.size * 0.4) - cy) - Math.abs((b.y - b.size * 0.4) - cy))
++  const sliced = sliceLineByDragBox(hits[0], box)
 +  if (!sliced) {
 +    showToast('선택한 범위에서 글자를 추출하지 못했습니다. 조금 더 넓게 드래그해 보세요.')
 +    return
 +  }
-+  await openInlineEditorForTarget(i, page, sliced.target, sliced.boundaryMode)
++  await openInlineEditorForTarget(i, page, sliced.target, sliced.boundaryMode, request, model)
 +}
 +
 +async function stripExistingPageTextForReOcr(pageIdx) {
@@ -3070,7 +3482,12 @@ index 1633915..9934a47 100644
  }
  $('ocr').onclick = ocr
  
-@@ -776,24 +2014,35 @@ function setTool(t) {
+ function setTool(t) {
++  clearTextHover()
++  if (t !== tool) {
++    if (document.activeElement?.isContentEditable) document.activeElement.blur()
++    if (tool === 'edit' || t === 'edit') select(null)
++  }
    tool = t
    document.body.className = 'tool-' + t
    document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t))
@@ -3089,7 +3506,7 @@ index 1633915..9934a47 100644
 -    field: 'Drag a box where the form field goes',
 +    select: '개체를 클릭해 이동/크기 조절하거나 본문 텍스트를 드래그해 복사합니다.',
 +    stamp: '문서 내 원하는 위치를 클릭해 배치하세요 (Esc로 취소)',
-+    edit: '수정할 단어를 클릭하거나, 원하는 글자 범위만 마우스로 드래그하여 부분 수정하세요 (상단 [범위] 버튼으로 한 줄 전체 모드 전환 가능)',
++    edit: `${scopeLabels[editScope]} 선택 · 글자를 클릭하거나 한 줄 안에서 수정할 구간을 드래그하세요.`,
 +    text: '새 텍스트를 입력할 위치를 클릭하세요 (한글·한자·특수문자 자동 서브셋 임베딩)',
 +    note: '메모 주석을 남길 위치를 클릭하세요',
 +    check: '클릭하여 체크(✓) 표시를 찍습니다 (종료: Esc)',
@@ -3101,35 +3518,37 @@ index 1633915..9934a47 100644
    }[t] ?? '')
  }
  document.querySelectorAll('#tools [data-tool]').forEach(b => (b.onclick = () => setTool(b.dataset.tool)))
-+if ($('editScopeBtn')) {
-+  $('editScopeBtn').onclick = () => {
-+    if (tool !== 'edit') setTool('edit')
-+    editScope = editScope === 'partial' ? 'line' : 'partial'
-+    $('editScopeBtn').textContent = editScope === 'partial' ? '범위: 부분·단어' : '범위: 한 줄 전체'
-+    showToast(editScope === 'partial'
-+      ? '✂️ [부분·단어 수정] 모드: 클릭한 단어 또는 드래그한 글자 구간만 수정합니다'
-+      : '📏 [한 줄 전체 수정] 모드: 클릭한 줄(셀) 전체를 한꺼번에 수정합니다')
-+  }
++function setEditScope(scope) {
++  if (!Object.hasOwn(scopeLabels, scope)) return
++  select(null)
++  editScope = scope
++  $('editScope').value = scope
++  setTool('edit')
 +}
++$('editScope').onchange = () => setEditScope($('editScope').value)
++$('editScope').onpointerdown = () => { if (tool !== 'edit') setTool('edit') }
  
 -// Ribbon tabs only change which tool buttons show; CSS reads data-tab.
  function showTab(t) {
    $('tools').dataset.tab = t
    document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t))
-@@ -805,18 +2054,42 @@ $('emptyBlank').onclick = () => $('blank').click()
+@@ -805,18 +2340,49 @@ $('emptyBlank').onclick = () => $('blank').click()
  
  const useStamp = (src, width) => { stamp = { src, width }; setTool('stamp'); $('sigDlg').close() }
  
 -// Color / size / stroke apply to new items and to the selected one.
  const stroke = () => Math.max(0.5, +$('stroke').value || 2)
- $('color').oninput = () => { if (['text', 'ink', 'shape'].includes(sel?.it.type)) { sel.it.color = $('color').value; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
+-$('color').oninput = () => { if (['text', 'ink', 'shape'].includes(sel?.it.type)) { sel.it.color = $('color').value; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
++$('color').oninput = () => { if (['text', 'ink', 'shape'].includes(sel?.it.type)) { commitDraft(sel.i, sel.it); sel.it.color = $('color').value; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
  $('stroke').onchange = () => { if (['ink', 'shape'].includes(sel?.it.type)) { mark(); sel.it.width = stroke(); select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
- $('size').onchange = () => { if (sel?.it.type === 'text') { sel.it.size = +$('size').value || 14; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
+-$('size').onchange = () => { if (sel?.it.type === 'text') { sel.it.size = +$('size').value || 14; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
 -$('font').onchange = () => { if (sel?.it.type === 'text') { sel.it.font = $('font').value; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
 -$('font').replaceChildren(...Object.entries({ Sans: 'Helvetica', 'Sans bold': 'HelveticaBold', Serif: 'TimesRoman', 'Serif bold': 'TimesRomanBold', Mono: 'Courier', 'Mono bold': 'CourierBold' }).map(([label, k]) => el('option', { value: StandardFonts[k], textContent: label })))
++$('size').onchange = () => { if (sel?.it.type === 'text') { commitDraft(sel.i, sel.it); sel.it.size = +$('size').value || 14; select({ ...sel, node: drawItem(sel.i, sel.it) }) } }
 +if ($('tracking')) {
 +  $('tracking').oninput = $('tracking').onchange = () => {
 +    if (sel?.it.type === 'text') {
++      commitDraft(sel.i, sel.it)
 +      sel.it.letterSpacing = +$('tracking').value || 0
 +      const sp = sel.node?.querySelector('span')
 +      if (sp) sp.style.letterSpacing = Math.abs(sel.it.letterSpacing) > 0.005 ? (sel.it.letterSpacing * zoom).toFixed(2) + 'px' : '0px'
@@ -3138,9 +3557,15 @@ index 1633915..9934a47 100644
 +}
 +$('font').onchange = async () => {
 +  const chosen = $('font').value
-+  await ensurePreviewFontFace(chosen)
++  const source = sourceFonts.get(chosen)
++  const fallback = source?.fallback ?? chosen
++  const selection = sel
++  await ensurePreviewFontFace(fallback)
++  if (sel !== selection || $('font').value !== chosen) return
 +  if (sel?.it.type === 'text') {
-+    sel.it.font = chosen
++    commitDraft(sel.i, sel.it)
++    sel.it.font = fallback
++    sel.it.sourceFont = source?.key
 +    select({ ...sel, node: drawItem(sel.i, sel.it) })
 +  }
 +}
@@ -3164,7 +3589,7 @@ index 1633915..9934a47 100644
    if (offset) { copy.x += 10; copy.y += 10 }
    pages[i].items.push(copy)
    select({ i, it: copy, node: drawItem(i, copy) })
-@@ -825,6 +2098,7 @@ function paste(i, it, offset) {
+@@ -825,6 +2391,7 @@ function paste(i, it, offset) {
  
  const LETTERS = { v: 'select', e: 'edit', t: 'text', w: 'whiteout', h: 'highlight', d: 'draw', n: 'note' }
  addEventListener('keydown', e => {
@@ -3172,7 +3597,7 @@ index 1633915..9934a47 100644
    const typing = document.activeElement.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)
    if (e.key === 'Escape') { select(null); setTool('select') }
    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !typing) { mark(); remove(sel.i, sel.it) }
-@@ -840,20 +2114,16 @@ addEventListener('keydown', e => {
+@@ -840,20 +2407,16 @@ addEventListener('keydown', e => {
    if (k === '=' || k === '+') return e.preventDefault(), setZoom(zoom * 1.2)
    if (k === '-') return e.preventDefault(), setZoom(zoom / 1.2)
    if (k === '0') return e.preventDefault(), $('fitWidth').click()
@@ -3193,7 +3618,7 @@ index 1633915..9934a47 100644
  async function find(q) {
    lastQ = q
    hits = []
-@@ -861,9 +2131,7 @@ async function find(q) {
+@@ -861,9 +2424,7 @@ async function find(q) {
    if (q && doc) for (let i = 0; i < pages.length; i++) {
      for (const l of (await textLines(i)).lines) {
        const t = l.text.toLowerCase()
@@ -3204,7 +3629,7 @@ index 1633915..9934a47 100644
        for (let k = t.indexOf(q); k >= 0; k = t.indexOf(q, k + 1))
          hits.push({ i, x: l.x0 + per * k, y: l.y - l.size, w: per * q.length, h: l.size * 1.25 })
      }
-@@ -878,7 +2146,7 @@ function drawHits() {
+@@ -878,7 +2439,7 @@ function drawHits() {
      Object.assign(d.style, { left: h.x * zoom + 'px', top: h.y * zoom + 'px', width: h.w * zoom + 'px', height: h.h * zoom + 'px' })
      $('viewer').children[h.i]?.querySelector('.layer').append(d)
    })
@@ -3213,7 +3638,7 @@ index 1633915..9934a47 100644
  }
  
  function step(d) {
-@@ -898,47 +2166,45 @@ $('q').onsearch = () => go(1)
+@@ -898,47 +2459,45 @@ $('q').onsearch = () => go(1)
  $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1) } }
  
  // ---------- redaction ----------
@@ -3292,7 +3717,7 @@ index 1633915..9934a47 100644
  let incoming = []
  async function loadAnnots() {
    incoming = []
-@@ -954,16 +2220,16 @@ function buildNotes() {
+@@ -954,16 +2513,16 @@ function buildNotes() {
    box.replaceChildren()
    const mine = pages.flatMap((p, i) => p.items.filter(it => it.type === 'note').map(it => ({ i, it })))
    if (!mine.length && !incoming.length) return showSide()
@@ -3313,7 +3738,7 @@ index 1633915..9934a47 100644
      box.append(row)
    }
    showSide()
-@@ -977,7 +2243,7 @@ const toImage = (src, type = 'image/png') => new Promise((res, rej) => {
+@@ -977,7 +2536,7 @@ const toImage = (src, type = 'image/png') => new Promise((res, rej) => {
      c.getContext('2d').drawImage(img, 0, 0)
      res(c.toDataURL(type, 0.92))
    }
@@ -3322,7 +3747,7 @@ index 1633915..9934a47 100644
    img.src = src
  })
  $('image').onclick = () => doc && $('imageFile').click()
-@@ -1004,7 +2270,6 @@ pad.onpointerdown = e => {
+@@ -1004,7 +2563,6 @@ pad.onpointerdown = e => {
    pad.onpointerup = pad.onpointerleave = () => (pad.onpointermove = null)
  }
  
@@ -3330,7 +3755,7 @@ index 1633915..9934a47 100644
  function trim(c) {
    const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height)
    let [x0, y0, x1, y1] = [width, height, 0, 0]
-@@ -1018,7 +2283,7 @@ function trim(c) {
+@@ -1018,7 +2576,7 @@ function trim(c) {
  
  const savedSigs = () => { try { return JSON.parse(localStorage.getItem('folio.sigs')) ?? [] } catch { return [] } }
  function useSig(src) {
@@ -3339,7 +3764,7 @@ index 1633915..9934a47 100644
    useStamp(src, 180)
  }
  
-@@ -1026,7 +2291,7 @@ $('sign').onclick = () => {
+@@ -1026,7 +2584,7 @@ $('sign').onclick = () => {
    if (!doc) return
    clearPad()
    $('saved').replaceChildren(...savedSigs().map(src => {
@@ -3348,7 +3773,7 @@ index 1633915..9934a47 100644
      img.onclick = () => useSig(src)
      img.oncontextmenu = e => { e.preventDefault(); localStorage.setItem('folio.sigs', JSON.stringify(savedSigs().filter(s => s !== src))); img.remove() }
      return img
-@@ -1039,14 +2304,13 @@ $('typedUse').onclick = () => {
+@@ -1039,14 +2597,13 @@ $('typedUse').onclick = () => {
    const text = $('typed').value.trim()
    if (!text) return
    const c = el('canvas', { width: 1200, height: 200 }), g = c.getContext('2d')
@@ -3365,7 +3790,7 @@ index 1633915..9934a47 100644
  $('certSign').onclick = () => $('certFile').click()
  $('certFile').onchange = async e => {
    const f = e.target.files[0]
-@@ -1055,20 +2319,45 @@ $('certFile').onchange = async e => {
+@@ -1055,20 +2612,45 @@ $('certFile').onchange = async e => {
    $('sigDlg').close()
    const { readP12, signPdf } = await import('./sign.js')
    const bytes = new Uint8Array(await f.arrayBuffer())
@@ -3410,17 +3835,17 @@ index 1633915..9934a47 100644
 +  runKorEngOcr: (pageIndices, replace = false) => runOcrOnPages(pageIndices, replace),
 +  editAt: (pageIndex, x, y, scope) => editTextAt(pageIndex, x, y, scope),
 +  editBox: (pageIndex, box) => editTextInBox(pageIndex, box),
-+  setEditScope: s => { editScope = s; if ($('editScopeBtn')) $('editScopeBtn').textContent = s === 'partial' ? '범위: 부분·단어' : '범위: 한 줄 전체' },
++  setEditScope,
 +  matchFontPreview: spec => matchByFontNameAndStyle(spec),
 +  getFontCount: () => Object.keys(ALL_FONTS).length,
 +  getItems: pageIndex => pages[pageIndex]?.items ?? [],
 +  getState: () => ({ hasDoc: !!doc, pageCount: pages.length, name, tool, editScope, selectedFont: $('font').value }),
  }
 diff --git a/src/style.css b/src/style.css
-index 705921b..b50284e 100644
+index 705921b..41ba810 100644
 --- a/src/style.css
 +++ b/src/style.css
-@@ -1,106 +1,540 @@
+@@ -1,150 +1,929 @@
  * { box-sizing: border-box; }
 -/* Follows the system theme. Pages stay white: they are the document. */
 -:root {
@@ -3788,26 +4213,30 @@ index 705921b..b50284e 100644
 +  color: var(--danger-fg);
 +  border-color: var(--danger-fg);
 +}
-+.ribbon button.scope-pill {
-+  flex-direction: row;
++.edit-tools {
++  display: flex;
++  gap: 4px;
++  padding-right: 8px;
++  margin-right: 2px;
++  border-right: 1px solid var(--line);
++}
++.edit-scope {
 +  align-self: center;
-+  min-width: 0;
-+  height: 30px;
-+  padding: 0 10px;
-+  margin: 0 4px 0 -2px;
-+  border-radius: 999px;
-+  border: 1px solid var(--control);
-+  background: var(--bg);
-+  color: var(--accent-fg);
++  display: grid;
++  gap: 2px;
++  color: var(--muted);
 +  font-size: 11px;
-+  font-weight: 700;
++  white-space: nowrap;
 +}
-+body:not(.tool-edit) #editScopeBtn {
-+  opacity: 0.65;
-+}
-+body.tool-edit #editScopeBtn {
-+  border-color: var(--accent);
-+  background: var(--accent-soft);
++.edit-scope select {
++  font: inherit;
++  font-weight: 600;
++  color: var(--fg);
++  background-color: var(--bg);
++  border: 1px solid var(--control);
++  border-radius: 6px;
++  padding: 2px 5px;
++  cursor: pointer;
 +}
 +.sep {
 +  width: 1px;
@@ -4059,9 +4488,10 @@ index 705921b..b50284e 100644
  .textLayer br::selection { background: transparent; }
  .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; user-select: none; }
  .textLayer.selecting .endOfContent { top: 0; }
-@@ -108,43 +542,339 @@ body:not(.tool-select) .textLayer { pointer-events: none; }
+ body:not(.tool-select) .textLayer { pointer-events: none; }
  body:not(.tool-select) .layer { cursor: crosshair; touch-action: none; }
- body.tool-text .layer { cursor: text; }
+-body.tool-text .layer { cursor: text; }
++body.tool-text .layer, body.tool-edit .layer { cursor: text; }
  
 -.item { position: absolute; margin: -3px; padding: 3px; border: 1px dashed transparent; cursor: move; }
 -.item:hover, .item.sel { border-color: var(--accent); }
@@ -4079,6 +4509,40 @@ index 705921b..b50284e 100644
 +.item:hover, .item.sel {
 +  border-color: var(--accent);
 +}
++.item.text-item, .item.edit-cover {
++  margin: 0;
++  padding: 0;
++  border: 0;
++}
++.item.edit-cover { pointer-events: none !important; }
++.text-item.sel {
++  outline: 1px solid var(--accent);
++  outline-offset: 2px;
++}
++.text-item:focus-within {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++}
++.text-item span { user-select: text; caret-color: #1554bd; }
++.text-item span::selection { background: rgb(55 132 250 / 0.32); }
++.source-draft span, .source-draft span::selection { color: transparent !important; }
++.text-grip {
++  display: none;
++  position: absolute;
++  bottom: calc(100% + 3px);
++  left: -3px;
++  width: 23px;
++  height: 21px;
++  padding: 3px;
++  border-radius: 5px 5px 0 0;
++  border-color: var(--accent);
++  color: var(--accent-fg);
++  background: var(--bg);
++  cursor: grab;
++  touch-action: none;
++}
++.text-item.sel .text-grip { display: grid; }
++.text-grip:active { cursor: grabbing; }
 +.item img, .item svg {
 +  display: block;
 +  width: 100%;
@@ -4097,10 +4561,21 @@ index 705921b..b50284e 100644
 +  outline: none;
 +  cursor: text;
 +}
++.edit-hover,
++body:is(.tool-select, .tool-edit) .text-item:not(.sel):not(:focus-within):hover > span {
++  background-color: rgb(55 132 250 / 0.15);
++  box-shadow: inset 0 0 0 1px rgb(55 132 250 / 0.46);
++  border-radius: 3px;
++}
++.edit-hover {
++  position: absolute;
++  pointer-events: none;
++  user-select: none;
++}
 +.edit-lasso {
 +  position: absolute;
-+  border: 1.5px dashed var(--accent);
-+  background: rgba(37, 99, 235, 0.12);
++  border: 1px solid var(--accent);
++  background: rgb(55 132 250 / 0.25);
 +  border-radius: 3px;
 +  pointer-events: none;
 +  z-index: 25;

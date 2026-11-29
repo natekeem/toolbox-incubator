@@ -134,6 +134,9 @@ def main() -> None:
         page.screenshot(path=str(ARTIFACTS / "07_pdf_write_busy_loading_modal.png"))
         frame_loc.locator("#busyOverlay").wait_for(state="hidden", timeout=30000)
         frame_loc.locator(".item span[contenteditable]").first.wait_for(timeout=10000)
+        assert cf.evaluate("() => window.__folioToolBox.getItems(0).length") == 0
+        page.keyboard.press("End")
+        page.keyboard.insert_text("서")
 
         # Verify heading edit has NotoSerifKR AND cover box completely encloses right ')'!
         # Right edge of heading on canvas `c`: '가 족 관 계 증 명 서 ( 상 세 )' at x=310..~815 -> in PDF pt: 20 + 815*0.4667 ≈ 400pt
@@ -150,33 +153,21 @@ def main() -> None:
         # Now test PARTIAL WORD CLICK on '(39세)' inside '여, 1987 (39세)'!
         # On canvas `c` (scale 0.4667, offset 20,30): '여, 1987 (39세)' starts at x=90 (62pt), '(39세)' is around x=235..310 (130..165pt), y=348 (192pt)
         cf.evaluate("() => window.__folioToolBox.editAt(0, 145, 192, 'partial')")
-        page.wait_for_timeout(250)
-        partial_word_check = cf.evaluate(
-            """() => {
-                const items = window.__folioToolBox.getItems(0).filter(it => it.type === 'text');
-                return items.at(-1);
-            }"""
-        )
+        partial_word_check = {"text": cf.evaluate("() => getSelection().toString()")}
         assert "39" in partial_word_check["text"] and "여" not in partial_word_check["text"], (
             f"Expected partial word '(39세)' only, got {partial_word_check}"
         )
 
         # Test DRAG-LASSO SUBSTRING EDIT on ONLY '11월' inside '1986년 11월 06일' (x=560..800 on c -> 281..393pt; '11월' is around 325..360pt, y=120..133pt)
         cf.evaluate("() => window.__folioToolBox.editBox(0, { x0: 325, x1: 358, y0: 115, y1: 135 })")
-        page.wait_for_timeout(250)
-        drag_slice_check = cf.evaluate(
-            """() => {
-                const items = window.__folioToolBox.getItems(0).filter(it => it.type === 'text');
-                return items.at(-1);
-            }"""
-        )
+        drag_slice_check = {"text": cf.evaluate("() => getSelection().toString()")}
         assert "11" in drag_slice_check["text"] and "1986" not in drag_slice_check["text"] and "06" not in drag_slice_check["text"], (
             f"Expected drag-sliced '11월' only, got {drag_slice_check}"
         )
 
         # Test Resume bold '건인티엔에스' bottom cover completeness (y=445 on c -> baseline ~237.6pt, verify cover bottom >= inkBottom + 1pt!)
         cf.evaluate("() => window.__folioToolBox.editAt(0, 95, 234, 'partial')")
-        page.wait_for_timeout(250)
+        page.keyboard.insert_text("편집한 회사명")
         resume_cover_check = cf.evaluate(
             """() => {
                 const items = window.__folioToolBox.getItems(0);
