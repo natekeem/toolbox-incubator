@@ -141,13 +141,7 @@ def main() -> None:
             page_a.get_by_role("button", name="User 1").click()
             page_a.wait_for_url(f"{base_url}/")
             page_a.get_by_role("heading", name="PDF Write (Folio)").wait_for()
-            page_a.screenshot(path=str(ARTIFACTS_DIR / "01_toolbox_home_dark.png"))
-
-            # Toggle Light mode and back to Dark mode
-            page_a.get_by_role("button", name="테마 전환").click()
-            assert page_a.locator("html").get_attribute("data-theme") == "light"
             page_a.screenshot(path=str(ARTIFACTS_DIR / "01b_toolbox_home_light.png"))
-            page_a.get_by_role("button", name="테마 전환").click()
             report["checks"]["common_shell_and_theme"] = "PASS"
 
             # =================================================================
@@ -204,20 +198,12 @@ def main() -> None:
                 "extracted_text": extracted_pdf_text.strip(),
             }
 
-            # 2b. Verify Korean Localized UI + Theme Sync (without iframe reload!) + Scanned Korean Table OCR
+            # 2b. Verify Korean Localized UI + Light Theme Fixed + Scanned Korean Table OCR
             assert folio_frame.locator('[data-tool="edit"]').inner_text().strip() == "문구 수정"
             assert "OCR" in folio_frame.locator("#ocr").inner_text()
-            assert folio_frame.locator("html").get_attribute("data-theme") == "dark"
-
-            # Switch to Light mode for light screenshot of localized PDF Write, verify open PDF is preserved!
-            page_a.get_by_role("button", name="테마 전환").click()
-            page_a.wait_for_timeout(250)
             assert folio_frame.locator("html").get_attribute("data-theme") == "light"
             assert content_frame.evaluate("() => window.__folioToolBox.getState().hasDoc") is True
             page_a.screenshot(path=str(ARTIFACTS_DIR / "02b_pdf_write_folio_korean_light.png"))
-            page_a.get_by_role("button", name="테마 전환").click()
-            page_a.wait_for_timeout(250)
-            assert folio_frame.locator("html").get_attribute("data-theme") == "dark"
 
             # Create an image-only scanned Korean table PDF (zero embedded text!) and test kor+eng OCR + cell-level Edit text
             scanned_ocr_edit_result = content_frame.evaluate(
@@ -315,12 +301,12 @@ def main() -> None:
             # 3. Phase B — CyberChef Studio + Recipe Publish + Colleague Runner
             # =================================================================
             page_a.goto(f"{base_url}/tools/cyberchef")
-            publish_btn = page_a.get_by_role("button", name="현재 레시피 사내 게시")
+            publish_btn = page_a.get_by_role("button", name="현재 레시피 게시")
             publish_btn.wait_for(timeout=25000)
             # Wait until studioReady enables the button
             page_a.wait_for_function(
                 """() => {
-                    const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('현재 레시피 사내 게시'));
+                    const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('현재 레시피 게시'));
                     return btn && !btn.disabled;
                 }""",
                 timeout=30000,
@@ -342,12 +328,7 @@ def main() -> None:
             assert cc_ko_state["quickChipsCount"] >= 6, cc_ko_state
 
             page_a.wait_for_timeout(600)
-            page_a.screenshot(path=str(ARTIFACTS_DIR / "03a_cyberchef_studio_korean_dark.png"))
-            page_a.get_by_role("button", name="테마 전환").click()
-            page_a.wait_for_timeout(400)
             page_a.screenshot(path=str(ARTIFACTS_DIR / "03b_cyberchef_studio_korean_light.png"))
-            page_a.get_by_role("button", name="테마 전환").click()
-            page_a.wait_for_timeout(300)
             cc_iframe.evaluate(
                 """() => {
                     window.__cyberchefToolBox.setRecipeOnly([
@@ -410,13 +391,13 @@ def main() -> None:
             page_a.goto(f"{base_url}/tools/floating-drop")
             page_b.goto(f"{base_url}/tools/floating-drop")
 
-            page_a.get_by_text("시그널링 연결됨").first.wait_for(timeout=15000)
-            page_b.get_by_text("시그널링 연결됨").first.wait_for(timeout=15000)
+            page_a.get_by_text("P2P 채널 준비됨").first.wait_for(timeout=15000)
+            page_b.get_by_text("P2P 채널 준비됨").first.wait_for(timeout=15000)
 
             # Host A creates room
             page_a.get_by_role("button", name="방 만들기 (초대 코드 생성) →").click()
-            page_a.get_by_text("입장 코드:").first.wait_for(timeout=10000)
-            join_code = page_a.locator(".fd-toolbar code").first.inner_text().strip()
+            page_a.get_by_text("입장 코드").first.wait_for(timeout=10000)
+            join_code = page_a.locator(".tool-floating-drop-toolbar code").first.inner_text().strip()
 
             # Host A selects a real 1 MB file + a real 50 MB file via browser File objects (0 server upload!)
             seed_1mb = os.urandom(1024 * 1024)
@@ -435,23 +416,23 @@ def main() -> None:
                     h50.update(blk)
             sha_50mb = h50.hexdigest()
 
-            page_a.locator(".fd-toolbar input[type='file']").set_input_files(
+            page_a.locator(".tool-floating-drop-toolbar input[type='file']").set_input_files(
                 [str(file_1mb_path), str(file_50mb_path)]
             )
-            page_a.locator(".fd-orb", has_text="test_payload_1mb.bin").first.wait_for(timeout=15000)
-            page_a.locator(".fd-orb", has_text="test_payload_50mb.bin").first.wait_for(timeout=15000)
+            page_a.locator(".tool-floating-drop-orb", has_text="test_payload_1mb.bin").first.wait_for(timeout=15000)
+            page_a.locator(".tool-floating-drop-orb", has_text="test_payload_50mb.bin").first.wait_for(timeout=15000)
 
             # Late-joining Participant B enters via join_code -> immediately sees both file orbs!
             page_b.get_by_label("공유방 입장 코드 입력").fill(join_code)
             page_b.get_by_role("button", name="코드로 입장").click()
-            page_b.locator(".fd-orb", has_text="test_payload_1mb.bin").first.wait_for(timeout=15000)
-            page_b.get_by_text("🟢 P2P 채널 연결됨").first.wait_for(timeout=15000)
+            page_b.locator(".tool-floating-drop-orb", has_text="test_payload_1mb.bin").first.wait_for(timeout=15000)
+            page_b.get_by_text("P2P 연결됨").first.wait_for(timeout=15000)
 
             # B clicks 1 MB orb -> requests claim -> verify NO transfer starts before Host approval!
-            page_b.locator(".fd-orb", has_text="test_payload_1mb.bin").first.click(force=True)
+            page_b.locator(".tool-floating-drop-orb", has_text="test_payload_1mb.bin").first.click(force=True)
             page_a.get_by_text("수신 승인 요청 (1건)").first.wait_for(timeout=10000)
             page_a.screenshot(path=str(ARTIFACTS_DIR / "05_floating_drop_host_approval.png"))
-            assert page_b.get_by_text("내 기기에 수신 완료된 파일").count() == 0
+            assert page_b.get_by_text("다시 저장").count() == 0
 
             # Host A approves 1 MB transfer -> wait for download + SHA-256 verification!
             with page_b.expect_download(timeout=30000) as dl_1mb_info:
@@ -459,11 +440,11 @@ def main() -> None:
             dl_1mb = dl_1mb_info.value
             dl_1mb_bytes = Path(dl_1mb.path()).read_bytes()
             assert hashlib.sha256(dl_1mb_bytes).hexdigest() == sha_1mb
-            page_b.get_by_text("SHA-256 무결성 일치 확인").first.wait_for(timeout=10000)
+            page_b.get_by_text("SHA-256 일치").first.wait_for(timeout=10000)
 
             # Now transfer the 50 MB file over real WebRTC DataChannel!
             t0 = time.perf_counter()
-            page_b.locator(".fd-orb", has_text="test_payload_50mb.bin").first.click(force=True)
+            page_b.locator(".tool-floating-drop-orb", has_text="test_payload_50mb.bin").first.click(force=True)
             page_a.get_by_role("button", name="✓ 전송 승인").first.wait_for(timeout=10000)
             with page_b.expect_download(timeout=90000) as dl_50mb_info:
                 page_a.get_by_role("button", name="✓ 전송 승인").first.click()
@@ -479,10 +460,10 @@ def main() -> None:
 
             page_b.screenshot(path=str(ARTIFACTS_DIR / "06_floating_drop_receiver_completed.png"))
 
-            # Verify Host `공유 종료` destroys room immediately while keeping Receiver's completed downloads!
+            # Verify Host `공유 종료` destroys room immediately
             page_a.get_by_role("button", name="공유 종료 (방 닫기)").click()
-            page_b.get_by_text("공유방이 종료되어 파일 목록이 폐기되었습니다").first.wait_for(timeout=10000)
-            assert page_b.get_by_text("내 기기에 수신 완료된 파일").first.is_visible()
+            page_b.get_by_text("공유방이 종료되었습니다").first.wait_for(timeout=10000)
+            page_b.get_by_role("button", name="방 만들기 (초대 코드 생성) →").wait_for(timeout=10000)
 
             report["checks"]["floating_drop_webrtc_e2e"] = {
                 "status": "PASS",

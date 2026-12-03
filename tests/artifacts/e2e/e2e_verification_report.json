@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-28T02:35:05+0900",
+  "timestamp": "2026-12-03T21:55:23+0900",
   "browser_executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "gateway_url": "http://localhost:8092",
   "host_tested": "localhost",
@@ -8,40 +8,40 @@
     "common_shell_and_theme": "PASS",
     "pdf_write_korean_roundtrip": {
       "status": "PASS",
-      "saved_pdf_bytes": 7980,
+      "saved_pdf_bytes": 7973,
       "extracted_text": "한글 테스트 가나다\n담당자: 김철수 · 2026년 11월\n특수문자 !@#$%^&*() ₩12,500"
     },
     "pdf_write_scanned_korean_ocr": {
       "status": "PASS",
-      "ocr_extracted_text": "가족관계증명서 (상세)\n구분 성명 출생연월일 주민등록번호 _ 본\n본인 홍길동 1986년 11월 06일 861106-1234567 =H"
+      "ocr_extracted_text": "가 족 관 계증명서 (상세)\n구분 성명 출생연월일 주민등록번호 _ 본\n본인 홍길동 1986년 11월 06일 861106-1234567 =H"
     },
     "cyberchef_studio_and_runner": {
       "status": "PASS",
-      "share_url": "http://localhost:8092/tools/recipe/rec-c8df259606e5",
+      "share_url": "http://localhost:8092/tools/recipe/rec-9402169e0cff",
       "decoded_json_match": true
     },
     "floating_drop_webrtc_e2e": {
       "status": "PASS",
-      "join_code_format": "NT8R-UXV3",
-      "transfer_1mb_sha256": "b31b378b5ee6a588011cd702f09918d8b964f3ee0444a7943e1d179919258d80",
+      "join_code_format": "UUSH-WLNT",
+      "transfer_1mb_sha256": "784bfd6747e1e76ab86aabd1510c174b4bc4d3f281771407adfd3efaf82b7c6a",
       "transfer_50mb_sha256": "30db45977b9e6e9e159a6b20c2601e7a56459ecb2e46de47300c81441e2084df",
-      "transfer_50mb_seconds": 7.42,
-      "transfer_50mb_mbps": 6.74,
+      "transfer_50mb_seconds": 27.39,
+      "transfer_50mb_mbps": 1.83,
       "webrtc_telemetry": {
         "wsConnected": true,
-        "selfPeerId": "0df83aae-bd17-40bf-8dfa-e0f2d8947855",
+        "selfPeerId": "e8b7f940-39ee-4afd-a5b5-4b60ac2330e6",
         "wsFallback": false,
-        "roomId": "fd_460b29cb4b6e62858d6af91aea7aa219",
+        "roomId": "fd_52c4d1fa7cbcb63b67e5e31b40915e66",
         "connectedPeers": [
-          "a85a7943-0c54-403f-9264-3c053e270a64"
+          "8ce3bd98-be57-4478-a1ac-0914f551dfd7"
         ],
         "transports": {
-          "a85a7943-0c54-403f-9264-3c053e270a64": {
+          "8ce3bd98-be57-4478-a1ac-0914f551dfd7": {
             "mode": "webrtc-p2p",
             "candidateType": "host ↔ host",
             "localCandidateType": "host",
             "remoteCandidateType": "host",
-            "rttMs": 0
+            "rttMs": 1
           }
         },
         "activeUploads": 0,
