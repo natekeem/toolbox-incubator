@@ -1,37 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../auth/AuthContext';
-import { TransferUIAdapter } from './TransferUIAdapter';
+import ToolLayout from '../../components/common/ToolLayout';
+import useToolEvent from '../../hooks/useToolEvent';
+import { TransferUIAdapter, formatBytes, transportLabel } from './floatingDropUtils';
 import FloatingSpace3D, { classifyFileCategory, getFileStyleMeta } from './FloatingSpace3D';
 import './FloatingDrop.css';
 
-function formatBytes(n) {
-  const bytes = Number(n || 0);
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(2)} MB`;
-  return `${(bytes / 1073741824).toFixed(2)} GB`;
-}
+const TOOL_ID = 'floating-drop';
 
-function transportLabel(transport) {
-  if (!transport) return 'P2P 연결 대기';
-  if (transport.mode === 'webrtc-p2p') {
-    return (
-      `WebRTC P2P 직송 (${transport.candidateType || 'host'})` +
-      (transport.rttMs !== null && transport.rttMs !== undefined ? ` · ${transport.rttMs}ms` : '')
-    );
-  }
-  if (transport.mode === 'webrtc-turn') {
-    return `WebRTC TURN 중계 (${transport.candidateType || 'relay'})`;
-  }
-  if (transport.mode === 'ws-relay') {
-    return '⚠️ WebSocket 서버 중계 모드';
-  }
-  return transport.mode;
-}
-
-export default function FloatingDropFeature() {
-  const { theme } = useAuth();
+export default function FloatingDrop() {
+  const { trackToolRun } = useToolEvent(TOOL_ID);
   const [searchParams, setSearchParams] = useSearchParams();
   const roomTokenFromUrl = searchParams.get('room') || '';
 
@@ -483,23 +461,29 @@ export default function FloatingDropFeature() {
   };
 
   return (
-    <div className="fd-shell">
+    <ToolLayout
+      title="Floating Drop"
+      description="초대 룸 기반 WebRTC P2P 직접 파일 전송 (서버 파일 저장 없음)"
+      toolId={TOOL_ID}
+      superWide
+    >
+    <div className="tool-floating-drop-shell">
       <iframe
         ref={engineFrameRef}
         title="PairDrop Signaling & WebRTC Engine"
         src="/pairdrop/engine.html?v=20261128c"
-        style={{ width: 0, height: 0, border: 0, position: 'absolute', visibility: 'hidden' }}
+        className="tool-floating-drop-hidden-frame"
         onLoad={bindAdapter}
       />
 
       {/* 1. Centered Signaling Connection Modal */}
       {!wsConnected && !room ? (
-        <div className="fd-connecting-stage" role="status" aria-live="polite">
-          <div className="fd-connecting-popup">
-            <div className="fd-sonar-wrap" aria-hidden="true">
-              <span className="fd-sonar-ring r1" />
-              <span className="fd-sonar-ring r2" />
-              <span className="fd-sonar-core">
+        <div className="tool-floating-drop-connecting-stage" role="status" aria-live="polite">
+          <div className="tool-floating-drop-connecting-popup">
+            <div className="tool-floating-drop-sonar-wrap" aria-hidden="true">
+              <span className="tool-floating-drop-sonar-ring r1" />
+              <span className="tool-floating-drop-sonar-ring r2" />
+              <span className="tool-floating-drop-sonar-core">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M5 12.55a11 11 0 0 1 14.08 0" />
                   <path d="M1.42 9a16 16 0 0 1 21.16 0" />
@@ -516,23 +500,23 @@ export default function FloatingDropFeature() {
               연결이 완료되면 자동으로 공유 화면이 열립니다.
             </p>
 
-            <div className="fd-connecting-steps">
-              <div className="fd-step-row done">
-                <span className="fd-step-check">✓</span>
+            <div className="tool-floating-drop-connecting-steps">
+              <div className="tool-floating-drop-step-row done">
+                <span className="tool-floating-drop-step-check">✓</span>
                 <span>사내 SSO 사용자 인증 세션 확인 완료</span>
               </div>
-              <div className={`fd-step-row ${engineReady ? 'done' : 'active'}`}>
-                <span className="fd-step-check">{engineReady ? '✓' : '•'}</span>
+              <div className={`tool-floating-drop-step-row ${engineReady ? 'done' : 'active'}`}>
+                <span className="tool-floating-drop-step-check">{engineReady ? '✓' : '•'}</span>
                 <span>PairDrop 로컬 P2P 엔진 초기화 {engineReady ? '완료' : '중…'}</span>
               </div>
-              <div className="fd-step-row active">
-                <span className="fd-step-spinner" />
+              <div className="tool-floating-drop-step-row active">
+                <span className="tool-floating-drop-step-spinner" />
                 <span>실시간 시그널링 서버 핸드셰이크 연결 중…</span>
               </div>
             </div>
 
             {connectSlow && (
-              <div style={{ marginTop: 14 }}>
+              <div className="tool-floating-drop-retry-wrap">
                 <button type="button" className="tb-btn tb-btn-primary" onClick={retrySignalingConnection}>
                   ↻ 연결 다시 시도
                 </button>
@@ -544,29 +528,29 @@ export default function FloatingDropFeature() {
         <>
           {/* Compact Single-Line Dismissible Banner Strip */}
           {(wsFallbackActive || hostReconnectingMsg || bannerError || bannerInfo) && (
-            <div className="fd-status-strip">
+            <div className="tool-floating-drop-status-strip">
               {wsFallbackActive && (
-                <div className="fd-inline-alert warn" role="alert">
+                <div className="tool-floating-drop-inline-alert warn" role="alert">
                   <span>⚠️ <strong>WebSocket 중계 활성:</strong> P2P 불가 시 중계 메모리를 경유할 수 있습니다.</span>
                 </div>
               )}
               {hostReconnectingMsg && (
-                <div className="fd-inline-alert warn" role="alert">
+                <div className="tool-floating-drop-inline-alert warn" role="alert">
                   <span>⏳ {hostReconnectingMsg}</span>
                 </div>
               )}
               {bannerError && (
-                <div className="fd-inline-alert error" role="alert">
+                <div className="tool-floating-drop-inline-alert error" role="alert">
                   <span>⚠️ {bannerError}</span>
-                  <button type="button" className="fd-alert-close" aria-label="알림 닫기" onClick={() => setBannerError('')}>
+                  <button type="button" className="tool-floating-drop-alert-close" aria-label="알림 닫기" onClick={() => setBannerError('')}>
                     ✕
                   </button>
                 </div>
               )}
               {bannerInfo && !bannerError && (
-                <div className="fd-inline-alert ok" role="status">
+                <div className="tool-floating-drop-inline-alert ok" role="status">
                   <span>{bannerInfo}</span>
-                  <button type="button" className="fd-alert-close" aria-label="알림 닫기" onClick={() => setBannerInfo('')}>
+                  <button type="button" className="tool-floating-drop-alert-close" aria-label="알림 닫기" onClick={() => setBannerInfo('')}>
                     ✕
                   </button>
                 </div>
@@ -576,38 +560,38 @@ export default function FloatingDropFeature() {
 
           {/* 2. Refined Apple AirDrop-Inspired Main Waiting / Lobby Screen */}
           {!room ? (
-            <div className="fd-lobby-stage">
-              <div className="fd-lobby-showcase">
-                <div className="fd-lobby-top-badges">
+            <div className="tool-floating-drop-lobby-stage">
+              <div className="tool-floating-drop-lobby-showcase">
+                <div className="tool-floating-drop-lobby-top-badges">
                   <span className="tb-badge ok">🟢 P2P 채널 준비됨 · {selfInfo.displayName || 'SSO 인증됨'}</span>
                   <span className="tb-badge">종단간 WebRTC 직송</span>
                   <span className="tb-badge">서버 파일 저장 0 Byte</span>
                 </div>
 
                 <h1>Floating Drop</h1>
-                <p className="fd-lobby-lead">
+                <p className="tool-floating-drop-lobby-lead">
                   사내 클라우드나 메신저 서버에 파일을 남기지 않고, 브라우저 간 <strong>1:1 암호화 데이터 채널(WebRTC)</strong>로 문서를 즉시 주고받는 프라이빗 공유 데스크입니다.
                 </p>
 
-                <div className="fd-flow-steps" aria-label="P2P 전송 3단계 구조">
-                  <div className="fd-flow-step">
-                    <span className="fd-flow-num">01</span>
+                <div className="tool-floating-drop-flow-steps" aria-label="P2P 전송 3단계 구조">
+                  <div className="tool-floating-drop-flow-step">
+                    <span className="tool-floating-drop-flow-num">01</span>
                     <div>
                       <strong>공유 데스크 개설</strong>
                       <span>일회성 8자리 초대 코드 발급 및 로컬 파일 배치</span>
                     </div>
                   </div>
-                  <div className="fd-flow-arrow" aria-hidden="true">→</div>
-                  <div className="fd-flow-step">
-                    <span className="fd-flow-num">02</span>
+                  <div className="tool-floating-drop-flow-arrow" aria-hidden="true">→</div>
+                  <div className="tool-floating-drop-flow-step">
+                    <span className="tool-floating-drop-flow-num">02</span>
                     <div>
                       <strong>동료 입장 · 카드 탐색</strong>
                       <span>3D 트레이에서 필요한 파일만 골라 받기 요청</span>
                     </div>
                   </div>
-                  <div className="fd-flow-arrow" aria-hidden="true">→</div>
-                  <div className="fd-flow-step">
-                    <span className="fd-flow-num">03</span>
+                  <div className="tool-floating-drop-flow-arrow" aria-hidden="true">→</div>
+                  <div className="tool-floating-drop-flow-step">
+                    <span className="tool-floating-drop-flow-num">03</span>
                     <div>
                       <strong>승인 즉시 P2P 직송</strong>
                       <span>SHA-256 무결성 검증과 함께 기기 간 직접 전달</span>
@@ -616,10 +600,10 @@ export default function FloatingDropFeature() {
                 </div>
               </div>
 
-              <div className="fd-lobby-grid">
-                <section className="fd-action-card host">
-                  <div className="fd-action-head">
-                    <div className="fd-action-icon blue" aria-hidden="true">
+              <div className="tool-floating-drop-lobby-grid">
+                <section className="tool-floating-drop-action-card host">
+                  <div className="tool-floating-drop-action-head">
+                    <div className="tool-floating-drop-action-icon blue" aria-hidden="true">
                       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                         <polyline points="17 8 12 3 7 8" />
@@ -636,7 +620,7 @@ export default function FloatingDropFeature() {
                     </p>
                   </div>
 
-                  <ul className="fd-feature-points">
+                  <ul className="tool-floating-drop-feature-points">
                     <li>최대 500개 문서·미디어 동시 게시 (개별 최대 100MB)</li>
                     <li>건별 승인 기본 적용 · 원클릭 참여자 자동 승인 지원</li>
                     <li>방 닫기 즉시 공유 메타데이터 완전 소멸</li>
@@ -644,9 +628,10 @@ export default function FloatingDropFeature() {
 
                   <button
                     type="button"
-                    className="tb-btn tb-btn-primary fd-cta-btn"
+                    className="tb-btn tb-btn-primary tool-floating-drop-cta-btn"
                     onClick={() => {
                       setBannerError('');
+                      trackToolRun();
                       adapterRef.current?.createRoom();
                     }}
                   >
@@ -654,9 +639,9 @@ export default function FloatingDropFeature() {
                   </button>
                 </section>
 
-                <section className="fd-action-card guest">
-                  <div className="fd-action-head">
-                    <div className="fd-action-icon indigo" aria-hidden="true">
+                <section className="tool-floating-drop-action-card guest">
+                  <div className="tool-floating-drop-action-head">
+                    <div className="tool-floating-drop-action-icon indigo" aria-hidden="true">
                       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
                         <polyline points="10 17 15 12 10 7" />
@@ -673,15 +658,15 @@ export default function FloatingDropFeature() {
                     </p>
                   </div>
 
-                  <form onSubmit={handleJoinByCode} className="fd-join-form">
+                  <form onSubmit={handleJoinByCode} className="tool-floating-drop-join-form">
                     <input
                       aria-label="공유방 입장 코드 입력"
                       value={joinCodeInput}
                       onChange={(e) => setJoinCodeInput(e.target.value)}
                       placeholder="ABCD-1234 또는 초대 링크 입력"
-                      className="fd-code-input"
+                      className="tool-floating-drop-code-input"
                     />
-                    <button type="submit" className="tb-btn tb-btn-primary fd-join-btn" disabled={!joinCodeInput.trim()}>
+                    <button type="submit" className="tb-btn tb-btn-primary tool-floating-drop-join-btn" disabled={!joinCodeInput.trim()}>
                       코드로 입장
                     </button>
                   </form>
@@ -690,16 +675,16 @@ export default function FloatingDropFeature() {
             </div>
           ) : (
             /* 3. Active Share Room — Fitted to Single Screen Without Page Scroll! */
-            <div className="fd-room-workspace">
-              <section className="fd-toolbar" aria-label="공유방 제어 및 초대 정보">
-                <div className="fd-toolbar-left">
+            <div className="tool-floating-drop-room-workspace">
+              <section className="tool-floating-drop-toolbar" aria-label="공유방 제어 및 초대 정보">
+                <div className="tool-floating-drop-toolbar-left">
                   <span className="tb-badge ok">{isHost ? '방장 (호스트)' : '참여자'}</span>
-                  <span className="fd-room-code-label">
+                  <span className="tool-floating-drop-room-code-label">
                     입장 코드 <code>{room.joinCode}</code>
                   </span>
                   <button
                     type="button"
-                    className="tb-btn fd-sm-btn"
+                    className="tb-btn tool-floating-drop-sm-btn"
                     onClick={() => {
                       navigator.clipboard?.writeText(inviteUrl);
                       setBannerInfo('보안 초대 URL이 클립보드에 복사되었습니다.');
@@ -712,11 +697,11 @@ export default function FloatingDropFeature() {
                   </span>
                 </div>
 
-                <div className="fd-toolbar-right">
+                <div className="tool-floating-drop-toolbar-right">
                   {isHost && (
                     <>
                       <label
-                        className="fd-auto-approve"
+                        className="tool-floating-drop-auto-approve"
                         title="켜면 초대 코드로 입장한 동료의 파일 요청을 별도 확인 없이 즉시 승인합니다."
                       >
                         <input
@@ -738,7 +723,7 @@ export default function FloatingDropFeature() {
                       />
                       <button
                         type="button"
-                        className="tb-btn fd-sm-btn"
+                        className="tb-btn tool-floating-drop-sm-btn"
                         disabled={!room.files?.length}
                         onClick={() => {
                           setBannerError('');
@@ -749,14 +734,14 @@ export default function FloatingDropFeature() {
                       </button>
                       <button
                         type="button"
-                        className="tb-btn tb-btn-primary fd-sm-btn"
+                        className="tb-btn tb-btn-primary tool-floating-drop-sm-btn"
                         onClick={() => fileInputRef.current?.click()}
                       >
                         ＋ 전송할 파일 선택
                       </button>
                       <button
                         type="button"
-                        className="tb-btn tb-btn-danger fd-sm-btn"
+                        className="tb-btn tb-btn-danger tool-floating-drop-sm-btn"
                         onClick={() => adapterRef.current?.closeRoom()}
                       >
                         공유 종료 (방 닫기)
@@ -767,7 +752,7 @@ export default function FloatingDropFeature() {
                   {!isHost && (
                     <button
                       type="button"
-                      className="tb-btn fd-sm-btn"
+                      className="tb-btn tool-floating-drop-sm-btn"
                       onClick={() => {
                         adapterRef.current?.leaveRoom();
                         setRoom(null);
@@ -785,26 +770,26 @@ export default function FloatingDropFeature() {
 
               {/* Compact Host Approval Strip when claims arrive */}
               {isHost && pendingClaims.length > 0 && (
-                <div className="fd-approval-bar" role="region" aria-label="전송 승인 대기 요청">
-                  <div className="fd-approval-head">
+                <div className="tool-floating-drop-approval-bar" role="region" aria-label="전송 승인 대기 요청">
+                  <div className="tool-floating-drop-approval-head">
                     <strong>🔔 수신 승인 요청 ({pendingClaims.length}건)</strong>
                     {pendingClaims.length > 1 && (
-                      <button type="button" className="tb-btn tb-btn-primary fd-xs-btn" onClick={handleApproveAllClaims}>
+                      <button type="button" className="tb-btn tb-btn-primary tool-floating-drop-xs-btn" onClick={handleApproveAllClaims}>
                         ✓ 전체 일괄 승인
                       </button>
                     )}
                   </div>
-                  <div className="fd-approval-scroll">
+                  <div className="tool-floating-drop-approval-scroll">
                     {pendingClaims.map((claim) => (
-                      <div key={claim.claimId} className="fd-approval-row">
-                        <span className="fd-approval-text">
+                      <div key={claim.claimId} className="tool-floating-drop-approval-row">
+                        <span className="tool-floating-drop-approval-text">
                           <strong>{claim.requesterName}</strong> → <strong title={claim.fileName}>{claim.fileName}</strong> ({formatBytes(claim.fileSize)})
                         </span>
-                        <span className="fd-approval-btns">
-                          <button type="button" className="tb-btn tb-btn-primary fd-xs-btn" onClick={() => handleDecision(claim, true)}>
+                        <span className="tool-floating-drop-approval-btns">
+                          <button type="button" className="tb-btn tb-btn-primary tool-floating-drop-xs-btn" onClick={() => handleDecision(claim, true)}>
                             ✓ 전송 승인
                           </button>
-                          <button type="button" className="tb-btn tb-btn-danger fd-xs-btn" onClick={() => handleDecision(claim, false)}>
+                          <button type="button" className="tb-btn tb-btn-danger tool-floating-drop-xs-btn" onClick={() => handleDecision(claim, false)}>
                             거절
                           </button>
                         </span>
@@ -816,7 +801,6 @@ export default function FloatingDropFeature() {
 
               {/* 3D Studio Desk & Cover Flow Stage */}
               <FloatingSpace3D
-                theme={theme}
                 isHost={isHost}
                 wsFallbackActive={wsFallbackActive}
                 dragging={dragging}
@@ -839,15 +823,15 @@ export default function FloatingDropFeature() {
               />
 
               {/* Bottom Fixed-Height Split Grid: Compact Finder Table (Left) + Scrollable Transfer Log (Right) */}
-              <div className="fd-bottom-grid">
-                <section className="tb-card fd-files-panel">
-                  <div className="fd-panel-header">
+              <div className="tool-floating-drop-bottom-grid">
+                <section className="tb-card tool-floating-drop-files-panel">
+                  <div className="tool-floating-drop-panel-header">
                     <h2>
                       공유 파일 목록 ({filteredListFiles.length}
                       {filteredListFiles.length !== (room.files?.length || 0) ? ` / 전체 ${room.files?.length || 0}` : ''}개)
                     </h2>
 
-                    <div className="fd-panel-tools">
+                    <div className="tool-floating-drop-panel-tools">
                       {(room.files?.length || 0) > 3 && (
                         <input
                           type="search"
@@ -855,11 +839,11 @@ export default function FloatingDropFeature() {
                           onChange={(e) => setFileQuery(e.target.value)}
                           placeholder="파일명 검색…"
                           aria-label="공유 파일 검색"
-                          className="fd-file-search"
+                          className="tool-floating-drop-file-search"
                         />
                       )}
                       {!isHost && filteredListFiles.length > 1 && (
-                        <button type="button" className="tb-btn fd-xs-btn" onClick={handleRequestAllVisible}>
+                        <button type="button" className="tb-btn tool-floating-drop-xs-btn" onClick={handleRequestAllVisible}>
                           전체 받기 요청
                         </button>
                       )}
@@ -867,13 +851,13 @@ export default function FloatingDropFeature() {
                   </div>
 
                   {filteredListFiles.length === 0 ? (
-                    <div className="fd-empty-list">
+                    <div className="tool-floating-drop-empty-list">
                       {(room.files?.length || 0) === 0
                         ? '아직 올려둔 파일이 없습니다. 위 트레이에 파일을 끌어다 놓거나 [＋ 전송할 파일 선택]을 눌러 추가하세요.'
                         : '검색 조건에 맞는 파일이 없습니다.'}
                     </div>
                   ) : (
-                    <div className="fd-file-scroll" role="list">
+                    <div className="tool-floating-drop-file-scroll" role="list">
                       {filteredListFiles.map((f, idx) => {
                         const st = fileStatusMap[f.fileId];
                         const meta = getFileStyleMeta(f.name);
@@ -885,7 +869,7 @@ export default function FloatingDropFeature() {
                           <div
                             key={f.fileId}
                             role="listitem"
-                            className={`fd-orb fd-file-row ${isFocused ? 'focused' : ''} ${!isHost ? 'interactive' : ''}`}
+                            className={`tool-floating-drop-orb tool-floating-drop-file-row ${isFocused ? 'focused' : ''} ${!isHost ? 'interactive' : ''}`}
                             onClick={(e) => {
                               if (e.target.closest('button')) return;
                               if (!isHost) {
@@ -895,22 +879,22 @@ export default function FloatingDropFeature() {
                               }
                             }}
                           >
-                            <span className="fd-row-idx">{idx + 1}</span>
-                            <span className="fd-row-ext" style={{ '--ext-color': meta.hex }} aria-hidden="true">
+                            <span className="tool-floating-drop-row-idx">{idx + 1}</span>
+                            <span className="tool-floating-drop-row-ext" aria-hidden="true">
                               {meta.badge}
                             </span>
 
-                            <span className="fd-row-title" title={f.name}>
+                            <span className="tool-floating-drop-row-title" title={f.name}>
                               {f.name}
                             </span>
 
-                            <span className="fd-row-size">{formatBytes(f.size)}</span>
+                            <span className="tool-floating-drop-row-size">{formatBytes(f.size)}</span>
 
-                            <span className="fd-row-action">
+                            <span className="tool-floating-drop-row-action">
                               {!isHost ? (
                                 <button
                                   type="button"
-                                  className="tb-btn tb-btn-primary fd-row-btn"
+                                  className="tb-btn tb-btn-primary tool-floating-drop-row-btn"
                                   disabled={busy}
                                   onClick={() => handleOrbAction(f)}
                                 >
@@ -927,7 +911,7 @@ export default function FloatingDropFeature() {
                               ) : (
                                 <button
                                   type="button"
-                                  className="fd-row-del"
+                                  className="tool-floating-drop-row-del"
                                   aria-label={`${f.name} 목록에서 제거`}
                                   title="목록에서 제거"
                                   onClick={() => handleRemoveHostFile(f.fileId)}
@@ -943,36 +927,36 @@ export default function FloatingDropFeature() {
                   )}
                 </section>
 
-                <section className="tb-card fd-transfer-panel">
-                  <div className="fd-panel-header">
+                <section className="tb-card tool-floating-drop-transfer-panel">
+                  <div className="tool-floating-drop-panel-header">
                     <h2>
                       실시간 전송 상태 및 연결 경로
                       {activeTransferList.length > 0 && ` (${activeTransferList.length})`}
                     </h2>
-                    <span className="fd-license-tag" title="services/pairdrop/LICENSE (GPL-3.0-only)">
+                    <span className="tool-floating-drop-license-tag" title="services/pairdrop/LICENSE (GPL-3.0-only)">
                       PairDrop P2P · 372814cf
                     </span>
                   </div>
 
                   {activeTransferList.length === 0 && completedDownloads.length === 0 ? (
-                    <div className="fd-empty-list">
+                    <div className="tool-floating-drop-empty-list">
                       아직 시작된 파일 전송이 없습니다. 동료가 요청하고 호스트가 승인하면 실시간 P2P 진행률이 여기에 기록됩니다.
                     </div>
                   ) : (
-                    <div className="fd-transfer-scroll">
+                    <div className="tool-floating-drop-transfer-scroll">
                       {completedDownloads.length > 0 && (
-                        <div className="fd-completed-strip">
+                        <div className="tool-floating-drop-completed-strip">
                           {completedDownloads.map((d) => (
-                            <a key={d.claimId} href={d.blobUrl} download={d.fileName} className="fd-completed-pill">
+                            <a key={d.claimId} href={d.blobUrl} download={d.fileName} className="tool-floating-drop-completed-pill">
                               💾 {d.fileName} ({formatBytes(d.fileSize)}) 다시 저장
                             </a>
                           ))}
                         </div>
                       )}
                       {activeTransferList.map((t) => (
-                        <div key={t.claimId} className="fd-transfer-row">
-                          <div className="fd-transfer-top">
-                            <strong className="fd-transfer-name" title={t.fileName || t.fileId}>
+                        <div key={t.claimId} className="tool-floating-drop-transfer-row">
+                          <div className="tool-floating-drop-transfer-top">
+                            <strong className="tool-floating-drop-transfer-name" title={t.fileName || t.fileId}>
                               {t.fileName || t.fileId}
                             </strong>
                             <span
@@ -995,7 +979,7 @@ export default function FloatingDropFeature() {
                             </span>
                           </div>
 
-                          <div className="fd-transfer-meta">
+                          <div className="tool-floating-drop-transfer-meta">
                             {transportLabel(t.transport)}
                             {t.totalBytes > 0 && (
                               <> · {formatBytes(t.bytesTransferred || 0)} / {formatBytes(t.totalBytes)}</>
@@ -1003,17 +987,9 @@ export default function FloatingDropFeature() {
                             {t.sha256Verified && ' · SHA-256 일치 ✓'}
                           </div>
 
-                          <div
-                            className="fd-progress-track"
-                            role="progressbar"
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={t.percent || 0}
-                          >
-                            <span className="fd-progress-fill" style={{ width: `${t.percent || 0}%` }} />
-                          </div>
+                          <progress className="tool-floating-drop-progress" max={100} value={t.percent || 0} aria-label="전송 진행률" />
 
-                          {t.error && <div className="fd-transfer-err">{t.error}</div>}
+                          {t.error && <div className="tool-floating-drop-transfer-err">{t.error}</div>}
                         </div>
                       ))}
                     </div>
@@ -1025,5 +1001,6 @@ export default function FloatingDropFeature() {
         </>
       )}
     </div>
+    </ToolLayout>
   );
 }

@@ -1,0 +1,18 @@
+/* PDF Write (Folio) tool-specific styles — light theme only */
+.tool-pdf-write-root {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--tb-content-offset));
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tool-pdf-write-frame {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  display: block;
+  background: var(--card-background);
+}

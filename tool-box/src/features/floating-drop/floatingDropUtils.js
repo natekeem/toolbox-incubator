@@ -73,3 +73,28 @@ export class TransferUIAdapter {
     this.engine?.respondToClaim(claim, approved);
   }
 }
+
+export function formatBytes(n) {
+  const bytes = Number(n || 0);
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(2)} MB`;
+  return `${(bytes / 1073741824).toFixed(2)} GB`;
+}
+
+export function transportLabel(transport) {
+  if (!transport) return 'P2P 연결 대기';
+  if (transport.mode === 'webrtc-p2p') {
+    return (
+      `WebRTC P2P 직송 (${transport.candidateType || 'host'})` +
+      (transport.rttMs !== null && transport.rttMs !== undefined ? ` · ${transport.rttMs}ms` : '')
+    );
+  }
+  if (transport.mode === 'webrtc-turn') {
+    return `WebRTC TURN 중계 (${transport.candidateType || 'relay'})`;
+  }
+  if (transport.mode === 'ws-relay') {
+    return '⚠️ WebSocket 서버 중계 모드';
+  }
+  return transport.mode;
+}

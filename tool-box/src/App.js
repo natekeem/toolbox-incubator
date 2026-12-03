@@ -1,12 +1,13 @@
+// DEV HARNESS — 중앙 라우트 테이블 (정적 import, lazy 없음 — 이식 대상 App.js에 4개 라우트만 등록)
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, ProtectedRoute } from './auth/AuthContext';
 import ToolBoxHeader from './components/ToolBoxHeader';
 import ToolBoxHome, { LoginPage } from './pages/ToolBoxHome';
-import PdfWriteFeature from './features/pdf-write/PdfWriteFeature';
-import CyberChefStudioFeature from './features/cyberchef/CyberChefStudioFeature';
-import RecipeRunnerPage from './features/cyberchef/RecipeRunnerPage';
-import FloatingDropFeature from './features/floating-drop/FloatingDropFeature';
+import PdfWrite from './features/pdf-write/PdfWrite';
+import CyberChef from './features/cyberchef/CyberChef';
+import RecipeRunner from './features/cyberchef/RecipeRunner';
+import FloatingDrop from './features/floating-drop/FloatingDrop';
 
 export default function App() {
   return (
@@ -28,7 +29,7 @@ export default function App() {
               path="/tools/pdf-write"
               element={
                 <ProtectedRoute>
-                  <PdfWriteFeature />
+                  <PdfWrite />
                 </ProtectedRoute>
               }
             />
@@ -36,7 +37,7 @@ export default function App() {
               path="/tools/cyberchef"
               element={
                 <ProtectedRoute>
-                  <CyberChefStudioFeature />
+                  <CyberChef />
                 </ProtectedRoute>
               }
             />
@@ -44,7 +45,7 @@ export default function App() {
               path="/tools/recipe/:recipeId"
               element={
                 <ProtectedRoute>
-                  <RecipeRunnerPage />
+                  <RecipeRunner />
                 </ProtectedRoute>
               }
             />
@@ -52,7 +53,7 @@ export default function App() {
               path="/tools/floating-drop"
               element={
                 <ProtectedRoute>
-                  <FloatingDropFeature />
+                  <FloatingDrop />
                 </ProtectedRoute>
               }
             />

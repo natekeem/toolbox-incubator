@@ -1,9 +1,10 @@
+// DEV HARNESS — 이식 시 복사 대상이 아님 (이식 대상 ToolBox의 공통 헤더 사용)
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
 export default function ToolBoxHeader() {
-  const { user, tools, devAuthEnabled, devAccounts, loginDevAccount, logout, theme, toggleTheme } = useAuth();
+  const { user, tools, devAuthEnabled, devAccounts, loginDevAccount, logout } = useAuth();
   const location = useLocation();
 
   return (
@@ -14,18 +15,19 @@ export default function ToolBoxHeader() {
       </Link>
 
       {user && (
-        <nav className="tb-nav" aria-label="사내 도구 탐색">
+        <nav className="tb-nav" aria-label="도구 탐색">
           <Link to="/" className={`tb-nav-link ${location.pathname === '/' ? 'active' : ''}`}>
             홈
           </Link>
           {tools
-            .filter((t) => t.enabled)
+            .filter((t) => t.status === 'active' || t.enabled)
             .map((t) => {
+              const id = t.tool_id || t.slug;
               const active =
                 location.pathname.startsWith(t.route_path) ||
-                (t.slug === 'cyberchef' && location.pathname.startsWith('/tools/recipe/'));
+                (id === 'cyberchef' && location.pathname.startsWith('/tools/recipe/'));
               return (
-                <Link key={t.slug} to={t.route_path} className={`tb-nav-link ${active ? 'active' : ''}`}>
+                <Link key={id} to={t.route_path} className={`tb-nav-link ${active ? 'active' : ''}`}>
                   <span aria-hidden="true">{t.icon}</span>
                   <span>{t.name}</span>
                 </Link>
@@ -35,16 +37,6 @@ export default function ToolBoxHeader() {
       )}
 
       <div className="tb-header-right">
-        <button
-          type="button"
-          className="tb-btn"
-          onClick={toggleTheme}
-          title="라이트 / 다크 테마 전환"
-          aria-label="테마 전환"
-        >
-          {theme === 'dark' ? '☀️ 라이트' : '🌙 다크'}
-        </button>
-
         {user ? (
           <>
             {devAuthEnabled && devAccounts.length > 0 ? (

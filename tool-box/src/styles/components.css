@@ -5,11 +5,57 @@
 }
 
 .tb-app-shell:has(.tb-iframe-stage),
-.tb-app-shell:has(.fd-shell) {
+.tb-app-shell:has(.tool-floating-drop-shell) {
   height: 100vh;
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
+}
+
+.tool-layout {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.tool-layout-wide {
+  max-width: 1360px;
+}
+
+.tool-layout-super-wide {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  height: calc(100vh - var(--tb-content-offset));
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tool-layout-header {
+  margin-bottom: 16px;
+}
+
+.tool-layout-title {
+  margin: 0 0 4px;
+  font-size: 22px;
+  letter-spacing: -0.3px;
+}
+
+.tool-layout-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.tool-layout-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .tb-header {

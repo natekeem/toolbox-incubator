@@ -2,8 +2,20 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
-  publicDir: false, // static /tool-integrations/* are served through the authenticated FastAPI/Nginx gateway!
+  plugins: [react({ include: /\.(js|jsx)$/ })],
+  esbuild: {
+    loader: 'jsx',
+    include: /src\/.*\.js$/,
+    exclude: [],
+  },
+  optimizeDeps: {
+    esbuildOptions: {
+      loader: {
+        '.js': 'jsx',
+      },
+    },
+  },
+  publicDir: false, // static /tool-integrations/* are served through the authenticated FastAPI/Nginx gateway
   server: {
     host: '127.0.0.1',
     port: 5173,

@@ -344,7 +344,7 @@ function computeShingledOffset(absRel) {
 }
 
 export default function FloatingSpace3D({
-  theme = 'dark',
+  /* light theme fixed */
   isHost,
   wsFallbackActive,
   dragging,
@@ -409,7 +409,6 @@ export default function FloatingSpace3D({
   }, [fileStatusMap]);
 
   const liveRef = useRef({
-    theme,
     isHost,
     stageFiles,
     focusedIndex,
@@ -420,15 +419,14 @@ export default function FloatingSpace3D({
 
   useEffect(() => {
     liveRef.current = {
-      theme,
-      isHost,
+        isHost,
       stageFiles,
       focusedIndex,
       fileStatusMap,
       activeTransfer,
       dragging,
     };
-  }, [theme, isHost, stageFiles, focusedIndex, fileStatusMap, activeTransfer, dragging]);
+  }, [isHost, stageFiles, focusedIndex, fileStatusMap, activeTransfer, dragging]);
 
   useEffect(() => {
     const hostEl = canvasHostRef.current;
@@ -469,7 +467,7 @@ export default function FloatingSpace3D({
     const floorTexLight = buildStudioFloorTexture(true);
     const floorTexDark = buildStudioFloorTexture(false);
     const floorMat = new THREE.MeshBasicMaterial({
-      map: liveRef.current.theme === 'light' ? floorTexLight : floorTexDark,
+      map: 'light' === 'light' ? floorTexLight : floorTexDark,
       transparent: true,
       depthWrite: false,
       toneMapped: false,
@@ -478,7 +476,7 @@ export default function FloatingSpace3D({
     floorMesh.rotation.x = -Math.PI * 0.5;
     floorMesh.position.set(0, -1.16, -0.35);
     scene.add(floorMesh);
-    let currentFloorTheme = liveRef.current.theme;
+    let currentFloorTheme = 'light';
 
     const cardWidth = 1.60;
     const cardHeight = 2.10;
@@ -648,12 +646,12 @@ export default function FloatingSpace3D({
       const damp = 1 - Math.exp(-dt * 12);
 
       const st = liveRef.current;
-      const isLight = st.theme === 'light';
+      const isLight = 'light' === 'light';
 
-      if (currentFloorTheme !== st.theme) {
+      if (currentFloorTheme !== 'light') {
         floorMat.map = isLight ? floorTexLight : floorTexDark;
         floorMat.needsUpdate = true;
-        currentFloorTheme = st.theme;
+        currentFloorTheme = 'light';
       }
       floorMat.opacity = st.dragging ? 1.0 : 0.92;
 
@@ -716,7 +714,7 @@ export default function FloatingSpace3D({
         const targetScale = rel === 0 ? 1.04 : Math.max(0.78, 0.94 - absRel * 0.018);
 
         let entry = cardMeshMap.get(f.fileId);
-        const tex = getOrCreateTexture(f, st.theme);
+        const tex = getOrCreateTexture(f, 'light');
 
         if (!entry) {
           const group = new THREE.Group();
@@ -743,13 +741,13 @@ export default function FloatingSpace3D({
           shadow.position.set(targetX, -1.14, targetZ);
 
           cardsGroup.add(group, shadow);
-          entry = { group, mesh, edgeMat, faceMat, shadow, themeKey: st.theme };
+          entry = { group, mesh, edgeMat, faceMat, shadow, themeKey: 'light' };
           cardMeshMap.set(f.fileId, entry);
-        } else if (entry.themeKey !== st.theme) {
+        } else if (entry.themeKey !== 'light') {
           entry.faceMat.map = tex;
           entry.faceMat.needsUpdate = true;
           entry.edgeMat.color.setHex(isLight ? 0xcbd5e1 : 0x3b4f74);
-          entry.themeKey = st.theme;
+          entry.themeKey = 'light';
         }
 
         // Gentle depth shading across overlapping stacked sheets so each document boundary reads crisply!
@@ -827,7 +825,7 @@ export default function FloatingSpace3D({
   return (
     <section
       ref={stageRef}
-      className={`fd-space fd-studio-stage ${dragging ? 'dragging' : ''}`}
+      className={`tool-floating-drop-space tool-floating-drop-studio-stage ${dragging ? 'dragging' : ''}`}
       aria-label="3D 스튜디오 파일 트레이"
       onDragEnter={(e) => {
         if (!isHost) return;
@@ -851,10 +849,10 @@ export default function FloatingSpace3D({
         }
       }}
     >
-      <div ref={canvasHostRef} className="fd-studio-canvas" aria-hidden="true" />
+      <div ref={canvasHostRef} className="tool-floating-drop-studio-canvas" aria-hidden="true" />
 
-      <div className="fd-studio-topbar">
-        <div className="fd-stack-tabs" role="tablist" aria-label="파일 유형 스택 필터">
+      <div className="tool-floating-drop-studio-topbar">
+        <div className="tool-floating-drop-stack-tabs" role="tablist" aria-label="파일 유형 스택 필터">
           {['전체', '문서', '미디어', '데이터', '압축·기타'].map((cat) => {
             const cnt = categoryCounts[cat] || 0;
             if (cat !== '전체' && cnt === 0) return null;
@@ -864,7 +862,7 @@ export default function FloatingSpace3D({
                 type="button"
                 role="tab"
                 aria-selected={activeCategory === cat}
-                className={`fd-stack-tab ${activeCategory === cat ? 'active' : ''}`}
+                className={`tool-floating-drop-stack-tab ${activeCategory === cat ? 'active' : ''}`}
                 onClick={() => onCategoryChange?.(cat)}
               >
                 <span>{cat}</span>
@@ -874,24 +872,24 @@ export default function FloatingSpace3D({
           })}
         </div>
 
-        <div className="fd-peer-strip" aria-label="연결된 기기 상태">
-          <div className="fd-device-pill self">
-            <span className="fd-dot self" />
+        <div className="tool-floating-drop-peer-strip" aria-label="연결된 기기 상태">
+          <div className="tool-floating-drop-device-pill self">
+            <span className="tool-floating-drop-dot self" />
             <span>{selfInfo?.displayName || '내 기기'}</span>
             <small>{isHost ? '호스트' : '나'}</small>
           </div>
           {otherMembers.slice(0, 3).map((m) => {
             const connected = Boolean(peerChannels?.[m.peerId]?.connected);
             return (
-              <div key={m.peerId} className={`fd-device-pill ${connected ? 'connected' : ''}`}>
-                <span className={`fd-dot ${connected ? 'online' : 'pending'}`} />
+              <div key={m.peerId} className={`tool-floating-drop-device-pill ${connected ? 'connected' : ''}`}>
+                <span className={`tool-floating-drop-dot ${connected ? 'online' : 'pending'}`} />
                 <span>{m.displayName}</span>
                 <small>{connected ? 'P2P 연결됨' : '연결 대기'}</small>
               </div>
             );
           })}
           {otherMembers.length > 3 && (
-            <div className="fd-device-pill">
+            <div className="tool-floating-drop-device-pill">
               <span>외 {otherMembers.length - 3}명 ({connectedPeersCount}명 연결)</span>
             </div>
           )}
@@ -899,14 +897,14 @@ export default function FloatingSpace3D({
       </div>
 
       {files.length === 0 && (
-        <div className="fd-studio-empty">
+        <div className="tool-floating-drop-studio-empty">
           <div
-            className={`fd-studio-empty-card ${isHost ? 'clickable' : ''}`}
+            className={`tool-floating-drop-studio-empty-card ${isHost ? 'clickable' : ''}`}
             onClick={() => {
               if (isHost) onOpenFilePicker?.();
             }}
           >
-            <div className="fd-empty-emblem" aria-hidden="true">
+            <div className="tool-floating-drop-empty-emblem" aria-hidden="true">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
@@ -925,7 +923,7 @@ export default function FloatingSpace3D({
             {isHost && (
               <button
                 type="button"
-                className="tb-btn tb-btn-primary fd-empty-cta"
+                className="tb-btn tb-btn-primary tool-floating-drop-empty-cta"
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenFilePicker?.();
@@ -939,23 +937,23 @@ export default function FloatingSpace3D({
       )}
 
       {focusedFile && (
-        <div className="fd-studio-dock">
-          <div className="fd-dock-nav">
+        <div className="tool-floating-drop-studio-dock">
+          <div className="tool-floating-drop-dock-nav">
             <button
               type="button"
-              className="fd-dock-arrow"
+              className="tool-floating-drop-dock-arrow"
               disabled={focusedIndex <= 0}
               onClick={() => stepFocus(-1)}
               aria-label="이전 파일 보기"
             >
               ‹
             </button>
-            <span className="fd-dock-counter">
+            <span className="tool-floating-drop-dock-counter">
               {focusedIndex + 1} / {stageFiles.length}
             </span>
             <button
               type="button"
-              className="fd-dock-arrow"
+              className="tool-floating-drop-dock-arrow"
               disabled={focusedIndex >= stageFiles.length - 1}
               onClick={() => stepFocus(1)}
               aria-label="다음 파일 보기"
@@ -964,11 +962,11 @@ export default function FloatingSpace3D({
             </button>
           </div>
 
-          <div className="fd-dock-meta">
-            <span className="fd-ext-chip" style={{ background: focusedMeta?.hex || '#2563eb' }}>
+          <div className="tool-floating-drop-dock-meta">
+            <span className="tool-floating-drop-ext-chip" >
               {focusedMeta?.badge}
             </span>
-            <div className="fd-dock-titles">
+            <div className="tool-floating-drop-dock-titles">
               <strong title={focusedFile.name}>{focusedFile.name}</strong>
               <span>
                 {formatBytes(focusedFile.size)}
@@ -980,7 +978,7 @@ export default function FloatingSpace3D({
           {stageFiles.length > 2 && (
             <input
               type="range"
-              className="fd-dock-scrubber"
+              className="tool-floating-drop-dock-scrubber"
               aria-label="3D 카드 빠르게 넘기기"
               min={0}
               max={stageFiles.length - 1}
@@ -992,11 +990,11 @@ export default function FloatingSpace3D({
             />
           )}
 
-          <div className="fd-dock-actions">
+          <div className="tool-floating-drop-dock-actions">
             {!isHost ? (
               <button
                 type="button"
-                className="tb-btn tb-btn-primary fd-dock-btn"
+                className="tb-btn tb-btn-primary tool-floating-drop-dock-btn"
                 disabled={
                   focusedStatus &&
                   ['awaiting-approval', 'approved', 'queued', 'connecting', 'transferring'].includes(focusedStatus.status)
@@ -1014,7 +1012,7 @@ export default function FloatingSpace3D({
             ) : (
               <button
                 type="button"
-                className="tb-btn fd-dock-btn"
+                className="tb-btn tool-floating-drop-dock-btn"
                 onClick={() => onRemoveFile?.(focusedFile.fileId)}
               >
                 트레이에서 빼기
@@ -1025,7 +1023,7 @@ export default function FloatingSpace3D({
       )}
 
       {!webglReady && files.length > 0 && (
-        <div className="fd-studio-fallback-note">기본 카드 뷰 모드</div>
+        <div className="tool-floating-drop-studio-fallback-note">기본 카드 뷰 모드</div>
       )}
     </section>
   );

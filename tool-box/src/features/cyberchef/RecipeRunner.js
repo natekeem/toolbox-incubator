@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { apiClient } from '../../api/client';
+import recipeApi from '../../api/recipeApi';
+import ToolLayout from '../../components/common/ToolLayout';
+import useToolEvent from '../../hooks/useToolEvent';
 import './CyberChef.css';
 
-export default function RecipeRunnerPage() {
+const TOOL_ID = 'cyberchef';
+
+export default function RecipeRunner() {
+  const { trackToolRun } = useToolEvent(TOOL_ID);
   const { recipeId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const pinnedParam = searchParams.get('v');
@@ -17,18 +22,17 @@ export default function RecipeRunnerPage() {
   const [loading, setLoading] = useState(true);
 
   const [inputText, setInputText] = useState('');
-  const [localFile, setLocalFile] = useState(null); // { name, size, buffer }
+  const [localFile, setLocalFile] = useState(null);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState('');
-  const [result, setResult] = useState(null); // { output, byteLength, bytesBase64, durationMs }
+  const [result, setResult] = useState(null);
   const [copiedMsg, setCopiedMsg] = useState('');
 
   const fetchDetail = useCallback(async () => {
     setLoading(true);
     setLoadError('');
     try {
-      const qs = pinnedParam ? `?v=${encodeURIComponent(pinnedParam)}` : '';
-      const data = await apiClient.get(`/api/recipes/${encodeURIComponent(recipeId)}${qs}`);
+      const data = await recipeApi.getRecipeDetail(recipeId, pinnedParam);
       setRecipe(data);
     } catch (e) {
       setLoadError(e.message);
@@ -75,6 +79,7 @@ export default function RecipeRunnerPage() {
       const payload = localFile ? localFile.buffer.slice(0) : inputText;
       const out = await bridge.bakeInBrowser(recipe.recipe_json, payload);
       setResult(out);
+      trackToolRun();
     } catch (err) {
       setRunError(err.message || String(err));
       setResult(null);
@@ -111,13 +116,17 @@ export default function RecipeRunnerPage() {
   };
 
   return (
-    <div className="tb-container">
-      {/* Hidden same-origin official CyberChef engine frame for genuine browser-local Worker execution */}
+    <ToolLayout
+      title="CyberChef 공유 레시피 실행"
+      description="브라우저 로컬 워커에서 공유된 레시피를 안전하게 실행합니다. 입력 데이터는 서버로 전송되지 않습니다."
+      toolId={TOOL_ID}
+      wide
+    >
       <iframe
         ref={runnerFrameRef}
         title="CyberChef Local Worker Engine"
         src="/tool-integrations/cyberchef/index.html?runner=1"
-        style={{ width: 0, height: 0, border: 0, position: 'absolute', visibility: 'hidden' }}
+        className="tool-cyberchef-hidden-frame"
         onLoad={() => {
           if (runnerFrameRef.current?.contentWindow?.__cyberchefToolBox?.isReady()) {
             setEngineReady(true);
@@ -137,9 +146,9 @@ export default function RecipeRunnerPage() {
       {!loading && recipe && (
         <>
           <div className="tb-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+            <div className="tool-cyberchef-row-start">
               <div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                <div className="tool-cyberchef-row-gap">
                   <span className="tb-badge ok">브라우저 로컬 실행 · 서버 입력 전송 없음</span>
                   <span className="tb-badge">{recipe.category}</span>
                   <span className="tb-badge">
@@ -148,16 +157,16 @@ export default function RecipeRunnerPage() {
                       : `최신 게시 버전 v${recipe.version}`}
                   </span>
                 </div>
-                <h1 style={{ margin: '0 0 6px', fontSize: 22 }}>{recipe.title}</h1>
-                <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+                <h2 className="tool-cyberchef-runner-title">{recipe.title}</h2>
+                <p className="tool-cyberchef-runner-desc">
                   {recipe.description || '입력 데이터를 넣고 변환 실행을 누르면 브라우저 내에서 즉시 결과를 반환합니다.'}
                 </p>
-                <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-secondary)' }}>
+                <div className="tool-cyberchef-runner-author">
                   게시자: <strong>{recipe.author_name}</strong> ({recipe.author_dept})
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="tool-cyberchef-row-gap">
                 {recipe.versions?.length > 1 && (
                   <select
                     aria-label="레시피 실행 버전 선택"
@@ -190,31 +199,31 @@ export default function RecipeRunnerPage() {
             </div>
 
             {copiedMsg && (
-              <div className="tb-alert ok" style={{ marginTop: 12, marginBottom: 0 }}>
+              <div className="tb-alert ok tool-cyberchef-alert-copied">
                 {copiedMsg} (URL에는 입력 데이터가 절대 포함되지 않습니다)
               </div>
             )}
 
-            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
+            <div className="tool-cyberchef-runner-pipeline">
+              <div className="tool-cyberchef-runner-pipeline-label">
                 실행 파이프라인 ({recipe.step_count}단계):
               </div>
-              <div className="cc-op-chain">
+              <div className="tool-cyberchef-op-chain">
                 {recipe.recipe_json.map((step, idx) => (
                   <React.Fragment key={idx}>
-                    {idx > 0 && <span style={{ color: 'var(--text-secondary)' }}>→</span>}
-                    <span className="cc-op-pill">{step.op}</span>
+                    {idx > 0 && <span className="tool-cyberchef-op-arrow">→</span>}
+                    <span className="tool-cyberchef-op-pill">{step.op}</span>
                   </React.Fragment>
                 ))}
               </div>
             </div>
           </div>
 
-          <div className="cc-runner-grid">
+          <div className="tool-cyberchef-runner-grid">
             <section className="tb-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
-                <h2 style={{ margin: 0, fontSize: 16 }}>1. 간편 입력</h2>
-                <div style={{ display: 'flex', gap: 6 }}>
+              <div className="tool-cyberchef-runner-card-head">
+                <h2 className="tool-cyberchef-runner-card-title">1. 간편 입력</h2>
+                <div className="tool-cyberchef-row-gap">
                   <input ref={fileInputRef} type="file" hidden onChange={handlePickFile} />
                   <button type="button" className="tb-btn" onClick={() => fileInputRef.current?.click()}>
                     📂 로컬 파일 선택
@@ -237,32 +246,24 @@ export default function RecipeRunnerPage() {
               </div>
 
               {localFile ? (
-                <div
-                  style={{
-                    padding: 16,
-                    borderRadius: 10,
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--card-elevated)',
-                    marginBottom: 12,
-                  }}
-                >
+                <div className="tool-cyberchef-local-file">
                   <strong>선택된 로컬 파일:</strong> {localFile.name} ({localFile.size.toLocaleString()} bytes)
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  <div className="tool-cyberchef-local-file-hint">
                     파일 바이트는 브라우저 메모리에서만 읽히며 서버로 업로드되지 않습니다.
                   </div>
                 </div>
               ) : (
                 <textarea
                   aria-label="변환할 입력 데이터"
-                  className="cc-io-box"
+                  className="tool-cyberchef-io-box"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder="변환할 문자열을 붙여넣거나 상단의 [로컬 파일 선택]을 클릭하세요."
                 />
               )}
 
-              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              <div className="tool-cyberchef-runner-footer">
+                <span className="tool-cyberchef-desc">
                   {engineReady ? '🟢 CyberChef 로컬 워커 준비 완료' : '⏳ CyberChef 로컬 워커 로딩 중…'}
                 </span>
                 <button
@@ -277,16 +278,16 @@ export default function RecipeRunnerPage() {
             </section>
 
             <section className="tb-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
-                <h2 style={{ margin: 0, fontSize: 16 }}>
+              <div className="tool-cyberchef-runner-card-head">
+                <h2 className="tool-cyberchef-runner-card-title">
                   2. 변환 결과
                   {result && (
-                    <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--text-secondary)', marginLeft: 8 }}>
+                    <span className="tool-cyberchef-runner-stats">
                       ({result.byteLength.toLocaleString()} bytes · {result.durationMs} ms)
                     </span>
                   )}
                 </h2>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="tool-cyberchef-row-gap">
                   <button
                     type="button"
                     className="tb-btn"
@@ -305,7 +306,7 @@ export default function RecipeRunnerPage() {
 
               <textarea
                 aria-label="변환 결과 출력"
-                className="cc-io-box"
+                className="tool-cyberchef-io-box"
                 readOnly
                 value={result ? result.output : ''}
                 placeholder="변환 실행을 클릭하면 결과가 여기에 표시됩니다."
@@ -314,6 +315,6 @@ export default function RecipeRunnerPage() {
           </div>
         </>
       )}
-    </div>
+    </ToolLayout>
   );
 }
