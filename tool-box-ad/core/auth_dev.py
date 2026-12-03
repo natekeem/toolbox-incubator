@@ -1,15 +1,10 @@
-"""Tool Box SSO / JWT Session & Internal Service Assertion Module.
+"""DEV HARNESS AUTH MODULE — 이식 시 이식 대상 ToolBox의 실제 인증 모듈로 교체합니다.
 
-In corporate production:
-- Validates corporate OIDC/AD JWT Bearer token or HttpOnly SSO session cookie (`tb_session`).
-- Exposes `/api/auth/verify` for Nginx `auth_request` so static `/tool-integrations/*`
-  and `/pairdrop/*` WebSocket upgrades cannot bypass SSO.
-- Signs short-lived HMAC-SHA256 `X-ToolBox-Assertion` headers for downstream services
-  (such as the standalone GPL-3.0 PairDrop Node service).
-
-In local verification (`TOOLBOX_DEV_AUTH=1`, never enabled when `TOOLBOX_ENV=production`):
-- Allows switching between realistic test employee sessions via signed HttpOnly cookies,
-  and strictly returns `401 Unauthorized` when logged out.
+Security invariants:
+- No hardcoded fallback secrets: TOOLBOX_AUTH_SECRET and PAIRDROP_ASSERTION_SECRET
+  must be provided via environment variables (>= 32 chars), otherwise startup/call fails
+  with RuntimeError.
+- Test personas use obvious placeholder identities (`user1@example.com`, `admin@example.com`).
 """
 from __future__ import annotations
 
@@ -22,6 +17,8 @@ import time
 from typing import Any, Dict, Optional
 
 from fastapi import Cookie, Header, HTTPException, Request
+
+from core.config import is_dev_auth_enabled
 
 SESSION_COOKIE_NAME = "tb_session"
 
@@ -50,13 +47,6 @@ DEV_EMPLOYEES: Dict[str, Dict[str, str]] = {
 }
 
 
-def is_dev_auth_enabled() -> bool:
-    env = os.environ.get("TOOLBOX_ENV", "development").lower()
-    if env == "production":
-        return False
-    return os.environ.get("TOOLBOX_DEV_AUTH", "1") == "1"
-
-
 def _session_secret() -> bytes:
     secret = os.environ.get("TOOLBOX_AUTH_SECRET", "").strip()
     if not secret:
@@ -73,6 +63,12 @@ def _assertion_secret() -> bytes:
     if len(secret) < 32:
         raise RuntimeError("PAIRDROP_ASSERTION_SECRET must be at least 32 characters")
     return secret.encode("utf-8")
+
+
+def validate_required_secrets() -> None:
+    """Fail-fast check invoked at application startup."""
+    _session_secret()
+    _assertion_secret()
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -192,3 +188,17 @@ def require_admin_user(user: Dict[str, str]) -> Dict[str, str]:
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="관리자 권한이 필요합니다.")
     return user
+
+
+__all__ = [
+    "DEV_EMPLOYEES",
+    "SESSION_COOKIE_NAME",
+    "create_pairdrop_assertion",
+    "create_session_token",
+    "extract_user_from_raw",
+    "get_current_user",
+    "get_optional_user",
+    "is_dev_auth_enabled",
+    "require_admin_user",
+    "validate_required_secrets",
+]

@@ -13,31 +13,25 @@ import re
 import uuid
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 from fastapi import HTTPException
 
-from db import get_db, utc_now_iso
+from core.db import execute_insert, execute_query, execute_update, utc_now_iso
+from core.stats import record_complete
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 UPSTREAM_OP_CONFIG = ROOT_DIR / "upstreams" / "CyberChef" / "src" / "core" / "config" / "OperationConfig.json"
 BUNDLED_OP_NAMES = Path(__file__).resolve().parent / "allowed_cyberchef_ops.json"
 
 MAX_RECIPE_STEPS = 30
 MAX_RECIPE_JSON_BYTES = 65536
 
-# Operations forbidden in published corporate recipes (external network exfiltration / arbitrary script risk)
 BLOCKED_OPERATIONS: Set[str] = {
-    "HTTP request",
-    "DNS over HTTPS",
-    "JavaScript Beautify",  # safe, wait: keep JavaScript Beautify allowed; remove from blocked!
-}
-BLOCKED_OPERATIONS = {
     "HTTP request",
     "DNS over HTTPS",
 }
 
-# Operations whose key/passphrase arguments MUST NOT be hardcoded in shared recipes
 SECRET_BEARING_OPERATIONS: Set[str] = {
     "AES Decrypt",
     "AES Encrypt",
@@ -103,17 +97,14 @@ def load_allowed_operations() -> Set[str]:
 
 
 def _extract_nonempty_secret_arg(op_name: str, args: List[Any]) -> Optional[str]:
-    """Detects non-empty key/password values inside secret-bearing operations."""
     if op_name not in SECRET_BEARING_OPERATIONS:
         return None
     for idx, arg in enumerate(args):
         if isinstance(arg, dict):
-            # CyberChef toggleString ingredient: {"option": "UTF8"|"Hex"|..., "string": "..."}
             val = str(arg.get("string") or "").strip()
             if val:
                 return f"'{op_name}' 연산의 키/비밀번호 인자(#{idx + 1})에 고정 비밀값이 들어 있습니다. 비밀키를 비운 상태로만 저장하거나 개인 작업대에서만 사용하세요."
         elif isinstance(arg, str) and idx == 0 and len(arg.strip()) > 0:
-            # First string argument in JWT Sign/Verify, Fernet, PGP passphrase, RSA key, etc.
             return f"'{op_name}' 연산에 고정 키/암호 문자열이 포함되어 있습니다."
     return None
 
@@ -171,7 +162,7 @@ def validate_recipe_payload(raw_body: Dict[str, Any], require_non_empty: bool = 
         if op_name in BLOCKED_OPERATIONS:
             raise HTTPException(
                 status_code=400,
-                detail=f"보안 정책상 외부 네트워크 요청 연산('{op_name}')은 사내 공유 레시피에 포함할 수 없습니다.",
+                detail=f"보안 정책상 외부 네트워크 요청 연산('{op_name}')은 공유 레시피에 포함할 수 없습니다.",
             )
 
         if allowed_ops and op_name not in allowed_ops:
@@ -195,7 +186,6 @@ def validate_recipe_payload(raw_body: Dict[str, Any], require_non_empty: bool = 
             clean_step["breakpoint"] = True
         sanitized.append(clean_step)
 
-    # Also scan title/description for accidentally pasted input URLs or tokens
     meta_issues = _scan_strings(
         {"title": raw_body.get("title", ""), "description": raw_body.get("description", "")},
         "metadata",
@@ -206,8 +196,8 @@ def validate_recipe_payload(raw_body: Dict[str, Any], require_non_empty: bool = 
     return sanitized
 
 
-def _row_to_recipe(row: Any, include_recipe_json: bool = True) -> Dict[str, Any]:
-    data = {
+def _row_to_recipe(row: Dict[str, Any], include_recipe_json: bool = True) -> Dict[str, Any]:
+    data: Dict[str, Any] = {
         "id": row["id"],
         "title": row["title"],
         "description": row["description"] or "",
@@ -221,7 +211,7 @@ def _row_to_recipe(row: Any, include_recipe_json: bool = True) -> Dict[str, Any]
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
-    steps = json.loads(row["recipe_json"])
+    steps = json.loads(row["recipe_json"]) if isinstance(row["recipe_json"], str) else row["recipe_json"]
     data["step_count"] = len(steps)
     data["operations_summary"] = [s.get("op", "") for s in steps[:6]]
     if include_recipe_json:
@@ -232,21 +222,18 @@ def _row_to_recipe(row: Any, include_recipe_json: bool = True) -> Dict[str, Any]
 def list_recipes_for_user(user: Dict[str, str]) -> List[Dict[str, Any]]:
     uid = user["id"]
     is_admin = user.get("role") == "admin"
-    with get_db() as conn:
-        if is_admin:
-            rows = conn.execute(
-                "SELECT * FROM toolbox_recipes ORDER BY updated_at DESC"
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT * FROM toolbox_recipes
-                WHERE author_id = ?
-                   OR (status = 'published' AND visibility = 'authenticated')
-                ORDER BY updated_at DESC
-                """,
-                (uid,),
-            ).fetchall()
+    if is_admin:
+        rows = execute_query("SELECT * FROM toolbox_recipes ORDER BY updated_at DESC")
+    else:
+        rows = execute_query(
+            """
+            SELECT * FROM toolbox_recipes
+            WHERE author_id = ?
+               OR (status = 'published' AND visibility = 'authenticated')
+            ORDER BY updated_at DESC
+            """,
+            (uid,),
+        )
     return [_row_to_recipe(r, include_recipe_json=True) for r in rows]
 
 
@@ -268,50 +255,53 @@ def create_recipe(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str, A
     now = utc_now_iso()
     raw_json = json.dumps(clean_steps, ensure_ascii=False)
 
-    with get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO toolbox_recipes (
-              id, title, description, category, author_id, author_name, author_dept,
-              recipe_json, status, visibility, version, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-            """,
-            (
-                recipe_id,
-                title,
-                description,
-                category,
-                user["id"],
-                user["name"],
-                user.get("dept", ""),
-                raw_json,
-                status,
-                visibility,
-                now,
-                now,
-            ),
-        )
-        conn.execute(
-            """
-            INSERT INTO toolbox_recipe_versions (
-              recipe_id, version, title, description, category, recipe_json,
-              editor_id, editor_name, change_note, created_at
-            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                recipe_id,
-                title,
-                description,
-                category,
-                raw_json,
-                user["id"],
-                user["name"],
-                str(raw_body.get("change_note") or "최초 생성")[:255],
-                now,
-            ),
-        )
-        row = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-    return _row_to_recipe(row, include_recipe_json=True)
+    execute_insert(
+        """
+        INSERT INTO toolbox_recipes (
+          id, title, description, category, author_id, author_name, author_dept,
+          recipe_json, status, visibility, version, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        """,
+        (
+            recipe_id,
+            title,
+            description,
+            category,
+            user["id"],
+            user["name"],
+            user.get("dept", ""),
+            raw_json,
+            status,
+            visibility,
+            now,
+            now,
+        ),
+    )
+    execute_insert(
+        """
+        INSERT INTO toolbox_recipe_versions (
+          recipe_id, version, title, description, category, recipe_json,
+          editor_id, editor_name, change_note, created_at
+        ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            recipe_id,
+            title,
+            description,
+            category,
+            raw_json,
+            user["id"],
+            user["name"],
+            str(raw_body.get("change_note") or "최초 생성")[:255],
+            now,
+        ),
+    )
+
+    if status == "published":
+        record_complete(user, "cyberchef")
+
+    rows = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    return _row_to_recipe(rows[0], include_recipe_json=True)
 
 
 def get_recipe_detail(
@@ -319,136 +309,141 @@ def get_recipe_detail(
     user: Dict[str, str],
     pinned_version: Optional[int] = None,
 ) -> Dict[str, Any]:
-    with get_db() as conn:
-        row = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="요청한 레시피를 찾을 수 없습니다.")
+    rows = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="요청한 레시피를 찾을 수 없습니다.")
+    row = rows[0]
 
-        is_owner = row["author_id"] == user["id"]
-        is_admin = user.get("role") == "admin"
+    is_owner = row["author_id"] == user["id"]
+    is_admin = user.get("role") == "admin"
+    if not is_owner and not is_admin:
+        if row["status"] != "published" or row["visibility"] != "authenticated":
+            raise HTTPException(status_code=403, detail="비공개이거나 비활성화된 레시피입니다.")
 
-        if not is_owner and not is_admin:
-            if row["status"] != "published" or row["visibility"] != "authenticated":
-                raise HTTPException(status_code=403, detail="비공개이거나 비활성화된 레시피입니다.")
+    versions = execute_query(
+        """
+        SELECT version, title, description, category, editor_id, editor_name, change_note, created_at
+        FROM toolbox_recipe_versions
+        WHERE recipe_id = ?
+        ORDER BY version DESC
+        """,
+        (recipe_id,),
+    )
 
-        versions = conn.execute(
-            """
-            SELECT version, title, description, category, editor_id, editor_name, change_note, created_at
-            FROM toolbox_recipe_versions
-            WHERE recipe_id = ?
-            ORDER BY version DESC
-            """,
-            (recipe_id,),
-        ).fetchall()
+    result = _row_to_recipe(row, include_recipe_json=True)
+    result["latest_version"] = row["version"]
+    result["versions"] = versions
 
-        result = _row_to_recipe(row, include_recipe_json=True)
-        result["latest_version"] = row["version"]
-        result["versions"] = [dict(v) for v in versions]
+    if pinned_version is not None:
+        vrows = execute_query(
+            "SELECT * FROM toolbox_recipe_versions WHERE recipe_id = ? AND version = ?",
+            (recipe_id, pinned_version),
+        )
+        if not vrows:
+            raise HTTPException(status_code=404, detail=f"버전 v{pinned_version} 이력을 찾을 수 없습니다.")
+        vrow = vrows[0]
+        steps = json.loads(vrow["recipe_json"]) if isinstance(vrow["recipe_json"], str) else vrow["recipe_json"]
+        result["version"] = vrow["version"]
+        result["pinned_version"] = vrow["version"]
+        result["title"] = vrow["title"]
+        result["description"] = vrow["description"] or ""
+        result["category"] = vrow["category"]
+        result["recipe_json"] = steps
+        result["step_count"] = len(steps)
+        result["operations_summary"] = [s.get("op", "") for s in steps[:6]]
 
-        if pinned_version is not None:
-            vrow = conn.execute(
-                "SELECT * FROM toolbox_recipe_versions WHERE recipe_id = ? AND version = ?",
-                (recipe_id, pinned_version),
-            ).fetchone()
-            if not vrow:
-                raise HTTPException(status_code=404, detail=f"버전 v{pinned_version} 이력을 찾을 수 없습니다.")
-            steps = json.loads(vrow["recipe_json"])
-            result["version"] = vrow["version"]
-            result["pinned_version"] = vrow["version"]
-            result["title"] = vrow["title"]
-            result["description"] = vrow["description"] or ""
-            result["category"] = vrow["category"]
-            result["recipe_json"] = steps
-            result["step_count"] = len(steps)
-            result["operations_summary"] = [s.get("op", "") for s in steps[:6]]
-
-        return result
+    return result
 
 
 def update_recipe(recipe_id: str, raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str, Any]:
-    with get_db() as conn:
-        row = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
-        if row["author_id"] != user["id"] and user.get("role") != "admin":
-            raise HTTPException(status_code=403, detail="작성자 또는 관리자만 수정할 수 있습니다.")
+    rows = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
+    row = rows[0]
+    if row["author_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="작성자 또는 관리자만 수정할 수 있습니다.")
 
-        title = str(raw_body.get("title") or row["title"]).strip()
-        if not title or len(title) > 150:
-            raise HTTPException(status_code=400, detail="레시피 제목은 1~150자 이내로 입력해 주세요.")
-        description = str(
-            raw_body["description"] if "description" in raw_body else (row["description"] or "")
-        ).strip()[:2000]
-        category = str(raw_body.get("category") or row["category"]).strip()[:64] or "General"
-        status = str(raw_body.get("status") or row["status"]).strip()
-        visibility = str(raw_body.get("visibility") or row["visibility"]).strip()
-        if status not in ("draft", "published", "disabled"):
-            raise HTTPException(status_code=400, detail="유효하지 않은 상태값입니다.")
-        if visibility not in ("owner", "authenticated"):
-            raise HTTPException(status_code=400, detail="유효하지 않은 공개 범위입니다.")
+    title = str(raw_body.get("title") or row["title"]).strip()
+    if not title or len(title) > 150:
+        raise HTTPException(status_code=400, detail="레시피 제목은 1~150자 이내로 입력해 주세요.")
+    description = str(
+        raw_body["description"] if raw_body.get("description") is not None else (row["description"] or "")
+    ).strip()[:2000]
+    category = str(raw_body.get("category") or row["category"]).strip()[:64] or "General"
+    status = str(raw_body.get("status") or row["status"]).strip()
+    visibility = str(raw_body.get("visibility") or row["visibility"]).strip()
+    if status not in ("draft", "published", "disabled"):
+        raise HTTPException(status_code=400, detail="유효하지 않은 상태값입니다.")
+    if visibility not in ("owner", "authenticated"):
+        raise HTTPException(status_code=400, detail="유효하지 않은 공개 범위입니다.")
 
-        clean_steps = validate_recipe_payload(raw_body, require_non_empty=True)
-        raw_json = json.dumps(clean_steps, ensure_ascii=False)
-        new_version = int(row["version"]) + 1
-        now = utc_now_iso()
+    clean_steps = validate_recipe_payload(raw_body, require_non_empty=True)
+    raw_json = json.dumps(clean_steps, ensure_ascii=False)
+    new_version = int(row["version"]) + 1
+    now = utc_now_iso()
 
-        conn.execute(
-            """
-            UPDATE toolbox_recipes
-               SET title = ?, description = ?, category = ?, recipe_json = ?,
-                   status = ?, visibility = ?, version = ?, updated_at = ?
-             WHERE id = ?
-            """,
-            (title, description, category, raw_json, status, visibility, new_version, now, recipe_id),
-        )
-        conn.execute(
-            """
-            INSERT INTO toolbox_recipe_versions (
-              recipe_id, version, title, description, category, recipe_json,
-              editor_id, editor_name, change_note, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                recipe_id,
-                new_version,
-                title,
-                description,
-                category,
-                raw_json,
-                user["id"],
-                user["name"],
-                str(raw_body.get("change_note") or f"v{new_version} 업데이트")[:255],
-                now,
-            ),
-        )
-        updated = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-    return _row_to_recipe(updated, include_recipe_json=True)
+    execute_update(
+        """
+        UPDATE toolbox_recipes
+           SET title = ?, description = ?, category = ?, recipe_json = ?,
+               status = ?, visibility = ?, version = ?, updated_at = ?
+         WHERE id = ?
+        """,
+        (title, description, category, raw_json, status, visibility, new_version, now, recipe_id),
+    )
+    execute_insert(
+        """
+        INSERT INTO toolbox_recipe_versions (
+          recipe_id, version, title, description, category, recipe_json,
+          editor_id, editor_name, change_note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            recipe_id,
+            new_version,
+            title,
+            description,
+            category,
+            raw_json,
+            user["id"],
+            user["name"],
+            str(raw_body.get("change_note") or f"v{new_version} 업데이트")[:255],
+            now,
+        ),
+    )
+    updated = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    return _row_to_recipe(updated[0], include_recipe_json=True)
 
 
-def update_recipe_status(recipe_id: str, status: str, visibility: Optional[str], user: Dict[str, str]) -> Dict[str, Any]:
+def update_recipe_status(
+    recipe_id: str,
+    status: str,
+    visibility: Optional[str],
+    user: Dict[str, str],
+) -> Dict[str, Any]:
     if status not in ("draft", "published", "disabled"):
         raise HTTPException(status_code=400, detail="status는 draft, published, disabled 중 하나여야 합니다.")
-    with get_db() as conn:
-        row = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
-        if row["author_id"] != user["id"] and user.get("role") != "admin":
-            raise HTTPException(status_code=403, detail="작성자 또는 관리자만 상태를 변경할 수 있습니다.")
-        vis = visibility if visibility in ("owner", "authenticated") else row["visibility"]
-        conn.execute(
-            "UPDATE toolbox_recipes SET status = ?, visibility = ?, updated_at = ? WHERE id = ?",
-            (status, vis, utc_now_iso(), recipe_id),
-        )
-        updated = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-    return _row_to_recipe(updated, include_recipe_json=True)
+    rows = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
+    row = rows[0]
+    if row["author_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="작성자 또는 관리자만 상태를 변경할 수 있습니다.")
+    vis = visibility if visibility in ("owner", "authenticated") else row["visibility"]
+    execute_update(
+        "UPDATE toolbox_recipes SET status = ?, visibility = ?, updated_at = ? WHERE id = ?",
+        (status, vis, utc_now_iso(), recipe_id),
+    )
+    updated = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    return _row_to_recipe(updated[0], include_recipe_json=True)
 
 
 def delete_recipe(recipe_id: str, user: Dict[str, str]) -> Dict[str, Any]:
-    with get_db() as conn:
-        row = conn.execute("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
-        if row["author_id"] != user["id"] and user.get("role") != "admin":
-            raise HTTPException(status_code=403, detail="작성자 또는 관리자만 삭제할 수 있습니다.")
-        conn.execute("DELETE FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    rows = execute_query("SELECT * FROM toolbox_recipes WHERE id = ?", (recipe_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
+    row = rows[0]
+    if row["author_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="작성자 또는 관리자만 삭제할 수 있습니다.")
+    execute_update("DELETE FROM toolbox_recipes WHERE id = ?", (recipe_id,))
     return {"deleted": True, "id": recipe_id}

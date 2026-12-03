@@ -1,0 +1,4 @@
+# Dev / Test / E2E verification dependencies (NOT needed in production runtime image)
+-r requirements.txt
+pytest>=8.3.0
+pypdf>=5.1.0

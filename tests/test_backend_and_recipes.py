@@ -1,10 +1,8 @@
 """Backend unit & integration tests for SSO static protection, tool_registry, and CyberChef Recipe Publish."""
 from __future__ import annotations
 
-import os
 import secrets
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -22,12 +20,12 @@ def client(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("TOOLBOX_AUTH_SECRET", secrets.token_hex(32))
     monkeypatch.setenv("PAIRDROP_ASSERTION_SECRET", secrets.token_hex(32))
 
-    import db
+    from core import db
     from app import create_app
 
     db._initialized_paths.clear()
-    app = create_app()
-    return TestClient(app)
+    application = create_app()
+    return TestClient(application)
 
 
 def login_as(client: TestClient, user_id: str) -> dict:
@@ -36,8 +34,16 @@ def login_as(client: TestClient, user_id: str) -> dict:
     return resp.json()["user"]
 
 
+def test_missing_secrets_fail_fast(monkeypatch):
+    monkeypatch.delenv("TOOLBOX_AUTH_SECRET", raising=False)
+    monkeypatch.delenv("PAIRDROP_ASSERTION_SECRET", raising=False)
+    from core.auth_dev import validate_required_secrets
+
+    with pytest.raises(RuntimeError):
+        validate_required_secrets()
+
+
 def test_unauthenticated_static_and_api_access_blocked(client: TestClient):
-    # Direct URL access without SSO session must be rejected with 401
     assert client.get("/tool-integrations/pdf-write/index.html").status_code == 401
     assert client.get("/tool-integrations/cyberchef/index.html").status_code == 401
     assert client.get("/api/recipes").status_code == 401
@@ -48,6 +54,15 @@ def test_unauthenticated_static_and_api_access_blocked(client: TestClient):
 
 def test_authenticated_static_assets_and_feature_flag_rollback(client: TestClient):
     login_as(client, "user1")
+    tools_resp = client.get("/api/tools")
+    assert tools_resp.status_code == 200
+    tools_body = tools_resp.json()
+    assert tools_body["success"] is True
+    tool_ids = [t["tool_id"] for t in tools_body["data"]["tools"]]
+    assert tool_ids == ["pdf-write", "cyberchef", "floating-drop"]
+    cats = {t["tool_id"]: t["category"] for t in tools_body["data"]["tools"]}
+    assert cats == {"pdf-write": "utility", "cyberchef": "encoding", "floating-drop": "utility"}
+
     r_pdf = client.get("/tool-integrations/pdf-write/index.html")
     assert r_pdf.status_code == 200
     assert "no-store" in r_pdf.headers.get("cache-control", "")
@@ -57,16 +72,21 @@ def test_authenticated_static_assets_and_feature_flag_rollback(client: TestClien
     assert r_cc.status_code == 200
     assert "cyberchef-toolbox-bridge.js" in r_cc.text
 
-    # Non-admin cannot toggle feature flags
-    assert client.patch("/api/tools/pdf-write/toggle", json={"enabled": False}).status_code == 403
+    # Non-admin cannot toggle feature flags (PUT preferred over PATCH)
+    assert client.put("/api/tools/pdf-write/toggle", json={"status": "inactive"}).status_code == 403
 
     # Admin can independently disable and re-enable a tool (rollback test)
     login_as(client, "admin")
-    assert client.patch("/api/tools/pdf-write/toggle", json={"enabled": False}).status_code == 200
+    off_resp = client.put("/api/tools/pdf-write/toggle", json={"status": "inactive"})
+    assert off_resp.status_code == 200
+    assert off_resp.json()["success"] is True
+    assert off_resp.json()["data"]["status"] == "inactive"
     assert client.get("/tool-integrations/pdf-write/index.html").status_code == 503
     assert client.get("/tool-integrations/cyberchef/index.html").status_code == 200
 
-    assert client.patch("/api/tools/pdf-write/toggle", json={"enabled": True}).status_code == 200
+    on_resp = client.put("/api/tools/pdf-write/toggle", json={"status": "active"})
+    assert on_resp.status_code == 200
+    assert on_resp.json()["data"]["status"] == "active"
     assert client.get("/tool-integrations/pdf-write/index.html").status_code == 200
 
 
@@ -101,7 +121,9 @@ def test_recipe_publish_blocks_inputs_secrets_and_dangerous_ops(client: TestClie
         "/api/recipes",
         json={
             "title": "Exfil Attempt",
-            "recipe_json": [{"op": "HTTP request", "args": ["GET", "https://evil.example", "", "Cross-Origin Resource Sharing", False]}],
+            "recipe_json": [
+                {"op": "HTTP request", "args": ["GET", "https://evil.example", "", "Cross-Origin Resource Sharing", False]}
+            ],
         },
     )
     assert r_http.status_code == 400
@@ -129,7 +151,7 @@ def test_recipe_publish_blocks_inputs_secrets_and_dangerous_ops(client: TestClie
 
 
 def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
-    # Author emp-1001 publishes From Base64 -> Gunzip -> JSON Beautify
+    # Author user1 publishes From Base64 -> Gunzip -> JSON Beautify
     login_as(client, "user1")
     created = client.post(
         "/api/recipes",
@@ -147,19 +169,22 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
         },
     )
     assert created.status_code == 201
-    rec = created.json()
+    created_body = created.json()
+    assert created_body["success"] is True
+    rec = created_body["data"]
     rec_id = rec["id"]
     assert rec["version"] == 1
     assert rec["step_count"] == 3
 
-    # Colleague emp-1002 can view & run, but cannot update or delete
+    # Colleague user2 can view & run, but cannot update or delete
     login_as(client, "user2")
     fetched = client.get(f"/api/recipes/{rec_id}")
     assert fetched.status_code == 200
-    assert fetched.json()["title"] == "Gzip Base64 JSON 디코더"
+    assert fetched.json()["success"] is True
+    assert fetched.json()["data"]["title"] == "Gzip Base64 JSON 디코더"
     assert client.delete(f"/api/recipes/{rec_id}").status_code == 403
 
-    # Author emp-1001 updates recipe -> version increments to v2, while ?v=1 stays pinned
+    # Author user1 updates recipe -> version increments to v2, while ?v=1 stays pinned
     login_as(client, "user1")
     updated = client.put(
         f"/api/recipes/{rec_id}",
@@ -173,17 +198,18 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
         },
     )
     assert updated.status_code == 200
-    assert updated.json()["version"] == 2
+    assert updated.json()["success"] is True
+    assert updated.json()["data"]["version"] == 2
 
     login_as(client, "user2")
-    latest = client.get(f"/api/recipes/{rec_id}").json()
-    pinned_v1 = client.get(f"/api/recipes/{rec_id}?v=1").json()
+    latest = client.get(f"/api/recipes/{rec_id}").json()["data"]
+    pinned_v1 = client.get(f"/api/recipes/{rec_id}?v=1").json()["data"]
     assert latest["version"] == 2
     assert latest["step_count"] == 2
     assert pinned_v1["version"] == 1
     assert pinned_v1["step_count"] == 3
 
-    # Private owner-only recipe is invisible to emp-1002
+    # Private owner-only recipe is invisible to user2
     login_as(client, "user1")
     priv = client.post(
         "/api/recipes",
@@ -193,6 +219,6 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
             "visibility": "owner",
             "recipe_json": [{"op": "To Hex", "args": ["Space", 0]}],
         },
-    ).json()
+    ).json()["data"]
     login_as(client, "user2")
     assert client.get(f"/api/recipes/{priv['id']}").status_code == 403
