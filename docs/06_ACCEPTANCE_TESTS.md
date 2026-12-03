@@ -1,7 +1,7 @@
 # 06 — 3개 도구 이식 수용 테스트 결과 (`2026-11-28`)
 
 각 항목을 **`통과` / `실패` / `미검증`**으로 명확히 구분하여 실제 검증 증거와 함께 기록합니다.  
-> **환경 구분**: 본 개발 환경은 사외 독립 Windows 11 PC(`192.168.123.119`, Microsoft Edge Headless/Chromium + FastAPI + Node v24.17.0)이므로, 로컬/단일 LAN 인터페이스 실측 통과 항목과 사내 실망(물리적 2-PC·교차 VLAN·VPN·실제 AD OIDC·법무 승인) 반입 후 검증해야 할 `미검증` 항목을 엄격히 분리했습니다.
+> **환경 구분**: 본 개발 환경은 사외 독립 Windows 11 PC(`<dev-host>` / `localhost`, Microsoft Edge Headless/Chromium + FastAPI + Node v24.17.0)이므로, 로컬/단일 인터페이스 실측 통과 항목과 사내 실망(물리적 2-PC·교차 VLAN·VPN·실제 SSO·법무 승인) 반입 후 검증해야 할 `미검증` 항목을 엄격히 분리했습니다.
 
 ---
 
@@ -42,7 +42,7 @@
   - 증거: `tests/e2e_browser_three_tools.py`, `tests/test_backend_and_recipes.py`
 - [x] **통과** — 원문 입력/암호 키(`AES`, `HMAC`, `JWT`, PEM, 토큰)/외부 요청(`HTTP request`)을 보존·허용하지 않는 게시 JSON/URL 보안 검증  
   - 증거: `tool-box-ad/services/recipe_publish_service.py`, `tests/test_backend_and_recipes.py::test_recipe_publish_blocks_inputs_secrets_and_dangerous_ops`
-- [x] **통과** — 다른 직원 계정(`emp-1002` 이서연)으로 공유 URL(`/tools/recipe/:id`) 접근 및 브라우저 로컬 워커 단순 실행 확인  
+- [x] **통과** — 다른 테스트 계정(`user2` / `User 2`)으로 공유 URL(`/tools/recipe/:id`) 접근 및 브라우저 로컬 워커 단순 실행 확인  
   - 증거: `tests/artifacts/e2e/04_cyberchef_recipe_runner.png`
 - [x] **통과** — 게시 목록/비공개(`owner`)/비활성화(`disabled`)/삭제/버전(`v1`, `v2`, `?v=1` 고정) 권한 테스트  
   - 증거: `tests/test_backend_and_recipes.py::test_recipe_publish_acl_and_versioning_roundtrip`
@@ -52,7 +52,7 @@
 ## Floating Drop (`schlagmichdoch/PairDrop` @ `v1.11.3` / `372814cf`)
 
 - [ ] **미검증 (사내 물리적 2-PC / 교차 VLAN / VPN 실망 필요)** — **서로 다른 사내 물리 PC** 간 동일 VLAN / 이종 VLAN / VPN 구간 연결 매트릭스 실측  
-  - 비고: 현재 단일 개발 PC의 LAN 인터페이스(`192.168.123.119`) 상에서 서로 분리된 2개 브라우저 컨텍스트 간 실제 WebRTC `RTCPeerConnection` + `RTCDataChannel`(`host ↔ host`) 연결을 검증 완료했으며, 사내 반입 즉시 실행할 수 있는 `scripts/diagnose_webrtc_matrix.mjs` 가이드를 함께 제공함.
+  - 비고: 현재 단일 개발 PC(`localhost` / `<dev-host>`) 상에서 서로 분리된 2개 브라우저 컨텍스트 간 실제 WebRTC `RTCPeerConnection` + `RTCDataChannel`(`host ↔ host`) 연결을 검증 완료했으며, 사내 반입 즉시 실행할 수 있는 `scripts/diagnose_webrtc_matrix.mjs` 가이드를 함께 제공함.
 - [x] **통과 (단일 PC 멀티 브라우저 컨텍스트 WebRTC 실전송 기준)** — 실제 **1MB** 및 **50MB** 바이너리 파일 WebRTC DataChannel 전송(`50MB: 9.16초, 5.46 MB/s`), 수신 바이트 **SHA-256 100% 일치**  
   - 증거: `tests/artifacts/e2e/e2e_verification_report.json`, `tests/artifacts/e2e/06_floating_drop_receiver_completed.png`
 - [x] **통과** — B가 떠 있는 파일을 클릭해 `가져가기` 요청 → A 승인 후 실제 전송; 미승인/거절 시 파일 전송 시작되지 않음  

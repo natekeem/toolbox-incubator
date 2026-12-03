@@ -24,28 +24,27 @@ from typing import Any, Dict, Optional
 from fastapi import Cookie, Header, HTTPException, Request
 
 SESSION_COOKIE_NAME = "tb_session"
-DEFAULT_SECRET = "toolbox-local-dev-secret-do-not-use-in-prod-2026-11-28"
 
 DEV_EMPLOYEES: Dict[str, Dict[str, str]] = {
-    "emp-1001": {
-        "id": "emp-1001",
-        "name": "김민수",
-        "dept": "플랫폼보안팀",
-        "email": "minsu.kim@corp.internal",
+    "user1": {
+        "id": "user1",
+        "name": "User 1",
+        "dept": "Team A",
+        "email": "user1@example.com",
         "role": "employee",
     },
-    "emp-1002": {
-        "id": "emp-1002",
-        "name": "이서연",
-        "dept": "데이터인텔리전스팀",
-        "email": "seoyeon.lee@corp.internal",
+    "user2": {
+        "id": "user2",
+        "name": "User 2",
+        "dept": "Team B",
+        "email": "user2@example.com",
         "role": "employee",
     },
-    "emp-1003": {
-        "id": "emp-1003",
-        "name": "박준호",
-        "dept": "사내인프라운영팀",
-        "email": "junho.park@corp.internal",
+    "admin": {
+        "id": "admin",
+        "name": "Admin User",
+        "dept": "Platform Ops",
+        "email": "admin@example.com",
         "role": "admin",
     },
 }
@@ -59,22 +58,18 @@ def is_dev_auth_enabled() -> bool:
 
 
 def _session_secret() -> bytes:
-    secret = os.environ.get("TOOLBOX_AUTH_SECRET", "")
+    secret = os.environ.get("TOOLBOX_AUTH_SECRET", "").strip()
     if not secret:
-        if not is_dev_auth_enabled():
-            raise RuntimeError("TOOLBOX_AUTH_SECRET (>=32 chars) is required in production")
-        secret = DEFAULT_SECRET.strip()
+        raise RuntimeError("TOOLBOX_AUTH_SECRET (>=32 chars) environment variable is required")
     if len(secret) < 32:
         raise RuntimeError("TOOLBOX_AUTH_SECRET must be at least 32 characters")
     return secret.encode("utf-8")
 
 
 def _assertion_secret() -> bytes:
-    secret = os.environ.get("PAIRDROP_ASSERTION_SECRET", "")
+    secret = os.environ.get("PAIRDROP_ASSERTION_SECRET", "").strip()
     if not secret:
-        if not is_dev_auth_enabled():
-            raise RuntimeError("PAIRDROP_ASSERTION_SECRET (>=32 chars) is required in production")
-        secret = "pairdrop-bff-assertion-local-dev-secret-2026-11-28"
+        raise RuntimeError("PAIRDROP_ASSERTION_SECRET (>=32 chars) environment variable is required")
     if len(secret) < 32:
         raise RuntimeError("PAIRDROP_ASSERTION_SECRET must be at least 32 characters")
     return secret.encode("utf-8")

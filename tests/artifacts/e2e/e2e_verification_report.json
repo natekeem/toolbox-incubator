@@ -1,8 +1,8 @@
 {
   "timestamp": "2026-11-28T02:35:05+0900",
   "browser_executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-  "gateway_url": "http://192.168.123.119:8092",
-  "lan_ip_tested": "192.168.123.119",
+  "gateway_url": "http://localhost:8092",
+  "host_tested": "localhost",
   "checks": {
     "sso_unauth_blocked": "PASS",
     "common_shell_and_theme": "PASS",
@@ -17,7 +17,7 @@
     },
     "cyberchef_studio_and_runner": {
       "status": "PASS",
-      "share_url": "http://192.168.123.119:8092/tools/recipe/rec-c8df259606e5",
+      "share_url": "http://localhost:8092/tools/recipe/rec-c8df259606e5",
       "decoded_json_match": true
     },
     "floating_drop_webrtc_e2e": {

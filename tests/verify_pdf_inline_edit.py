@@ -15,7 +15,7 @@ def main():
         page = browser.new_page(viewport={"width": 1440, "height": 960})
         page.on("pageerror", lambda exc: print("Browser error:", exc))
         page.goto(base + "/login")
-        page.get_by_role("button", name="김민수").click()
+        page.get_by_role("button", name="User 1").click()
         page.wait_for_url(base + "/")
         page.goto(base + "/tools/pdf-write")
         iframe = page.locator('iframe[title="PDF Write (Folio Editor)"]')

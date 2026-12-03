@@ -31,7 +31,7 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
       { op: 'JSON Beautify', args: ['  ', false, true] },
     ],
     sampleInput:
-      '{"notice":"\\uC0AC\\uB0B4 \\uBCF4\\uC548 \\uC810\\uAC80 &amp; \\uC2DC\\uC2A4\\uD15C \\uACF5\\uC9C0","schedule":"2026-11-29 22:00 ~ 24:00 &lt;KST&gt;","target":"&#51204;&#49324; &#51076;&#51649;&#50896;","contact":"sec-ops@toolbox.internal"}',
+      '{"notice":"\\uC0AC\\uB0B4 \\uBCF4\\uC548 \\uC810\\uAC80 &amp; \\uC2DC\\uC2A4\\uD15C \\uACF5\\uC9C0","schedule":"2026-11-29 22:00 ~ 24:00 &lt;KST&gt;","target":"&#51204;&#49324; &#51076;&#51649;&#50896;","contact":"sec-ops@example.com"}',
   },
   {
     id: 'sample-email-extract-dedup',
@@ -53,9 +53,9 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
       { op: 'Unique', args: ['Line feed', false] },
     ],
     sampleInput: [
-      '참석자: 김민수 프로 <Minsu.Kim@toolbox.internal>, 이서연 선임(seoyeon.lee@toolbox.internal);',
-      '협조 부서: 박준호 책임 [junho.park@partner-kr.co.kr], 김민수 <minsu.kim@toolbox.internal>',
-      '추가 참조: 정유진 매니저 (Yujin.Jung@toolbox.internal), 이서연 <SEOYEON.LEE@toolbox.internal>',
+      '참석자: User 1 <User1@example.com>, User 2 (user2@example.com);',
+      '협조 부서: Admin User [admin@example.org], User 1 <user1@example.com>',
+      '추가 참조: User 4 (User4@example.com), User 2 <USER2@example.com>',
     ].join('\n'),
   },
   {
@@ -78,13 +78,13 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
       'server.port=8080   ',
       'session.timeout=1800',
       'auth.mfa.enabled=false',
-      'cors.allowed=https://intra.corp.kr',
+      'cors.allowed=https://portal.example.internal',
       '---',
       '# [변경 후] 운영 게이트웨이 설정',
       'server.port=8443',
       'session.timeout=3600',
       'auth.mfa.enabled=true',
-      'cors.allowed=https://intra.corp.kr',
+      'cors.allowed=https://portal.example.internal',
       'audit.log.retention_days=90',
     ].join('\n'),
   },
@@ -132,9 +132,9 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
       },
     ],
     sampleInput: [
-      'event=SESSION_START user=emp-1002 ts=1795826000',
-      'event=POLICY_CHECK  user=emp-1002 ts=1795829600',
-      'event=TOKEN_REFRESH user=emp-1002 ts=1795912400',
+      'event=SESSION_START user=user2 ts=1795826000',
+      'event=POLICY_CHECK  user=user2 ts=1795829600',
+      'event=TOKEN_REFRESH user=user2 ts=1795912400',
     ].join('\n'),
   },
   {
@@ -186,9 +186,9 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
         data: {
           totalCount: 3,
           members: [
-            { emp_id: 'emp-1001', name: '김태현', dept: '보안아키텍처팀', grade: '책임' },
-            { emp_id: 'emp-1002', name: '이서연', dept: '데이터인텔리전스팀', grade: '선임' },
-            { emp_id: 'emp-1003', name: '박준호', dept: '사내인프라운영팀', grade: '책임' },
+            { emp_id: 'user1', name: 'User 1', dept: 'Team A', grade: 'Lead' },
+            { emp_id: 'user2', name: 'User 2', dept: 'Team B', grade: 'Senior' },
+            { emp_id: 'admin', name: 'Admin User', dept: 'Platform Ops', grade: 'Lead' },
           ],
         },
       },
@@ -213,9 +213,9 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
     ],
     sampleInput: [
       'emp_id,name,department,role,status',
-      'emp-1001,김태현,보안아키텍처팀,admin,active',
-      'emp-1002,이서연,데이터인텔리전스팀,analyst,active',
-      'emp-1003,박준호,사내인프라운영팀,engineer,active',
+      'user1,User 1,Team A,admin,active',
+      'user2,User 2,Team B,analyst,active',
+      'admin,Admin User,Platform Ops,engineer,active',
     ].join('\n'),
   },
   {
@@ -234,7 +234,7 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
       { op: 'Parse URI', args: [] },
     ],
     sampleInput:
-      'https://portal.toolbox.internal:8443/api/v2/audit/search?dept=%EB%8D%B0%EC%9D%B4%ED%84%B0%EC%9D%B8%ED%85%94%EB%A6%AC%EC%A0%84%EC%8A%A4%ED%8C%80&keyword=%EB%B3%B4%EC%95%88+%EB%A1%9C%EA%B7%B8+%EC%A0%90%EA%B2%80&from=2026-11-01&filter=%7B%22severity%22%3A%22HIGH%22%2C%22limit%22%3A50%7D',
+      'https://portal.example.internal:8443/api/audit/search?dept=TeamB&keyword=%EB%B3%B4%EC%95%88+%EB%A1%9C%EA%B7%B8+%EC%A0%90%EA%B2%80&from=2026-11-01&filter=%7B%22severity%22%3A%22HIGH%22%2C%22limit%22%3A50%7D',
   },
   {
     id: 'sample-pii-masking',
@@ -271,10 +271,10 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
     ],
     sampleInput: [
       '[고객상담 티켓 #2026-8812]',
-      '1. 신청인: 김민준 / 생년월일(주민번호): 900512-1234567',
-      '2. 비상 연락처: 010-9876-5432 / 이메일: kim.minjun@samsung-example.co.kr',
-      '3. 추가 담당자: 이지은 (010-3344-8899, jieun.lee@partner-corp.com)',
-      '4. 요청 내용: 사내 계정 권한 변경 승인 요청 건',
+      '1. 신청인: Test User A / 생년월일(주민번호): 900101-1234567',
+      '2. 비상 연락처: 010-0000-0001 / 이메일: user1@example.com',
+      '3. 추가 담당자: Test User B (010-0000-0002, user2@example.org)',
+      '4. 요청 내용: 계정 권한 변경 승인 요청 건',
     ].join('\n'),
   },
   {
@@ -282,8 +282,8 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
     title: 'SSO / OAuth JWT 토큰 해독 및 클레임(Payload) 정렬',
     category: '인증 · 보안',
     badge: '2단계 조합',
-    goal: '인증 헤더의 JWT 토큰에서 사용자 사번·이름·부서·권한·만료시각(exp) 클레임을 즉시 확인합니다.',
-    expectedResultHint: 'JWT Payload 내 한글 성명(이서연), 부서(데이터인텔리전스팀), 역할 배열 및 발급·만료 타임스탬프가 키 순서대로 정렬됩니다.',
+    goal: '인증 헤더의 JWT 토큰에서 사용자 ID·이름·부서·권한·만료시각(exp) 클레임을 즉시 확인합니다.',
+    expectedResultHint: 'JWT Payload 내 사용자명(User 2), 부서(Team B), 역할 배열 및 발급·만료 타임스탬프가 키 순서대로 정렬됩니다.',
     stepsDetail: [
       { op: 'JWT Decode', role: '서명 키 없이 JWT의 Payload(클레임) 구간을 Base64URL 디코딩' },
       { op: 'JSON Beautify', role: '클레임 키를 알파벳순으로 정렬하고 들여쓰기 포맷 적용' },
@@ -293,7 +293,7 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
       { op: 'JSON Beautify', args: ['  ', true, true] },
     ],
     sampleInput:
-      'eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAiZW1wLTEwMDIiLCAibmFtZSI6ICLsnbTshJzsl7AiLCAiZGVwdCI6ICLrjbDsnbTthLDsnbjthZTrpqzsoITsiqTtjIAiLCAicm9sZXMiOiBbImVtcGxveWVlIiwgImFuYWx5c3QiXSwgImlzcyI6ICJzc28udG9vbGJveC5pbnRlcm5hbCIsICJpYXQiOiAxNzY0MjkwMDAwLCAiZXhwIjogMTc2NDM3NjQwMH0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+      'eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAidXNlcjIiLCAibmFtZSI6ICJVc2VyIDIiLCAiZGVwdCI6ICJUZWFtIEIiLCAicm9sZXMiOiBbImVtcGxveWVlIiwgImFuYWx5c3QiXSwgImlzcyI6ICJzc28uZXhhbXBsZS5pbnRlcm5hbCIsICJpYXQiOiAxNzY0MjkwMDAwLCAiZXhwIjogMTc2NDM3NjQwMH0.example-signature-placeholder',
   },
   {
     id: 'sample-sha256-integrity',
@@ -318,7 +318,7 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
     category: '포렌식 · 무결성',
     badge: '3단계 조합',
     goal: '네트워크 패킷이나 바이너리 덤프(Hexdump)에서 원본 바이트를 복원한 뒤 숨어 있는 도메인·경로·설정 문자열만 추출합니다.',
-    expectedResultHint: '바이너리 제어문자가 제거되고 X-Internal-Node, https://api.toolbox.internal 등 의미 있는 평문만 정렬되어 나타납니다.',
+    expectedResultHint: '바이너리 제어문자가 제거되고 X-Internal-Node, https://api.example.internal 등 의미 있는 평문만 정렬되어 나타납니다.',
     stepsDetail: [
       { op: 'From Hexdump', role: '오프셋과 16진수 바이트 표기로 된 Hexdump를 원시 바이트로 복원' },
       { op: 'Strings', role: '5글자 이상의 출력 가능한 ASCII 문자열만 중복 없이 필터링 추출' },
@@ -331,12 +331,12 @@ export const CYBERCHEF_SAMPLE_PRESETS = [
     ],
     sampleInput: [
       '00000000  7f 45 4c 46 02 01 01 00  68 74 74 70 73 3a 2f 2f  |.ELF....https://|',
-      '00000010  61 70 69 2e 74 6f 6f 6c  62 6f 78 2e 69 6e 74 65  |api.toolbox.inte|',
+      '00000010  61 70 69 2e 65 78 61 6d  70 6c 65 2e 69 6e 74 65  |api.example.inte|',
       '00000020  72 6e 61 6c 2f 76 31 2f  73 79 6e 63 00 00 ff 01  |rnal/v1/sync....|',
       '00000030  58 2d 49 6e 74 65 72 6e  61 6c 2d 4e 6f 64 65 3a  |X-Internal-Node:|',
-      '00000040  20 6b 72 2d 73 65 6f 75  6c 2d 70 72 6f 64 2d 30  | kr-seoul-prod-0|',
-      '00000050  33 00 00 43 4f 4e 46 5f  4d 4f 44 45 3d 53 41 46  |3..CONF_MODE=SAF|',
-      '00000060  45 5f 52 45 4c 41 59 00  00 00 00 00              |E_RELAY.....|',
+      '00000040  20 6e 6f 64 65 2d 64 65  6d 6f 2d 30 33 00 00 43  | node-demo-03..C|',
+      '00000050  4f 4e 46 5f 4d 4f 44 45  3d 53 41 46 45 5f 52 45  |ONF_MODE=SAFE_RE|',
+      '00000060  4c 41 59 00 00 00 00 00                           |LAY.....|',
     ].join('\n'),
   },
 ];

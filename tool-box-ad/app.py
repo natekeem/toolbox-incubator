@@ -90,7 +90,7 @@ def create_app() -> FastAPI:
     def auth_dev_login(response: Response, payload: Dict[str, Any] = Body(...)):
         if not is_dev_auth_enabled():
             raise HTTPException(status_code=403, detail="운영 환경에서는 개발용 계정 전환이 비활성화되어 있습니다.")
-        emp_id = str(payload.get("user_id") or "emp-1001")
+        emp_id = str(payload.get("user_id") or "user1")
         user = DEV_EMPLOYEES.get(emp_id)
         if not user:
             raise HTTPException(status_code=400, detail="유효하지 않은 테스트 사번입니다.")

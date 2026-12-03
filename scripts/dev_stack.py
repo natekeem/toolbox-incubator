@@ -8,6 +8,7 @@ Starts:
 from __future__ import annotations
 
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -27,6 +28,11 @@ def main() -> int:
     env.setdefault("WS_FALLBACK", "false")
     env.setdefault("DISABLE_IP_ROOM", "true")
     env.setdefault("PAIRDROP_INTERNAL_URL", f"http://127.0.0.1:{pd_port}")
+    # Ephemeral per-run secrets for local dev harness only (never hardcoded)
+    if not env.get("TOOLBOX_AUTH_SECRET"):
+        env["TOOLBOX_AUTH_SECRET"] = secrets.token_hex(32)
+    if not env.get("PAIRDROP_ASSERTION_SECRET"):
+        env["PAIRDROP_ASSERTION_SECRET"] = secrets.token_hex(32)
 
     pairdrop_proc = subprocess.Popen(
         ["node", "server/index.js", "--localhost-only"],

@@ -3,6 +3,10 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import PairDropServer from "./server.js";
 import PairDropWsServer from "./ws-server.js";
+import {getAssertionSecret} from "./sso-guard.js";
+
+// Fail fast if PAIRDROP_ASSERTION_SECRET is missing or too short
+getAssertionSecret();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRtcPath = path.join(__dirname, "../rtc_config.intranet.json");

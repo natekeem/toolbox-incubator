@@ -38,7 +38,7 @@ def main() -> None:
 
         # 1. Host logs in -> check Lobby waiting screen & zero scroll
         host.goto("http://127.0.0.1:8000/login")
-        host.get_by_role("button", name="이서연").click()
+        host.get_by_role("button", name="User 2").click()
         host.wait_for_url("http://127.0.0.1:8000/")
         host.goto("http://127.0.0.1:8000/tools/floating-drop")
         host.get_by_role("button", name="방 만들기 (초대 코드 생성) →").wait_for(timeout=15000)
@@ -170,7 +170,7 @@ def main() -> None:
         host.wait_for_function("() => document.querySelector('.fd-files-panel h2')?.innerText.includes('40')", timeout=10000)
 
         guest.goto("http://127.0.0.1:8000/login")
-        guest.get_by_role("button", name="김민수").click()
+        guest.get_by_role("button", name="User 1").click()
         guest.wait_for_url("http://127.0.0.1:8000/")
         guest.goto("http://127.0.0.1:8000/tools/floating-drop")
         guest.locator(".fd-code-input").fill(join_code)

@@ -60,10 +60,10 @@
    - `bake.js`에서 `StandardFonts` → `DejaVu` → `NotoSansKR-Regular/Bold` 서브셋 임베딩 폴백 및 주석 `PDFHexString.fromText()`(UTF-16BE) 적용 완료.
    - 실측: Microsoft Edge 브라우저 내 Folio에서 `한글 테스트 가나다`, `담당자: 김철수 · 2026년 11월`, `특수문자 !@#$%^&*() ₩12,500` 추가 후 저장(`7,955 bytes` 서브셋 PDF) → Folio 재열기 및 외부 `pypdf` 텍스트 추출 시 `?` 발생 **0건**, 전 문자 100% 일치.
 2. **CyberChef 게시 레시피 실행**:
-   - 작성자(`김민수`)가 Input 창에 민감 문자열을 둔 상태에서 `From Base64 → Gunzip → JSON Beautify`를 게시해도 Input 데이터는 0바이트도 전송/저장되지 않음.
-   - 동료(`이서연`)가 공유 URL 접속 후 Gzip+Base64 페이로드를 실행했을 때 브라우저 내부 `ChefWorker`가 `Compression.js`·`Code.js`를 로컬 로드해 **5ms** 만에 정확한 정렬 JSON을 반환함.
+   - 작성자(`User 1`)가 Input 창에 민감 문자열을 둔 상태에서 `From Base64 → Gunzip → JSON Beautify`를 게시해도 Input 데이터는 0바이트도 전송/저장되지 않음.
+   - 동료(`User 2`)가 공유 URL 접속 후 Gzip+Base64 페이로드를 실행했을 때 브라우저 내부 `ChefWorker`가 `Compression.js`·`Code.js`를 로컬 로드해 **5ms** 만에 정확한 정렬 JSON을 반환함.
 3. **Floating Drop 파일 전송 실측**:
-   - 현재 개발 PC의 LAN 인터페이스(`192.168.123.119`)를 통한 독립 브라우저 세션(`김민수` ↔ `이서연`) 간 실제 PairDrop `RTCPeerConnection` + `RTCDataChannel` 전송 완료:
+   - 현재 개발 PC(`localhost` / `<dev-host>`)를 통한 독립 브라우저 세션(`User 1` ↔ `User 2`) 간 실제 PairDrop `RTCPeerConnection` + `RTCDataChannel` 전송 완료:
      - **1MB 바이너리**: `SHA-256 e7221d4b...` 송수신 100% 일치 (미승인 상태에서는 전송 미시작 확인).
      - **50MB 바이너리**: **9.16초 (`5.46 MB/s`)**, `SHA-256 30db4597...` 송수신 100% 일치.
    - **한계 명시**: 물리적으로 분리된 **사내 2대 PC / 교차 VLAN / VPN 구간** 실측은 사내망 반입 후 반드시 수행해야 하므로 `미검증`으로 구분함.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sys
 import tempfile
 from pathlib import Path
@@ -14,10 +15,12 @@ sys.path.insert(0, str(ROOT / "tool-box-ad"))
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
+def client(tmp_path: Path, monkeypatch):
     db_file = tmp_path / "test_toolbox.sqlite"
-    os.environ["TOOLBOX_SQLITE_PATH"] = str(db_file)
-    os.environ["TOOLBOX_DEV_AUTH"] = "1"
+    monkeypatch.setenv("TOOLBOX_SQLITE_PATH", str(db_file))
+    monkeypatch.setenv("TOOLBOX_DEV_AUTH", "1")
+    monkeypatch.setenv("TOOLBOX_AUTH_SECRET", secrets.token_hex(32))
+    monkeypatch.setenv("PAIRDROP_ASSERTION_SECRET", secrets.token_hex(32))
 
     import db
     from app import create_app
@@ -44,7 +47,7 @@ def test_unauthenticated_static_and_api_access_blocked(client: TestClient):
 
 
 def test_authenticated_static_assets_and_feature_flag_rollback(client: TestClient):
-    login_as(client, "emp-1001")
+    login_as(client, "user1")
     r_pdf = client.get("/tool-integrations/pdf-write/index.html")
     assert r_pdf.status_code == 200
     assert "no-store" in r_pdf.headers.get("cache-control", "")
@@ -58,7 +61,7 @@ def test_authenticated_static_assets_and_feature_flag_rollback(client: TestClien
     assert client.patch("/api/tools/pdf-write/toggle", json={"enabled": False}).status_code == 403
 
     # Admin can independently disable and re-enable a tool (rollback test)
-    login_as(client, "emp-1003")
+    login_as(client, "admin")
     assert client.patch("/api/tools/pdf-write/toggle", json={"enabled": False}).status_code == 200
     assert client.get("/tool-integrations/pdf-write/index.html").status_code == 503
     assert client.get("/tool-integrations/cyberchef/index.html").status_code == 200
@@ -68,7 +71,7 @@ def test_authenticated_static_assets_and_feature_flag_rollback(client: TestClien
 
 
 def test_recipe_publish_blocks_inputs_secrets_and_dangerous_ops(client: TestClient):
-    login_as(client, "emp-1001")
+    login_as(client, "user1")
 
     # 1) Raw input field included -> blocked
     r_input = client.post(
@@ -127,7 +130,7 @@ def test_recipe_publish_blocks_inputs_secrets_and_dangerous_ops(client: TestClie
 
 def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
     # Author emp-1001 publishes From Base64 -> Gunzip -> JSON Beautify
-    login_as(client, "emp-1001")
+    login_as(client, "user1")
     created = client.post(
         "/api/recipes",
         json={
@@ -150,14 +153,14 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
     assert rec["step_count"] == 3
 
     # Colleague emp-1002 can view & run, but cannot update or delete
-    login_as(client, "emp-1002")
+    login_as(client, "user2")
     fetched = client.get(f"/api/recipes/{rec_id}")
     assert fetched.status_code == 200
     assert fetched.json()["title"] == "Gzip Base64 JSON 디코더"
     assert client.delete(f"/api/recipes/{rec_id}").status_code == 403
 
     # Author emp-1001 updates recipe -> version increments to v2, while ?v=1 stays pinned
-    login_as(client, "emp-1001")
+    login_as(client, "user1")
     updated = client.put(
         f"/api/recipes/{rec_id}",
         json={
@@ -172,7 +175,7 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
     assert updated.status_code == 200
     assert updated.json()["version"] == 2
 
-    login_as(client, "emp-1002")
+    login_as(client, "user2")
     latest = client.get(f"/api/recipes/{rec_id}").json()
     pinned_v1 = client.get(f"/api/recipes/{rec_id}?v=1").json()
     assert latest["version"] == 2
@@ -181,7 +184,7 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
     assert pinned_v1["step_count"] == 3
 
     # Private owner-only recipe is invisible to emp-1002
-    login_as(client, "emp-1001")
+    login_as(client, "user1")
     priv = client.post(
         "/api/recipes",
         json={
@@ -191,5 +194,5 @@ def test_recipe_publish_acl_and_versioning_roundtrip(client: TestClient):
             "recipe_json": [{"op": "To Hex", "args": ["Space", 0]}],
         },
     ).json()
-    login_as(client, "emp-1002")
+    login_as(client, "user2")
     assert client.get(f"/api/recipes/{priv['id']}").status_code == 403

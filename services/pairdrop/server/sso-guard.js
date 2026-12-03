@@ -1,15 +1,9 @@
 import crypto from "node:crypto";
 
-const DEFAULT_DEV_SECRET = "pairdrop-bff-assertion-local-dev-secret-2026-11-28";
-
-function getAssertionSecret() {
-    const isProd = (process.env.TOOLBOX_ENV || "development").toLowerCase() === "production";
-    const raw = process.env.PAIRDROP_ASSERTION_SECRET || "";
+export function getAssertionSecret() {
+    const raw = (process.env.PAIRDROP_ASSERTION_SECRET || "").trim();
     if (!raw) {
-        if (isProd) {
-            throw new Error("PAIRDROP_ASSERTION_SECRET (>=32 chars) is required in production");
-        }
-        return Buffer.from(DEFAULT_DEV_SECRET, "utf8");
+        throw new Error("PAIRDROP_ASSERTION_SECRET (>=32 chars) environment variable is required");
     }
     if (raw.length < 32) {
         throw new Error("PAIRDROP_ASSERTION_SECRET must be at least 32 characters");

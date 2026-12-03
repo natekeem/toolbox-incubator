@@ -89,9 +89,9 @@ SEED_RECIPES: List[Dict[str, Any]] = [
         "title": "Base64 디코딩 → JSON 정렬 (표준 로그 분석용)",
         "description": "사내 API 게이트웨이의 Base64 인코딩 JSON 페이로드를 복원하고 들여쓰기 정렬합니다. 입력 데이터는 브라우저에서만 처리됩니다.",
         "category": "Log & Payload",
-        "author_id": "emp-1003",
-        "author_name": "박준호",
-        "author_dept": "사내인프라운영팀",
+        "author_id": "admin",
+        "author_name": "Admin User",
+        "author_dept": "Platform Ops",
         "recipe_json": [
             {"op": "From Base64", "args": ["A-Za-z0-9+/=", True, False]},
             {"op": "JSON Beautify", "args": ["    ", False, True]},

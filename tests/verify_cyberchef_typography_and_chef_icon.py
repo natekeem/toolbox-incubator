@@ -33,7 +33,7 @@ def main() -> None:
         page = ctx.new_page()
 
         page.goto("http://127.0.0.1:8000/login")
-        page.get_by_role("button", name="김민수").click()
+        page.get_by_role("button", name="User 1").click()
         page.wait_for_url("http://127.0.0.1:8000/")
         page.wait_for_timeout(250)
 

@@ -38,7 +38,7 @@ def main() -> None:
 
         # Login
         page.goto("http://127.0.0.1:8000/login")
-        page.get_by_role("button", name="이서연").click()
+        page.get_by_role("button", name="User 2").click()
         page.wait_for_url("http://127.0.0.1:8000/")
 
         # --- PART 1: Floating Drop 3D Shingled Document Stacks & Studio Floor ---

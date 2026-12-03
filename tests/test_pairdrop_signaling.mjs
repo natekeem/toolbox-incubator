@@ -12,7 +12,7 @@ const requireFromPd = createRequire(resolve(ROOT, 'services/pairdrop/package.jso
 const WebSocket = requireFromPd('ws');
 
 const TEST_PORT = 3099;
-const TEST_SECRET = 'pairdrop-bff-assertion-local-dev-secret-2026-11-28';
+const TEST_SECRET = crypto.randomBytes(32).toString('hex');
 
 function signAssertion(user, expOffsetSec = 120) {
   const now = Math.floor(Date.now() / 1000);
@@ -34,7 +34,7 @@ function signAssertion(user, expOffsetSec = 120) {
 function connectPeer(user) {
   const inbox = [];
   const waiters = [];
-  const headers = user ? { 'X-ToolBox-Assertion': signAssertion(user), 'X-Forwarded-For': '10.20.30.40' } : {};
+  const headers = user ? { 'X-ToolBox-Assertion': signAssertion(user), 'X-Forwarded-For': '198.51.100.40' } : {};
   const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/server?webrtc_supported=true`, { headers });
 
   ws.on('message', (raw) => {
@@ -71,6 +71,7 @@ test('PairDrop standalone service enforces SSO assertions, blocks global IP disc
     env: {
       ...process.env,
       PORT: String(TEST_PORT),
+      PAIRDROP_ASSERTION_SECRET: TEST_SECRET,
       PAIRDROP_HOST_GRACE_MS: '450',
       WS_FALLBACK: 'false',
     },
@@ -92,10 +93,10 @@ test('PairDrop standalone service enforces SSO assertions, blocks global IP disc
   assert.equal(unauthHttp.status, 401);
   await assert.rejects(() => connectPeer(null));
 
-  // 2) Connect Host (김민수), Participant (이서연), and Uninvited Employee (박준호) on same corporate IP
-  const host = await connectPeer({ id: 'emp-1001', name: '김민수', dept: '플랫폼보안팀' });
-  const guest = await connectPeer({ id: 'emp-1002', name: '이서연', dept: '데이터인텔리전스팀' });
-  const outsider = await connectPeer({ id: 'emp-1003', name: '박준호', dept: '사내인프라운영팀' });
+  // 2) Connect Host (User 1), Participant (User 2), and Uninvited Employee (Admin User) on same test IP
+  const host = await connectPeer({ id: 'user1', name: 'User 1', dept: 'Team A' });
+  const guest = await connectPeer({ id: 'user2', name: 'User 2', dept: 'Team B' });
+  const outsider = await connectPeer({ id: 'admin', name: 'Admin User', dept: 'Platform Ops' });
   t.after(() => {
     host.ws.close();
     guest.ws.close();
@@ -160,7 +161,7 @@ test('PairDrop standalone service enforces SSO assertions, blocks global IP disc
   guest.send({ type: 'fd-claim-request', fileId: 'f1' });
   const req1 = await host.nextMsg((m) => m.type === 'fd-claim-requested');
   assert.equal(req1.autoApprove, false);
-  assert.ok(req1.claim.requesterName.includes('이서연'));
+  assert.ok(req1.claim.requesterName.includes('User 2'));
 
   host.send({ type: 'fd-claim-decision', claimId: req1.claim.claimId, approved: false, reason: '검토 중' });
   const dec1 = await guest.nextMsg((m) => m.type === 'fd-claim-decision');
@@ -182,7 +183,7 @@ test('PairDrop standalone service enforces SSO assertions, blocks global IP disc
   assert.equal(closed.reason, 'host-disconnected');
 
   // Joining closed room with old roomToken must fail
-  const latePeer = await connectPeer({ id: 'emp-1002', name: '이서연', dept: '데이터인텔리전스팀' });
+  const latePeer = await connectPeer({ id: 'user2', name: 'User 2', dept: 'Team B' });
   t.after(() => latePeer.ws.close());
   await latePeer.nextMsg((m) => m.type === 'display-name');
   latePeer.send({ type: 'fd-join-room', roomToken: created.room.roomToken });

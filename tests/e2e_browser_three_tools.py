@@ -7,8 +7,8 @@ Uses Microsoft Edge / Chromium via Playwright against the live `FastAPI + PairDr
 3. Phase B — CyberChef Studio + Recipe Publish: Author configures `From Base64 -> Gunzip -> JSON Beautify`
    in Studio, publishes without input, and a second employee executes it on `/tools/recipe/:id`
    via CyberChef's local browser Worker
-4. Phase C — Floating Drop: Multi-browser-context test over LAN IP (or loopback fallback) between
-   Host (`김민수`), Participant 1 (`이서연`), and Participant 2 (`박준호`):
+4. Phase C — Floating Drop: Multi-browser-context test over localhost between
+   Host (`User 1`), Participant 1 (`User 2`), and Participant 2 (`Admin User`):
    - Real 1 MB and 50 MB binary file transfers via PairDrop WebRTC `RTCPeerConnection` / `RTCDataChannel`
    - SHA-256 hash equality check on both 1 MB and 50 MB payloads
    - Per-request approval enforcement (no transfer before approval) + simultaneous upload queue check
@@ -21,7 +21,7 @@ import gzip
 import hashlib
 import json
 import os
-import socket
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -48,17 +48,8 @@ def find_browser_executable() -> str:
     raise RuntimeError("No local Edge or Chrome executable found")
 
 
-def detect_lan_ip() -> str:
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("192.168.123.1", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        if ip and not ip.startswith("127."):
-            return ip
-    except Exception:
-        pass
-    return "127.0.0.1"
+def detect_test_host() -> str:
+    return os.environ.get("TOOLBOX_E2E_HOST", "localhost")
 
 
 def wait_http_ready(url: str, timeout_s: float = 15.0) -> None:
@@ -76,10 +67,10 @@ def wait_http_ready(url: str, timeout_s: float = 15.0) -> None:
 def main() -> None:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     browser_exe = find_browser_executable()
-    lan_ip = detect_lan_ip()
+    test_host = detect_test_host()
     api_port = 8092
     pd_port = 3092
-    base_url = f"http://{lan_ip}:{api_port}"
+    base_url = f"http://{test_host}:{api_port}"
 
     tmp_db = Path(tempfile.mkdtemp()) / "e2e_toolbox.sqlite"
     env = os.environ.copy()
@@ -87,6 +78,8 @@ def main() -> None:
         {
             "TOOLBOX_SQLITE_PATH": str(tmp_db),
             "TOOLBOX_DEV_AUTH": "1",
+            "TOOLBOX_AUTH_SECRET": secrets.token_hex(32),
+            "PAIRDROP_ASSERTION_SECRET": secrets.token_hex(32),
             "PORT": str(pd_port),
             "WS_FALLBACK": "false",
             "DISABLE_IP_ROOM": "true",
@@ -101,7 +94,7 @@ def main() -> None:
         env=env,
     )
     api_proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", str(api_port)],
+        [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(api_port)],
         cwd=str(ROOT / "tool-box-ad"),
         env=env,
     )
@@ -110,7 +103,7 @@ def main() -> None:
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "browser_executable": browser_exe,
         "gateway_url": base_url,
-        "lan_ip_tested": lan_ip,
+        "host_tested": test_host,
         "checks": {},
     }
 
@@ -141,11 +134,11 @@ def main() -> None:
             ctx_anon.close()
             report["checks"]["sso_unauth_blocked"] = "PASS"
 
-            # Login Context A as emp-1001 (김민수)
+            # Login Context A as user1 (User 1)
             ctx_a = browser.new_context(viewport={"width": 1360, "height": 860}, accept_downloads=True)
             page_a = ctx_a.new_page()
             page_a.goto(f"{base_url}/login")
-            page_a.get_by_role("button", name="김민수").click()
+            page_a.get_by_role("button", name="User 1").click()
             page_a.wait_for_url(f"{base_url}/")
             page_a.get_by_role("heading", name="PDF Write (Folio)").wait_for()
             page_a.screenshot(path=str(ARTIFACTS_DIR / "01_toolbox_home_dark.png"))
@@ -377,18 +370,18 @@ def main() -> None:
             share_url = page_a.locator(".tb-modal input[readonly]").input_value()
             assert "TOP_SECRET" not in share_url and "input=" not in share_url
 
-            # Colleague B (`emp-1002` 이서연) opens the shared URL and executes the recipe locally!
+            # Colleague B (`user2` / User 2) opens the shared URL and executes the recipe locally!
             ctx_b = browser.new_context(viewport={"width": 1360, "height": 860}, accept_downloads=True)
             page_b = ctx_b.new_page()
             page_b.goto(f"{base_url}/login")
-            page_b.get_by_role("button", name="이서연").click()
+            page_b.get_by_role("button", name="User 2").click()
             page_b.wait_for_url(f"{base_url}/")
 
             page_b.goto(share_url)
             page_b.get_by_role("heading", name="사내 표준 Base64+Gunzip 로그 뷰어").wait_for(timeout=15000)
             page_b.get_by_text("CyberChef 로컬 워커 준비 완료").first.wait_for(timeout=30000)
 
-            raw_json_obj = {"service": "toolbox", "user": "이서연", "ok": True, "items": [1, 2, 3]}
+            raw_json_obj = {"service": "toolbox", "user": "User 2", "ok": True, "items": [1, 2, 3]}
             gz_b64_payload = base64.b64encode(
                 gzip.compress(json.dumps(raw_json_obj, ensure_ascii=False).encode("utf-8"))
             ).decode("ascii")
@@ -398,7 +391,7 @@ def main() -> None:
             page_b.wait_for_function(
                 """() => {
                     const out = document.querySelector('textarea[aria-label="변환 결과 출력"]');
-                    return out && out.value.includes('"이서연"');
+                    return out && out.value.includes('"User 2"');
                 }""",
                 timeout=20000,
             )
