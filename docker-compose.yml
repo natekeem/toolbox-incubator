@@ -1,0 +1,60 @@
+# Local Full-Stack Deployment Parity (Nginx static build + Gunicorn FastAPI + isolated PairDrop Node)
+# Prerequisites:
+#   1) Build static frontend: `cd tool-box && npm run build`
+#   2) Build upstream bundles: `node scripts/build_folio.mjs` & `python scripts/build_cyberchef.py`
+#   3) Set required secrets (>=32 chars) in `.env` or environment (see `.env.example`):
+#        TOOLBOX_AUTH_SECRET, PAIRDROP_ASSERTION_SECRET
+#   4) Run: `docker compose up --build`
+
+services:
+  backend:
+    build:
+      context: ./tool-box-ad
+      dockerfile: Dockerfile
+    environment:
+      TOOLBOX_ENV: ${TOOLBOX_ENV:-development}
+      TOOLBOX_DEV_AUTH: ${TOOLBOX_DEV_AUTH:-1}
+      TOOLBOX_AUTH_SECRET: ${TOOLBOX_AUTH_SECRET:?TOOLBOX_AUTH_SECRET (>=32 chars) must be set}
+      PAIRDROP_ASSERTION_SECRET: ${PAIRDROP_ASSERTION_SECRET:?PAIRDROP_ASSERTION_SECRET (>=32 chars) must be set}
+      PAIRDROP_INTERNAL_URL: http://pairdrop:3009
+      TOOLBOX_SQLITE_PATH: /data/toolbox.sqlite
+    volumes:
+      - toolbox_data:/data
+    expose:
+      - "8000"
+    depends_on:
+      pairdrop:
+        condition: service_healthy
+    restart: unless-stopped
+
+  pairdrop:
+    build:
+      context: ./services/pairdrop
+      dockerfile: Dockerfile
+    environment:
+      PORT: "3009"
+      WS_FALLBACK: "false"
+      DISABLE_IP_ROOM: "true"
+      LOCALHOST_ONLY: "false"
+      PAIRDROP_ASSERTION_SECRET: ${PAIRDROP_ASSERTION_SECRET:?PAIRDROP_ASSERTION_SECRET (>=32 chars) must be set}
+    expose:
+      - "3009"
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${TOOLBOX_WEB_PORT:-8080}:80"
+    volumes:
+      - ./deploy/nginx/docker-local.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tool-box/dist:/usr/share/nginx/html/spa:ro
+      - ./tool-box/public/tool-integrations:/usr/share/nginx/html/tool-integrations:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      pairdrop:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  toolbox_data:
