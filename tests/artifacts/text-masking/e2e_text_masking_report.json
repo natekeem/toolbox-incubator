@@ -1,0 +1,15 @@
+{
+  "base_url": "http://127.0.0.1:49297",
+  "checks": {
+    "home_catalog_card": true,
+    "policy_crud_and_schema_preview": true,
+    "sqlite_policy_persistence": {
+      "count": 1,
+      "policy_id": "pol-52796b02a7b6",
+      "version": 2
+    },
+    "hybrid_masking_all_4_rules_and_review_gate": true,
+    "browser_user2_tenant_isolation": true,
+    "agent_skill_cli_with_saved_db_policy": true
+  }
+}
