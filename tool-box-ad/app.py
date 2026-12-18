@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 from fastapi import Body, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
 
-from api import floating_drop_proxy, recipe_publish, tools
+from api import floating_drop_proxy, masking_policies, recipe_publish, text_masking, tools
 from core.auth_dev import (
     DEV_EMPLOYEES,
     SESSION_COOKIE_NAME,
@@ -99,6 +99,8 @@ def create_app() -> FastAPI:
     application.include_router(tools.router)
     application.include_router(recipe_publish.router)
     application.include_router(floating_drop_proxy.router)
+    application.include_router(masking_policies.router)
+    application.include_router(text_masking.router)
 
     # ---- Dev Harness Protected Static Tool Bundles (`/tool-integrations/{tool_id}/...`) ----
     @application.get("/tool-integrations/{tool_id}")

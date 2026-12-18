@@ -61,6 +61,17 @@ SEED_TOOLS: List[Dict[str, Any]] = [
         "sort_order": 170,
         "has_run_action": 1,
     },
+    {
+        "tool_id": "text-masking",
+        "name": "AI Text Masking",
+        "description": "Regex·Keyword·Context·Semantic 하이브리드 보안 정책 기반 개인정보 및 기술정보 텍스트 마스킹·검토 도구",
+        "category": "security",
+        "icon": "🔏",
+        "route_path": "/tools/text-masking",
+        "status": "active",
+        "sort_order": 190,
+        "has_run_action": 1,
+    },
 ]
 
 SEED_RECIPES: List[Dict[str, Any]] = [
@@ -93,6 +104,9 @@ def ensure_db_initialized() -> None:
         conn = sqlite3.connect(db_path)
         try:
             conn.execute("PRAGMA foreign_keys = ON;")
+            reg_cols = {r[1] for r in conn.execute("PRAGMA table_info(tool_registry)").fetchall()}
+            if reg_cols and "tool_id" not in reg_cols:
+                conn.execute("DROP TABLE tool_registry;")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS tool_registry (
@@ -141,6 +155,22 @@ def ensure_db_initialized() -> None:
                   UNIQUE(recipe_id, version),
                   FOREIGN KEY(recipe_id) REFERENCES toolbox_recipes(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS toolbox_masking_policies (
+                  id TEXT PRIMARY KEY,
+                  owner_id TEXT NOT NULL,
+                  owner_name TEXT NOT NULL,
+                  owner_dept TEXT NOT NULL DEFAULT '',
+                  title TEXT NOT NULL,
+                  description TEXT NULL,
+                  preset_ids_json TEXT NOT NULL DEFAULT '[]',
+                  policy_json TEXT NOT NULL,
+                  is_default INTEGER NOT NULL DEFAULT 0,
+                  version INTEGER NOT NULL DEFAULT 1,
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_masking_policies_owner ON toolbox_masking_policies(owner_id);
                 """
             )
             now = utc_now_iso()

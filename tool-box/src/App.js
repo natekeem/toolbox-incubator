@@ -8,6 +8,7 @@ import PdfWrite from './features/pdf-write/PdfWrite';
 import CyberChef from './features/cyberchef/CyberChef';
 import RecipeRunner from './features/cyberchef/RecipeRunner';
 import FloatingDrop from './features/floating-drop/FloatingDrop';
+import TextMasking from './features/text-masking/TextMasking';
 
 export default function App() {
   return (
@@ -54,6 +55,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <FloatingDrop />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/tools/text-masking"
+              element={
+                <ProtectedRoute>
+                  <TextMasking />
                 </ProtectedRoute>
               }
             />
