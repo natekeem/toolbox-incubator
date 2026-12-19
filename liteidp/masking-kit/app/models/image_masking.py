@@ -45,6 +45,7 @@ class Block(Strict):
     text: str
     bbox: tuple[int,int,int,int]
     confidence: float=Field(ge=0,le=1)
+    polygon: list[tuple[float, float]] | None = None
 
 class Region(Strict):
     id: str
@@ -52,10 +53,30 @@ class Region(Strict):
     category: str
     sources: list[str]
     rule_ids: list[str]=Field(default_factory=list)
+    block_group: int | None = None
+    ocr_confidence: float | None = None
+    coverage: Literal['ocr_block', 'vision_box'] = 'ocr_block'
+    polygon: list[tuple[float, float]] | None = None
+    mandatory: bool = False
 
 class Selection(Strict):
-    block_id: int = Field(strict=True, gt=0)
+    block_id: int | None = Field(default=None, strict=True, gt=0)
+    bbox: tuple[int, int, int, int] | None = None
     rule_id: str
+
+    @model_validator(mode='after')
+    def one_coordinate_reference(self):
+        if (self.block_id is None) == (self.bbox is None):
+            raise ValueError('one coordinate reference required')
+        return self
 
 class Selections(Strict):
     detections: list[Selection]=Field(max_length=2000)
+
+
+class DetectionSettings(Strict):
+    mode: Literal['legacy', 'fast', 'balanced', 'semantic'] = 'legacy'
+    sensitivity: Literal['low', 'normal', 'high'] = 'normal'
+    vision: bool = False
+    medical_layout: bool = False
+    crop: tuple[int, int, int, int] | None = None

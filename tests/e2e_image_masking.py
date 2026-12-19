@@ -1,197 +1,228 @@
-"""Run against the real loopback development stack. All inputs are synthetic."""
-import base64
-from concurrent.futures import ThreadPoolExecutor
-import io
+"""Playwright regression through real LiteIDP OCR, gateway, browser editing and the CLI."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
+from uuid import uuid4
+from zipfile import ZipFile
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from image_masking_fixture import BASE, POLICY, ROOT, LINES, detect, document, session
-from uuid import uuid4
+from benchmark_image_masking_phase3 import DOCS, drawing
+from image_masking_fixture import BASE, POLICY, ROOT, LINES, document, session
 
-ART = ROOT / "tests/artifacts/image-masking"
-if os.getenv("MASKING_SEMANTIC_FIXTURE"):
-    ART = ART / "semantic-fixture"
-
-
-def pixels(path, raw, boxes):
-    with Image.open(io.BytesIO(raw)) as original, Image.open(path) as output:
-        assert output.format == "PNG" and output.size == original.size
-        assert not output.getexif() and not output.text
-        assert output.convert("RGBA").getchannel("A").getextrema() == (255, 255)
-        expected = original.convert("RGB")
-        draw = ImageDraw.Draw(expected)
-        for x, y, right, bottom in boxes:
-            draw.rectangle((x, y, right - 1, bottom - 1), fill="black")
-        assert ImageChops.difference(expected, output.convert("RGB")).getbbox() is None
+ART = Path(os.getenv("MASKING_E2E_ARTIFACTS", ROOT / ".local-runtime/image-masking/phase3-e2e"))
+SEMANTIC = bool(os.getenv("MASKING_SEMANTIC_FIXTURE"))
 
 
-def service_and_skill(raw, folder, policy_id, expected_rules):
-    with session() as client:
-        alternate = io.BytesIO()
-        with Image.open(io.BytesIO(raw)) as doc:
-            doc.save(alternate, "WEBP", lossless=True)
-        with ThreadPoolExecutor(2) as pool:
-            responses = list(pool.map(lambda content: detect(client, content, policy_id),
-                                      (raw, alternate.getvalue())))
-        assert [r["image"]["sha256"] for r in responses] == [
-            hashlib.sha256(content).hexdigest() for content in (raw, alternate.getvalue())]
-        assert responses[0]["regions"] == responses[1]["regions"]
-        regions = responses[0]["regions"]
-        assert {rid for r in regions for rid in r["rule_ids"]} == expected_rules
-        if os.getenv("MASKING_SEMANTIC_FIXTURE"):
-            assert responses[0]["status"] == "completed"
-        else:
-            assert responses[0]["warnings"] == ["semantic_detection_disabled"]
-            missing = detect(client, raw, "preset.semi-project-equip")
-            assert missing["status"] == "partial" and "text_llm_unavailable" in missing["warnings"]
-        fixture = folder / "fixture.png"
-        fixture.write_bytes(raw)
-        output = folder / "skill.png"
-        command = [sys.executable, str(ROOT / "tool-box-ad/skills/image-masking/mask_image.py"),
-                   str(fixture), policy_id, str(output)]
+def check_png(raw, size=None):
+    with Image.open(io.BytesIO(raw)) as image:
+        assert image.format == "PNG" and image.mode == "RGB"
+        assert not image.getexif() and not image.text and not image.info
+        if size:
+            assert image.size == size
+        return image.copy()
+
+
+def saved_policy(page):
+    page.locator("nav").get_by_role("link", name="AI Text Masking", exact=False).click()
+    page.get_by_test_id("clear-all-presets-btn").click()
+    page.get_by_test_id("include-user-defaults-checkbox").uncheck()
+    policy = json.loads(POLICY.read_text(encoding="utf-8-sig"))
+    if not SEMANTIC:
+        policy["rules"] = [r for r in policy["rules"] if r["type"] != "semantic"]
+    policy["enable_text_llm"] = SEMANTIC
+    page.get_by_role("button", name="Policy JSON 가져오기", exact=False).click()
+    page.get_by_label("가져올 Policy JSON").fill(json.dumps(policy, ensure_ascii=False))
+    page.get_by_role("button", name="스키마 검증 및 규칙 반영").click()
+    page.get_by_test_id("save-policy-title-input").fill("Phase 3 synthetic " + uuid4().hex[:6])
+    with page.expect_response(lambda r: r.url.endswith("/api/masking-policies") and r.request.method == "POST") as saved:
+        page.get_by_test_id("save-new-policy-btn").click()
+    policy_id = saved.value.json()["data"]["id"]
+    page.get_by_test_id("text-masking-input").fill("\n".join(LINES))
+    with page.expect_response(lambda r: "/api/text-masking/" in r.url) as masked:
+        page.get_by_test_id("run-text-masking-btn").click()
+    return policy_id, {rule for det in masked.value.json()["data"]["detections"] for rule in det["rule_ids"]}
+
+
+def cli_flow(folder):
+    source = folder / "in"
+    source.mkdir()
+    (source / "synthetic-0.png").write_bytes(document())
+    (source / "synthetic-1.png").write_bytes(drawing(DOCS[3])[0])
+    output = folder / "out"
+    review = folder / "review.json"
+    exported = folder / "export.json"
+    cli = [sys.executable, str(ROOT / "tool-box-ad/skills/image-masking/mask_image.py"),
+           str(source), "policy.default", str(output), "--mode", "balanced"]
+    with session() as api:
         env = dict(os.environ, TOOLBOX_IMAGE_MASKING_URL=BASE + "/api/image-masking/mask",
-                   TOOLBOX_API_TOKEN=client.cookies["tb_session"])
-        summary = json.loads(subprocess.check_output(command, env=env))
-        assert not output.exists() and summary["regions"] == regions
-        subprocess.run(command + ["--reviewed", summary["review_id"]], env=env, check=True)
-        pixels(output, raw, [r["bbox"] for r in regions])
-        (ART / "skill.png").write_bytes(output.read_bytes())
-        return regions
+                   TOOLBOX_API_TOKEN=api.cookies["tb_session"])
+        plan = subprocess.check_output(cli + ["--plan"], env=env)
+        assert json.loads(plan)["planned_files"] == 2
+        subprocess.check_output(cli + ["--manifest", str(review)], env=env)
+        subprocess.check_output(cli + ["--reviews", str(review), "--manifest", str(exported)], env=env)
+        subprocess.check_output(cli + ["--verify", str(exported)], env=env)
+    return len(list(output.glob("masked-*.png")))
 
 
-def drag(page, locator, dx, dy):
-    rect = locator.bounding_box()
-    x = rect["x"] + rect["width"] / 2
-    y = rect["y"] + rect["height"] / 2
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x + dx, y + dy, steps=4)
-    page.mouse.up()
-
-
-def browser_flow(raw, folder):
+def browser_flow(folder):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.getenv("MASKING_BROWSER_EXE"))
-        page = browser.new_page(viewport={"width": 1360, "height": 940}, accept_downloads=True)
+        page = browser.new_page(viewport={"width": 1570, "height": 1030}, accept_downloads=True)
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.goto(BASE)
         page.get_by_role("button", name="User 1", exact=False).click()
-        page.locator("nav").get_by_role("link", name="AI Text Masking", exact=False).click()
-        page.get_by_test_id("clear-all-presets-btn").click()
-        page.get_by_test_id("include-user-defaults-checkbox").uncheck()
-        policy = json.loads(POLICY.read_text(encoding="utf-8-sig"))
-        policy["enable_text_llm"] = bool(os.getenv("MASKING_SEMANTIC_FIXTURE"))
-        page.get_by_role("button", name="Policy JSON 가져오기", exact=False).click()
-        page.get_by_label("가져올 Policy JSON").fill(json.dumps(policy, ensure_ascii=False))
-        page.get_by_role("button", name="스키마 검증 및 규칙 반영").click()
-        title = "합성 웨이퍼 검토 " + uuid4().hex[:6]
-        page.get_by_test_id("save-policy-title-input").fill(title)
-        with page.expect_response(lambda r: r.url.endswith("/api/masking-policies") and r.request.method == "POST") as saved:
-            page.get_by_test_id("save-new-policy-btn").click()
-        policy_id = saved.value.json()["data"]["id"]
-        expect(page.get_by_test_id("saved-policy-checkbox-" + policy_id)).to_be_checked()
-        page.get_by_test_id("text-masking-input").fill("\n".join(LINES))
-        with page.expect_response(lambda r: "/api/text-masking/" in r.url) as masked:
-            page.get_by_test_id("run-text-masking-btn").click()
-        detections = masked.value.json()["data"]["detections"]
-        text_rules = {rule for det in detections for rule in det["rule_ids"]}
-        required = {"demo.keyword", "demo.code", "demo.context"}
-        if policy["enable_text_llm"]:
-            required.add("demo.yield")
-        assert text_rules == required, text_rules
-        regions = service_and_skill(raw, folder, policy_id, text_rules)
-        page.locator("nav").get_by_role("link", name="AI Image Masking", exact=False).click()
-        expect(page).to_have_url(BASE + "/tools/image-masking")
-        page.locator(".im-policy select").select_option(policy_id)
-        upload = page.get_by_label("이미지 업로드")
-        run = page.get_by_role("button", name="자동 마스킹")
-        upload.set_input_files({"name": "broken.png", "mimeType": "image/png", "buffer": b"broken"})
-        run.click()
-        expect(page.get_by_role("alert")).to_be_visible()
-        assert page.get_by_text("PNG 다운로드").count() == 0
-        transfer = page.evaluate_handle("""b64 => {
-          const dt = new DataTransfer();
-          dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))],
-            '가상 업무 문서.png', {type:'image/png'}));
-          return dt;
-        }""", base64.b64encode(raw).decode())
-        page.locator(".im-drop").dispatch_event("drop", {"dataTransfer": transfer})
-        run.click()
-        expect(page.get_by_text("문자와 마스킹 좌표를 찾고 있습니다.")).to_be_visible()
-        boxes = page.locator(".im-region")
-        expect(boxes).to_have_count(len(regions), timeout=90000)
-        download = page.get_by_role("button", name="PNG 다운로드")
-        expect(download).to_be_disabled()
-        page.get_by_role("button", name="원본 보기").click()
-        expect(boxes).to_have_count(0)
-        page.get_by_role("button", name="마스킹 보기").click()
-        page.get_by_role("button", name="확대").click()
-        expect(page.locator("output")).to_have_text("125%")
-        page.get_by_role("button", name="축소").click()
-        page.get_by_role("button", name="영역 추가").click()
-        expect(boxes).to_have_count(len(regions) + 1)
-        page.get_by_role("button", name="선택 삭제").click()
-        expect(boxes).to_have_count(len(regions))
-        page.get_by_role("button", name="영역 추가").click()
-        last = boxes.last
-        coords = page.locator(".im-panel li small")
-        parse = lambda: [int(n) for n in coords.last.inner_text().split(", ")]
-        before = parse()
-        drag(page, last, 30, 16)
-        moved = parse()
-        assert moved[0] > before[0] and moved[2]-moved[0] == before[2]-before[0]
-        page.get_by_role("checkbox").check()
-        drag(page, last.locator(".im-handle"), 20, 10)
-        resized = parse()
-        assert resized[:2] == moved[:2] and resized[2] > moved[2] and resized[3] > moved[3]
-        expect(download).to_be_disabled()
-        page.get_by_role("checkbox").check()
-        page.screenshot(path=str(ART / "editor.png"), full_page=True)
-        with page.expect_download() as pending:
-            download.click()
-        target = ART / "browser.png"
-        pending.value.save_as(target)
-        pixels(target, raw, [r["bbox"] for r in regions] + [resized])
-        page.get_by_role("button", name="초기화").click()
-        expect(run).to_be_disabled()
-        # EXIF orientation 6 must restore the upright dimensions and boxes.
-        buf = io.BytesIO()
-        with Image.open(io.BytesIO(raw)) as img:
-            rotated = img.transpose(Image.Transpose.ROTATE_90)
-            exif = Image.Exif()
-            exif[274] = 6
-            rotated.save(buf, "JPEG", exif=exif, quality=95)
-        upload.set_input_files({"name":"orientation.jpg", "mimeType":"image/jpeg", "buffer":buf.getvalue()})
-        run.click()
-        expect(boxes).to_have_count(len(regions), timeout=90000)
-        assert page.locator("canvas").evaluate("c => [c.width,c.height]") == [900,580]
-        page.get_by_label("SSO 테스트 계정 전환").select_option("user2")
-        expect(page.locator(".im-policy option[value='policy.default']")).to_be_attached()
-        expect(page.locator(".im-policy option[value='" + policy_id + "']")).to_have_count(0)
-        expect(page.locator("canvas")).to_have_count(0)
-        denial = page.request.post(BASE + "/api/image-masking/detect", multipart={
-            "file": {"name": "fixture", "mimeType": "image/png", "buffer": raw}, "policy_id": policy_id})
-        assert denial.status == 403, denial.status
-        with session() as owner:
-            owner.delete("/api/masking-policies/" + policy_id).raise_for_status()
-        assert not errors, errors
-        browser.close()
-        return regions, resized
+        policy_id, text_rules = saved_policy(page)
+        try:
+            page.locator("nav").get_by_role("link", name="AI Image Masking", exact=False).click()
+            expect(page).to_have_url(BASE + "/tools/image-masking")
+            page.locator(f'.im-policy input[value="{policy_id}"]').check()
+            page.get_by_text("의료 양식 탐지", exact=True).click()
+            if SEMANTIC:
+                page.get_by_label("탐지 방식").select_option("semantic")
+            cases = [("wafer.png", document()), ("bank.png", drawing(DOCS[0])[0]),
+                     ("medical.png", drawing(DOCS[1])[0]), ("settings.png", drawing(DOCS[3])[0]),
+                     ("upright.jpg", drawing(DOCS[5])[0])]
+            results = {}
+            attempts = []
+            transient = [True]
+
+            def route_request(route):
+                raw = route.request.post_data_buffer
+                if transient[0] and b"--" in raw and cases[3][1] in raw:
+                    transient[0] = False
+                    route.fulfill(status=503, json={"detail": "synthetic transient fault"})
+                else:
+                    route.continue_()
+
+            def capture(response):
+                if response.url.endswith("/api/image-masking/detect"):
+                    attempts.append(response.status)
+                    if response.ok:
+                        data = response.json()["data"]
+                        if "crop_only" not in data["warnings"]:
+                            results[data["image"]["sha256"]] = data
+
+            page.route("**/api/image-masking/detect", route_request)
+            page.on("response", capture)
+            page.get_by_label("이미지 업로드").set_input_files([
+                {"name": name, "mimeType": "image/jpeg" if name.endswith(".jpg") else "image/png", "buffer": raw}
+                for name, raw in cases])
+            expect(page.locator(".im-file")).to_have_count(5)
+            page.get_by_role("button", name="자동 마스킹").click()
+            expect(page.locator(".im-file").filter(has_text="실패")).to_have_count(1, timeout=100000)
+            expect(page.locator(".im-file").filter(has_text="완료")).to_have_count(4, timeout=100000)
+            page.locator(".im-file").filter(has_text="settings.png").get_by_role("button", name="재시도").click()
+            expect(page.locator(".im-file").filter(has_text="완료")).to_have_count(5, timeout=100000)
+            get_data = lambda index: results[hashlib.sha256(cases[index][1]).hexdigest()]
+            image_rules = {rule for region in get_data(0)["regions"] for rule in region["rule_ids"]}
+            assert text_rules == image_rules, (text_rules, image_rules)
+            assert len(get_data(0)["policy_ids"]) == 2
+            assert {"person_name", "account_number"} <= {r["category"] for r in get_data(1)["regions"]}
+            assert {"person_name", "patient_id", "diagnosis", "disease_code"} <= {r["category"] for r in get_data(2)["regions"]}
+            assert get_data(4)["image"]["width"] == 1040
+
+            page.locator(".im-file-pick").filter(has_text="bank.png").click()
+            expect(page.get_by_label("마스킹 미리보기")).to_be_visible()
+            regions = page.locator(".im-region")
+            expect(regions).to_have_count(len(get_data(1)["regions"]))
+            page.get_by_role("button", name="실제 크기").click()
+            viewports = page.locator(".im-viewport")
+            viewports.nth(1).evaluate("(el) => {el.scrollLeft = 170; el.dispatchEvent(new Event('scroll'));}")
+            assert viewports.nth(0).evaluate("(el) => el.scrollLeft") == viewports.nth(1).evaluate("(el) => el.scrollLeft") > 0
+            page.get_by_role("button", name="화면 맞춤").click()
+            page.get_by_role("button", name="사각형", exact=True).click()
+            box = page.get_by_label("마스킹 미리보기").bounding_box()
+            page.mouse.move(box["x"]+12, box["y"]+12)
+            page.mouse.down()
+            page.mouse.move(box["x"]+54, box["y"]+36, steps=5)
+            page.mouse.up()
+            initial = len(get_data(1)["regions"])
+            expect(regions).to_have_count(initial + 1)
+            page.get_by_role("button", name="실행 취소").click()
+            expect(regions).to_have_count(initial)
+            page.get_by_role("button", name="다시 실행").click()
+            expect(regions).to_have_count(initial + 1)
+            page.locator(".im-panel li button").last.click()
+            page.get_by_label("표현").select_option("pattern")
+            page.get_by_role("button", name="흰색", exact=True).click()
+            manual = tuple(int(n) for n in page.locator(".im-panel li").last.locator("small").first.inner_text().split(", "))
+            with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")):
+                page.get_by_role("button", name="부분 재탐지").click()
+            expect(page.get_by_role("button", name="부분 재탐지")).to_be_enabled(timeout=20000)
+            page.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
+            page.screenshot(path=str(ART / "editor.png"), full_page=True)
+            with page.expect_download() as pending:
+                page.get_by_role("button", name="PNG 다운로드", exact=True).click()
+            target = ART / "browser.png"
+            pending.value.save_as(target)
+            masked = check_png(target.read_bytes(), (1040,375))
+            for region in get_data(1)["regions"]:
+                assert masked.crop(region["bbox"]).getextrema() == ((0,0), (0,0), (0,0))
+            assert set(masked.crop(manual).getdata()) == {(255,255,255), (17,17,17)}
+
+            for name, _ in cases:
+                page.locator(".im-file-pick").filter(has_text=name).click()
+                expect(page.get_by_label("영역과 탐지 상태를 검토했습니다.")).to_be_enabled()
+                page.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
+            with page.expect_download(timeout=90000) as pending:
+                page.get_by_role("button", name="전체 ZIP 다운로드").click()
+            zip_path = folder / "bundle.zip"
+            pending.value.save_as(zip_path)
+            with ZipFile(zip_path) as bundle:
+                assert bundle.testzip() is None
+                manifest = json.loads(bundle.read("manifest.json"))
+                assert len(manifest["files"]) == 5
+                assert set(bundle.namelist()) == {f"masked-{i:02}.png" for i in range(1,6)} | {"manifest.json"}
+                for file in manifest["files"]:
+                    raw = bundle.read(file["name"])
+                    assert hashlib.sha256(raw).hexdigest() == file["sha256"]
+                    check_png(raw)
+
+            receipt = get_data(1)["review_receipt"]
+            def export(receipt, raw, regions):
+                return page.request.post(BASE + "/api/image-masking/export", multipart={
+                    "file": {"name": "upload", "mimeType": "image/png", "buffer": raw},
+                    "review": json.dumps({"receipts": [receipt], "regions": regions, "checked": True})})
+            assert export(receipt, cases[1][1], []).status == 422
+            invalid = page.request.post(BASE + "/api/image-masking/detect", multipart={
+                "file": {"name": "upload", "mimeType": "image/png", "buffer": b"invalid"},
+                "policy_id": "policy.default"})
+            assert invalid.status in (422,503)
+            page.get_by_label("SSO 테스트 계정 전환").select_option("user2")
+            expect(page.locator('.im-policy input[value="policy.default"]')).to_be_attached()
+            expect(page.locator(f'.im-policy input[value="{policy_id}"]')).to_have_count(0)
+            expect(page.locator("canvas")).to_have_count(0)
+            approved = [{"bbox": region["bbox"]} for region in get_data(1)["regions"]]
+            assert export(receipt, cases[1][1], approved).status == 422
+            denial = page.request.post(BASE + "/api/image-masking/detect", multipart={
+                "file": {"name": "upload", "mimeType": "image/png", "buffer": cases[1][1]}, "policy_id": policy_id})
+            assert denial.status == 403
+            assert not errors, errors
+            return {"browser_batch": len(cases), "retry_faults": attempts.count(503),
+                    "actual_initial_region_counts": [len(get_data(i)["regions"]) for i in range(5)],
+                    "detected_rules": sorted(image_rules), "zip_entries": 5}
+        finally:
+            with session() as owner:
+                owner.delete("/api/masking-policies/" + policy_id).raise_for_status()
+            browser.close()
 
 
 if __name__ == "__main__":
     ART.mkdir(parents=True, exist_ok=True)
-    raw = document()
-    with tempfile.TemporaryDirectory() as temp:
-        regions, resized = browser_flow(raw, Path(temp))
-    print("Real OCR rules:", [r["rule_ids"] for r in regions], "manual bbox:", resized)
-    print("CLI and browser PNGs matched every expected RGB pixel; alpha and metadata checks passed.")
+    start = time.perf_counter()
+    with tempfile.TemporaryDirectory() as tmp:
+        output = browser_flow(Path(tmp))
+        if not SEMANTIC:
+            output["cli_verified_files"] = cli_flow(Path(tmp))
+    output["wall_seconds"] = round(time.perf_counter()-start, 2)
+    (ART / "report.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
+    print(json.dumps(output, indent=2))

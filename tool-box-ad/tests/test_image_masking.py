@@ -69,3 +69,26 @@ def test_rejects_mismatched_detection(change):
         region["bbox"][2] = 5
     with pytest.raises(ValueError):
         image_masking.checked_result(result, raw, False)
+
+
+def test_server_requires_full_mandatory_coverage_and_same_user():
+    from services.image_masking_review import ExportReview, sign_review, validated_review
+
+    raw = b"synthetic"
+    result = {"image": {"sha256": hashlib.sha256(raw).hexdigest(), "width": 20, "height": 20},
+              "policy_version": "test", "policy_ids": ["policy.default"], "status": "completed",
+              "regions": [{"bbox": [1, 1, 10, 10], "mandatory": True}]}
+    token = sign_review("owner", result, None)
+    review = ExportReview(checked=True, receipts=[token], regions=[{"bbox": [0, 0, 12, 12]}])
+    assert validated_review(review, "owner", raw, False)[2] == "test"
+    with pytest.raises(ValueError):
+        validated_review(review, "different-user", raw, False)
+    with pytest.raises(ValueError):
+        validated_review(review, "owner", raw + b"changed", False)
+    with pytest.raises(ValueError):
+        validated_review(review.model_copy(update={"regions": []}), "owner", raw, False)
+    result["status"] = "partial"
+    partial = review.model_copy(update={"receipts": [sign_review("owner", result, None)]})
+    with pytest.raises(ValueError):
+        validated_review(partial, "owner", raw, False)
+    assert validated_review(partial, "owner", raw, True)[2] == "test"

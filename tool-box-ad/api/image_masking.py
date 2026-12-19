@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import os
 import hashlib
+import asyncio
+import json
+from contextlib import asynccontextmanager
 from typing import Dict, Literal
 from urllib.parse import urlsplit
 
@@ -12,20 +15,38 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from core.auth_dev import get_current_user
 from core.stats import record_api_run
 from models.toolbox import CommonResponse
 from services.tool_registry_service import is_tool_active
 from services.masking_policy_service import PolicyResolver, PRESET_MAP
+from services.image_masking_review import ExportReview, sign_review, validated_review
 
 router = APIRouter(prefix="/api/image-masking", tags=["Image Masking"])
-MAX_BYTES = 12 * 1024 * 1024
-MAX_BODY = MAX_BYTES + 128 * 1024
+MAX_BYTES = int(os.getenv("MASKING_MAX_BYTES", str(20 * 1024 * 1024)))
+MAX_PIXELS = int(os.getenv("MASKING_MAX_PIXELS", "12000000"))
+MAX_BATCH_BYTES = int(os.getenv("MASKING_MAX_BATCH_BYTES", str(50 * 1024 * 1024)))
+MAX_BATCH_FILES = max(1, min(5, int(os.getenv("MASKING_MAX_BATCH_FILES", "5"))))
+slots = asyncio.Semaphore(max(1, int(os.getenv("MASKING_GATEWAY_CONCURRENCY", "3"))))
 
 
-async def read_upload(request):
+@asynccontextmanager
+async def admitted():
+    try:
+        await asyncio.wait_for(slots.acquire(), timeout=1)
+    except TimeoutError:
+        raise HTTPException(429, "이미지 처리 대기열이 찼습니다. 다시 시도하세요.",
+                            headers={"Retry-After": "2"}) from None
+    try:
+        yield
+    finally:
+        slots.release()
+MAX_BODY = MAX_BYTES + 2 * 1024 * 1024
+
+
+async def read_upload(request, export=False):
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
         raise HTTPException(415, "Multipart form required")
 
@@ -37,23 +58,47 @@ async def read_upload(request):
                 raise HTTPException(413, "Upload too large")
             yield chunk
 
-    parser = MultiPartParser(request.headers, bounded_stream(), max_files=1, max_fields=1)
+    parser = MultiPartParser(request.headers, bounded_stream(), max_files=1, max_fields=12, max_part_size=1024 * 1024)
     parser.spool_max_size = MAX_BODY
     try:
         form = await parser.parse()
     except (ValueError, MultiPartException):
         raise HTTPException(422, "Invalid multipart upload") from None
     try:
-        file, option = form.get("file"), form.get("policy_id")
-        if not isinstance(file, UploadFile) or not isinstance(option, str) or not (0 < len(option.strip()) <= 150):
+        file = form.get("file")
+        if export:
+            if not isinstance(file, UploadFile) or file.size > MAX_BYTES:
+                raise HTTPException(413, "Image too large or missing")
+            if file.content_type not in {"image/png", "image/jpeg", "image/webp"}:
+                raise HTTPException(415, "Unsupported image type")
+            return await file.read(), file.content_type, form.get("review")
+        options = form.getlist("policy_id")
+        if (not isinstance(file, UploadFile) or not 1 <= len(options) <= 8
+                or any(not isinstance(o, str) or not 0 < len(o.strip()) <= 150 for o in options)):
             raise HTTPException(422, "Image and shared policy ID required")
         if file.size > MAX_BYTES:
             raise HTTPException(413, "Image too large")
         if file.content_type not in {"image/png", "image/jpeg", "image/webp"}:
             raise HTTPException(415, "Unsupported image type")
-        return await file.read(), file.content_type, option.strip()
+        settings = form.get("settings", "{}")
+        if not isinstance(settings, str) or len(settings) > 1000:
+            raise HTTPException(422, "Invalid image settings")
+        try:
+            settings = ImageSettings.model_validate_json(settings).model_dump_json(exclude_defaults=True)
+        except ValueError:
+            raise HTTPException(422, "Invalid image settings") from None
+        return await file.read(), file.content_type, [o.strip() for o in options], settings, form.get("policy_version")
     finally:
         await form.close()
+
+
+class ImageSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["legacy", "fast", "balanced", "semantic"] = "legacy"
+    sensitivity: Literal["low", "normal", "high"] = "normal"
+    vision: bool = False
+    medical_layout: bool = False
+    crop: list[int] | None = Field(default=None, min_length=4, max_length=4)
 
 
 class ImageInfo(BaseModel):
@@ -65,14 +110,14 @@ class ImageInfo(BaseModel):
 
 
 def resolve_option(user, option):
-    resolver = PolicyResolver()
-    if option == "policy.default":
-        return resolver.resolve_wire_json(user, include_user_defaults=True)
-    if option == "preset.semi-all-bundle":
-        return resolver.resolve_wire_json(user, preset_ids=list(PRESET_MAP), include_user_defaults=True)
-    if option in PRESET_MAP:
-        return resolver.resolve_wire_json(user, preset_ids=[option])
-    return resolver.resolve_wire_json(user, policy_ids=[option])
+    options = list(dict.fromkeys([option] if isinstance(option, str) else option))
+    bundle = "preset.semi-all-bundle" in options
+    presets = list(PRESET_MAP) if bundle else [item for item in options if item in PRESET_MAP]
+    reserved = {"policy.default", "preset.semi-all-bundle", *PRESET_MAP}
+    return PolicyResolver().resolve_wire_json(
+        user, preset_ids=presets, policy_ids=[item for item in options if item not in reserved],
+        include_user_defaults=bundle or "policy.default" in options,
+    )
 
 
 class Region(BaseModel):
@@ -82,6 +127,11 @@ class Region(BaseModel):
     bbox: list[int] = Field(min_length=4, max_length=4)
     sources: list[str]
     rule_ids: list[str]
+    block_group: int | None = None
+    ocr_confidence: float | None = Field(default=None, ge=0, le=1)
+    coverage: Literal["ocr_block", "vision_box"] = "ocr_block"
+    polygon: list[list[float]] | None = None
+    mandatory: bool = False
 
 
 class Detection(BaseModel):
@@ -90,13 +140,15 @@ class Detection(BaseModel):
     image: ImageInfo
     regions: list[Region]
     warnings: list[str]
+    elapsed_ms: int | None = None
+    ocr_ms: int | None = None
 
 
 def checked_result(payload, raw, include_png):
     data = Detection.model_validate(payload)
     info = data.image
     if (payload.get("requires_review") is not True or info.sha256 != hashlib.sha256(raw).hexdigest()
-            or info.width * info.height > 12_000_000 or len({r.id for r in data.regions}) != len(data.regions)
+            or info.width * info.height > MAX_PIXELS or len({r.id for r in data.regions}) != len(data.regions)
             or (data.warnings and data.status != "partial")):
         raise ValueError("inconsistent detection")
     for region in data.regions:
@@ -109,6 +161,15 @@ def checked_result(payload, raw, include_png):
     return result
 
 
+@router.get("/capabilities")
+async def capabilities(request: Request, user: Dict[str, str] = Depends(get_current_user)):
+    llm = bool(os.getenv("MASKING_LLM_BASE_URL"))
+    return {"max_file_bytes": MAX_BYTES, "max_batch_bytes": MAX_BATCH_BYTES, "max_files": MAX_BATCH_FILES,
+            "max_pixels": MAX_PIXELS, "feedback": callable(getattr(request.app.state, "image_masking_feedback", None)),
+            "text_llm": llm and bool(os.getenv("MASKING_TEXT_MODEL")),
+            "vision_llm": llm and bool(os.getenv("MASKING_VISION_MODEL"))}
+
+
 @router.post("/detect", response_model=CommonResponse)
 @router.post("/mask", response_model=CommonResponse)
 async def mask_image(
@@ -117,15 +178,17 @@ async def mask_image(
 ):
     if not is_tool_active("image-masking"):
         raise HTTPException(503, "Image Masking is unavailable")
-    raw, media_type, option = await read_upload(request)
-    policy = await run_in_threadpool(resolve_option, user, option)
-    base = os.environ.get("LITEIDP_MASKING_URL", "").rstrip("/")
-    key = os.environ.get("LITEIDP_MASKING_API_KEY", "")
-    endpoint = urlsplit(base)
-    if not key or not (endpoint.scheme == "https" or (
-        endpoint.scheme == "http" and endpoint.hostname in {"localhost", "127.0.0.1", "::1"}
-    )) or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
-        raise HTTPException(503, "Masking upstream is not configured")
+    async with admitted():
+        return await process_image(request, user)
+
+
+async def process_image(request, user):
+    raw, media_type, options, settings, expected_version = await read_upload(request)
+    policy = await run_in_threadpool(resolve_option, user, options)
+    version = policy_digest(policy)
+    if expected_version and version != expected_version:
+        raise HTTPException(409, "정책이 변경되었습니다. 전체 탐지를 다시 실행하세요.")
+    base, key = upstream()
     try:
         include_png = request.url.path.endswith("/mask")
         suffix = "" if include_png else "/detect"
@@ -134,12 +197,18 @@ async def mask_image(
                 f"{base}/utils/image_masking{suffix}",
                 headers={"Authorization": f"Bearer {key}"},
                 files={"file": ("upload", raw, media_type)},
-                data={"policy": policy},
+                data={"policy": policy, "settings": settings},
             )
-        if response.status_code in (413, 422):
+        if response.status_code in (413, 422, 429):
             raise HTTPException(response.status_code, "이미지 또는 정책을 처리할 수 없습니다.")
         response.raise_for_status()
         result = checked_result(response.json(), raw, include_png)
+        result.update(policy_version=version, policy_ids=options,
+                      partial_export_allowed=os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
+        if include_png and result["status"] == "partial":
+            raise HTTPException(409, "Partial detection requires manual review")
+        if not include_png:
+            result["review_receipt"] = sign_review(user["id"], result, json.loads(settings).get("crop"))
     except (httpx.HTTPError, ValueError, KeyError):
         raise HTTPException(502, "Image masking failed") from None
     try:
@@ -147,3 +216,67 @@ async def mask_image(
     except Exception:
         pass
     return JSONResponse(CommonResponse(data=result).model_dump(), headers={"Cache-Control": "no-store"})
+
+
+def policy_digest(policy):
+    return hashlib.sha256(json.dumps(json.loads(policy), sort_keys=True).encode()).hexdigest()
+
+
+def upstream():
+    base = os.environ.get("LITEIDP_MASKING_URL", "").rstrip("/")
+    key = os.environ.get("LITEIDP_MASKING_API_KEY", "")
+    endpoint = urlsplit(base)
+    if not key or not (endpoint.scheme == "https" or (
+        endpoint.scheme == "http" and endpoint.hostname in {"localhost", "127.0.0.1", "::1"}
+    )) or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
+        raise HTTPException(503, "Masking upstream is not configured")
+    return base, key
+
+
+@router.post("/export")
+async def export_image(request: Request, user: Dict[str, str] = Depends(get_current_user)):
+    if not is_tool_active("image-masking"):
+        raise HTTPException(503, "Image Masking is unavailable")
+    async with admitted():
+        raw, media_type, submitted = await read_upload(request, export=True)
+        try:
+            review = ExportReview.model_validate_json(submitted)
+            plan, policy_ids, version = validated_review(review, user["id"], raw, os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
+        except (ValueError, TypeError):
+            raise HTTPException(422, "검토 정보가 만료되었거나 필수 영역이 가려지지 않았습니다.") from None
+        policy = await run_in_threadpool(resolve_option, user, policy_ids)
+        if policy_digest(policy) != version:
+            raise HTTPException(409, "정책이 변경되었습니다. 이미지를 다시 탐지하세요.")
+        base, key = upstream()
+        try:
+            async with httpx.AsyncClient(timeout=90, trust_env=False, follow_redirects=False) as client:
+                response = await client.post(f"{base}/utils/image_masking/render",
+                    headers={"Authorization": f"Bearer {key}"}, files={"file": ("upload", raw, media_type)},
+                    data={"plan": json.dumps(plan, ensure_ascii=False)})
+            response.raise_for_status()
+            if not response.content.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("invalid PNG")
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "마스킹 PNG를 저장하지 못했습니다.") from None
+        return Response(response.content, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+class LayoutFeedback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event: Literal["missed", "false_positive", "resized", "added", "deleted", "recategorized", "repeated_miss", "ocr_error"]
+    rule_ids: list[str] = Field(default_factory=list, max_length=20)
+    grid_cell: tuple[int, int] | None = None
+
+
+@router.post("/feedback")
+async def submit_feedback(feedback: LayoutFeedback, request: Request, user: Dict[str, str] = Depends(get_current_user)):
+    import re
+
+    capture = getattr(request.app.state, "image_masking_feedback", None)
+    if not callable(capture):
+        raise HTTPException(503, "Learning Manager is unavailable")
+    if (any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", rid) for rid in feedback.rule_ids)
+            or (feedback.grid_cell and not all(0 <= c <= 4 for c in feedback.grid_cell))):
+        raise HTTPException(422, "Invalid feedback fields")
+    await capture(user, feedback.model_dump())
+    return {"saved": True}

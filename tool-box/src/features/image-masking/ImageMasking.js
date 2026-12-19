@@ -1,203 +1,162 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
-import { post } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import WithMaskingPolicies from '../masking-policy/WithMaskingPolicies';
-import { clampBox, MAX_BYTES, renderMask, sha256, TYPES } from './maskingGeometry';
+import MaskingWorkbench, { canExport, exportPng } from './MaskingWorkbench';
+import { sha256, TYPES } from './maskingGeometry';
+import { buildZip } from './maskingZip';
+import { useMaskingBatch } from './useMaskingBatch';
 import './ImageMasking.css';
 
-const warnings = {
-  semantic_detection_disabled: '의미 기반 탐지는 꺼져 있습니다.',
-  no_ocr_blocks: '읽을 수 있는 문자를 찾지 못했습니다.',
-  low_ocr_confidence: '일부 문자의 인식 신뢰도가 낮습니다.',
-};
+const progress = { ready: '대기', queued: '대기열', processing: '탐지 중', cancelled: '취소됨', failed: '실패', done: '완료' };
+const defaults = { mode: 'balanced', sensitivity: 'normal', vision: false, medical_layout: false };
 
 export default function ImageMasking() {
   const { user } = useAuth();
-  return <WithMaskingPolicies key={user.id} Component={ImageEditor} />;
+  return <WithMaskingPolicies key={user.id} Component={ImageEditor}/>;
+}
+
+function save(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function ImageEditor({ policies, onRefreshPolicies }) {
   const { trackToolRun } = useToolEvent('image-masking');
-  const [file, setFile] = useState(null);
-  const [policyId, setPolicyId] = useState('policy.default');
-  const [result, setResult] = useState(null);
-  const [regions, setRegions] = useState([]);
-  const [selected, setSelected] = useState('');
-  const [original, setOriginal] = useState(false);
-  const [reviewed, setReviewed] = useState(false);
-  const [zoom, setZoom] = useState(100);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [policyIds, setPolicyIds] = useState(['policy.default']);
+  const [settings, setSettings] = useState(defaults);
+  const [query, setQuery] = useState('');
+  const [panel, setPanel] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const dialog = useRef(null);
   const input = useRef(null);
-  const image = useRef(null);
-  const canvas = useRef(null);
-  const drag = useRef(null);
-  const generation = useRef(0);
-  useEffect(() => () => { generation.current++; image.current?.close(); }, []);
-  useEffect(() => {
-    if (result && canvas.current) renderMask(canvas.current, image.current, original ? [] : regions);
-  }, [result, regions, original]);
+  const snapshots = useRef([]);
+  const batch = useMaskingBatch(policyIds, settings, trackToolRun);
+  const { item, items, caps } = batch;
+  const done = items.filter(f => f.status === 'done');
+  const failed = items.filter(f => f.status === 'failed');
+  const completed = done.length + failed.length;
+  const ready = items.some(f => ['ready', 'failed', 'cancelled'].includes(f.status));
+  const options = policies.filter(option => (option.name + ' ' + option.id).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  snapshots.current = items;
+  useEffect(() => () => { snapshots.current = []; }, []);
 
-  function clearAnalysis() {
-    generation.current++;
-    image.current?.close();
-    image.current = null;
-    drag.current = null;
-    setResult(null);
-    setRegions([]);
-    setSelected('');
-    setReviewed(false);
-    setOriginal(false);
-    setBusy(false);
-    setError('');
-    setZoom(100);
+  function updateSettings(changes) {
+    batch.resetResults();
+    setSettings(old => ({ ...old, ...changes }));
   }
-  function chooseFile(next) {
-    clearAnalysis();
-    input.current.value = '';
-    if (next && (!TYPES.includes(next.type) || next.size > MAX_BYTES)) {
-      setFile(null);
-      setError('12 MiB 이하의 PNG, JPEG, WebP 파일을 선택하세요.');
-    } else setFile(next);
-  }
-  async function run() {
-    const policy = policies.find(p => p.id === policyId);
-    if (!file || !policy) return;
-    clearAnalysis();
-    const active = generation.current;
-    setBusy(true);
-    try {
-      const form = new FormData();
-      form.append('file', file, 'upload');
-      form.append('policy_id', policy.id);
-      const response = await post('/api/image-masking/detect', form);
-      const data = response.data;
-      if (!response.success || data?.requires_review !== true ||
-          data?.image?.coordinate_system !== 'pixel_xyxy_exclusive' ||
-          data.image.sha256 !== await sha256(file)) throw new Error('분석 결과와 원본 이미지가 일치하지 않습니다.');
-      if (active !== generation.current) return;
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      if (active !== generation.current) { bitmap.close(); return; }
-      if (bitmap.width !== data.image.width || bitmap.height !== data.image.height) {
-        bitmap.close();
-        throw new Error('보정된 이미지 크기가 탐지 좌표와 일치하지 않습니다.');
-      }
-      image.current = bitmap;
-      setRegions(data.regions);
-      setResult(data);
-      trackToolRun();
-    } catch (err) {
-      if (active === generation.current) setError(err.message || '탐지에 실패했습니다.');
-    } finally {
-      if (active === generation.current) setBusy(false);
+  function selectPolicy(id) {
+    if (!policyIds.includes(id) && policyIds.length >= 8) {
+      batch.setError('정책은 최대 8개까지 선택할 수 있습니다.');
+      return;
     }
+    batch.resetResults();
+    setPolicyIds(ids => ids.includes(id) ? ids.filter(option => option !== id) : [...ids, id]);
+  }
+  async function download(all) {
+    const selected = all ? items : [item];
+    if (!selected.length || !selected.every(canExport)) return;
+    setExporting(true);
+    try {
+      const entries = [];
+      const manifest = [];
+      for (const [index, file] of selected.entries()) {
+        const blob = await exportPng(file);
+        const name = all ? 'masked-' + String(index+1).padStart(2,'0') + '.png' : 'masked-image.png';
+        entries.push({ name, blob });
+        manifest.push({ name, sha256: await sha256(blob), status: file.result.status,
+          policy_version: file.result.policy_version, regions: file.regions.filter(r => r.applied !== false).length });
+      }
+      const blob = all ? await buildZip([...entries, { name: 'manifest.json',
+        blob: new Blob([JSON.stringify({ files: manifest }, null, 2)], { type: 'application/json' }) }]) : entries[0].blob;
+      if (selected.every(file => snapshots.current.includes(file))) save(blob, all ? 'masked-images.zip' : entries[0].name);
+    } catch (error) { batch.setError(error.message); }
+    finally { setExporting(false); }
   }
 
-  function point(event) {
-    const rect = canvas.current.getBoundingClientRect();
-    return [Math.round((event.clientX - rect.left) * result.image.width / rect.width),
-      Math.round((event.clientY - rect.top) * result.image.height / rect.height)];
-  }
-  function down(event, region, resize) {
-    event.preventDefault();
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: region.id, pointer: event.pointerId, start: point(event), box: region.bbox, resize };
-    setSelected(region.id);
-    setReviewed(false);
-  }
-  function move(event) {
-    const action = drag.current;
-    if (!action || action.pointer !== event.pointerId) return;
-    const [x, y] = point(event);
-    const dx = x - action.start[0], dy = y - action.start[1];
-    const [a, b, c, d] = action.box;
-    const { width, height } = result.image;
-    const left = Math.min(Math.max(0, a + dx), width - (c - a));
-    const top = Math.min(Math.max(0, b + dy), height - (d - b));
-    const bbox = action.resize ? clampBox([a, b, c + dx, d + dy], width, height)
-      : [left, top, left + c - a, top + d - b];
-    setRegions(list => list.map(r => r.id === action.id ? { ...r, bbox } : r));
-    setReviewed(false);
-  }
-  function add() {
-    const { width, height } = result.image;
-    const id = 'manual-' + crypto.randomUUID();
-    const bbox = clampBox([width / 3, height / 3, width / 2, height / 2], width, height);
-    setRegions(list => [...list, { id, bbox, category: '수동 영역' }]);
-    setSelected(id);
-    setOriginal(false);
-    setReviewed(false);
-  }
-  function remove() {
-    setRegions(list => list.filter(r => r.id !== selected));
-    setSelected('');
-    setReviewed(false);
-  }
-  async function download() {
-    if (!reviewed || !result || original) return;
-    const active = generation.current;
-    const output = document.createElement('canvas');
-    renderMask(output, image.current, regions);
-    const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
-    if (!blob) return setError('PNG를 생성할 수 없습니다.');
-    if (generation.current !== active) return;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'masked-image.png';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-  return <ToolLayout title="AI Image Masking" description="탐지된 영역을 원본과 비교하고 필요한 부분을 가린 뒤 PNG로 저장하세요." toolId="image-masking" wide>
+  return <ToolLayout superWide toolId="image-masking">
     <section className="im-tool">
-      <div className="im-inputs">
-        <label className="im-drop" onDragOver={e => e.preventDefault()} onDrop={e => {
-          e.preventDefault(); chooseFile(e.dataTransfer.files[0]);
-        }}>
-          <strong>{file ? file.name : '이미지를 놓거나 파일 선택'}</strong>
-          <small>PNG · JPEG · WebP / 최대 12 MiB · 1,200만 픽셀</small>
-          <input ref={input} type="file" aria-label="이미지 업로드" accept={TYPES.join(',')} onChange={e => chooseFile(e.target.files[0])} />
-        </label>
-        <label className="im-policy">탐지 정책<select value={policyId} onChange={e => { clearAnalysis(); setPolicyId(e.target.value); }}>
-          {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select></label>
-        <button className="im-primary" disabled={!file || !policies.some(p => p.id === policyId) || busy} onClick={run}>{busy ? '문자 탐지 중…' : '자동 마스킹'}</button>
-        <button disabled={!file && !error} onClick={() => chooseFile(null)}>초기화</button>
+      <header className="im-top">
+        <h1 className="tool-layout-title">AI Image Masking</h1>
+        <nav aria-label="마스킹 도구"><Link to="/tools/text-masking">정책 관리</Link></nav>
+        <button onClick={() => dialog.current.showModal()}>가이드</button>
+      </header>
+      <dialog ref={dialog} className="im-guide">
+        <h2>이미지 마스킹 가이드</h2>
+        <p>정책을 선택하고 이미지를 추가한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
+        <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
+        <p>탐지와 편집을 검토한 이미지는 파일명과 메타데이터를 제거한 PNG로 저장됩니다.</p>
+        <form method="dialog"><button className="im-primary">닫기</button></form>
+      </dialog>
+      <div className={'im-body' + (panel ? ' im-show-policy' : '')}>
+        <aside className="im-policy">
+          <button aria-expanded={panel} onClick={() => setPanel(v => !v)}>{panel ? '정책 접기' : '정책 펼치기'}</button>
+          {panel && <>
+            <h2>탐지 정책</h2>
+            <input type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
+            <div className="im-policy-options">
+              {options.map(option => <label key={option.id}>
+                <input type="checkbox" value={option.id} checked={policyIds.includes(option.id)} onChange={() => selectPolicy(option.id)}/>
+                {option.name}
+              </label>)}
+              {!policies.length && <button onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
+              {policies.length > 0 && !options.length && <small>검색 결과 없음</small>}
+            </div>
+            <label className="im-field">탐지 방식 <select value={settings.mode} onChange={e => updateSettings({ mode: e.target.value })}>
+              <option value="fast">빠른 탐지</option><option value="balanced">균형 탐지</option>
+              <option value="semantic" disabled={!caps.text_llm}>AI 정밀 탐지{caps.text_llm ? '' : ' · 연결 안 됨'}</option>
+            </select></label>
+            <label className="im-field">탐지 민감도 <select value={settings.sensitivity} onChange={e => updateSettings({ sensitivity: e.target.value })}>
+              <option value="low">낮음</option><option value="normal">기본</option><option value="high">높음</option>
+            </select></label>
+            <label className="im-check"><input type="checkbox" checked={settings.medical_layout} onChange={e => updateSettings({ medical_layout: e.target.checked })}/>의료 양식 탐지</label>
+            <label className="im-check"><input type="checkbox" disabled={!caps.vision_llm} checked={settings.vision}
+              onChange={e => updateSettings({ vision: e.target.checked })}/> 이미지 보완 탐지{caps.vision_llm ? '' : ' · 연결 안 됨'}</label>
+            <button className="im-primary" disabled={batch.busy || batch.adding || !ready || !policyIds.length ||
+              policyIds.some(id => !policies.some(option => option.id === id))} onClick={() => batch.run()}>자동 마스킹</button>
+          </>}
+        </aside>
+        <div className="im-main">
+          <div className={'im-uploads' + (items.length ? '' : ' empty')} onDragOver={e => e.preventDefault()} onDrop={e => {
+            e.preventDefault(); batch.add(Array.from(e.dataTransfer.files));
+          }}>
+            <label className="im-drop">
+              <strong>{items.length ? '이미지 추가' : '이미지를 놓거나 파일 선택'}</strong>
+              <small>{items.length} / {caps.max_files}장 · 파일당 {Math.floor(caps.max_file_bytes/1048576)} MiB</small>
+              <input ref={input} type="file" multiple aria-label="이미지 업로드" accept={TYPES.join(',')} onChange={e => {
+                batch.add(Array.from(e.target.files)); input.current.value = '';
+              }}/>
+            </label>
+            {items.map(file => <div key={file.id} className={'im-file' + (file === item ? ' selected' : '')}>
+              <button className="im-file-pick" aria-pressed={file === item} onClick={() => batch.setActive(file.id)}>
+                <img src={file.url} alt=""/><span><strong title={file.file.name}>{file.file.name}</strong>
+                  <small>{progress[file.status]}{file.result && ' · ' + file.regions.length + '개 영역'}</small></span>
+              </button>
+              <div className="im-file-actions">
+                {['cancelled','failed'].includes(file.status) && <button disabled={batch.busy} onClick={() => batch.run([file.id])}>재시도</button>}
+                <button aria-label={file.file.name + ' 삭제'} disabled={batch.busy} onClick={() => batch.remove(file.id)}>×</button>
+              </div>
+            </div>)}
+          </div>
+          {!!items.length && <div className="im-toolbar im-batch">
+            <label>처리 현황 <progress value={completed} max={items.length}/><span> {completed}/{items.length}</span></label>
+            {batch.busy && <button onClick={batch.cancel}>처리 취소</button>}
+            {failed.length > 1 && <button disabled={batch.busy} onClick={() => batch.run(failed.map(f => f.id))}>실패 이미지 재시도</button>}
+            <button onClick={batch.clear}>전체 초기화</button>
+            <button disabled={batch.busy || !done.length} onClick={batch.resetResults}>탐지 초기화</button>
+            <button className="im-primary" disabled={exporting || !items.every(canExport)} onClick={() => download(true)}>전체 ZIP 다운로드</button>
+          </div>}
+          {(batch.error || item?.error) && <p role="alert" className="im-error">{batch.error || item.error}</p>}
+          {item?.result && <MaskingWorkbench key={item.id + ':' + item.result.policy_version} item={item} patch={batch.patch}
+            settings={settings} policyIds={policyIds} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)}/>}
+        </div>
       </div>
-      {error && <p role="alert" className="im-error">{error}</p>}
-      {!policies.length && <p role="status">사용 가능한 정책을 확인하고 있습니다. <button onClick={onRefreshPolicies}>목록 다시 불러오기</button></p>}
-      {busy && <p role="status">문자와 마스킹 좌표를 찾고 있습니다.</p>}
-      {result && <>
-        <p role="status" className="im-notice"><strong>{result.status === 'partial' ? '일부 탐지만 수행됨' : '탐지 완료'} · 검토 필요</strong>
-          {' '}{result.warnings.map(w => warnings[w] || w).join(' ')}
-        </p>
-        <div className="im-editor"><div className="im-preview">
-          <div className="im-toolbar"><button onClick={() => setOriginal(v => !v)}>{original ? '마스킹 보기' : '원본 보기'}</button>
-            <button aria-label="축소" disabled={zoom <= 50} onClick={() => setZoom(v => v - 25)}>−</button>
-            <output>{zoom}%</output><button aria-label="확대" disabled={zoom >= 250} onClick={() => setZoom(v => v + 25)}>+</button></div>
-          <div className="im-viewport"><div className="im-stage" style={{ width: zoom + '%' }}
-            onPointerMove={move} onLostPointerCapture={() => { drag.current = null; }}>
-            <canvas ref={canvas} aria-label={original ? '원본 이미지' : '마스킹 미리보기'} />
-            {!original && regions.map(r => {
-              const [a,b,c,d] = r.bbox, { width, height } = result.image;
-              return <div key={r.id} className={'im-region' + (selected === r.id ? ' selected' : '')}
-                style={{ left: a/width*100+'%', top: b/height*100+'%', width: (c-a)/width*100+'%', height: (d-b)/height*100+'%' }}
-                onPointerDown={e => down(e, r, false)}>
-                <span className="im-handle" onPointerDown={e => down(e, r, true)} />
-              </div>;
-            })}
-          </div></div>
-        </div><aside className="im-panel"><h2>마스킹 영역 <span>{regions.length}</span></h2>
-          <div className="im-toolbar"><button onClick={add}>영역 추가</button><button onClick={remove} disabled={!selected}>선택 삭제</button></div>
-          <ul>{regions.map(r => <li key={r.id}><button aria-pressed={selected === r.id} onClick={() => setSelected(r.id)}>
-            <strong>{r.category}</strong><small>{r.bbox.join(', ')}</small>
-          </button></li>)}</ul>
-          <label><input type="checkbox" checked={reviewed} disabled={original} onChange={e => setReviewed(e.target.checked)} /> 영역과 경고를 검토했습니다.</label>
-          <button className="im-primary" disabled={!reviewed || original} onClick={download}>PNG 다운로드</button>
-        </aside></div>
-      </>}
     </section>
   </ToolLayout>;
 }

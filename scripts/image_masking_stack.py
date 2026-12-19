@@ -14,7 +14,8 @@ KIT = ROOT / "liteidp" / "masking-kit"
 
 def main():
     env = os.environ.copy()
-    models = ROOT / ".local-runtime/image-masking/models"
+    runtime = Path(env.get("MASKING_RUNTIME_DIR", ROOT / ".local-runtime/image-masking")).resolve()
+    models = runtime / "models"
     env.setdefault("MASKING_DET_MODEL_DIR", str(models / "PP-OCRv5_mobile_det"))
     env.setdefault("MASKING_REC_MODEL_DIR", str(models / "korean_PP-OCRv5_mobile_rec"))
     for setting in ("MASKING_DET_MODEL_DIR", "MASKING_REC_MODEL_DIR"):
@@ -22,7 +23,7 @@ def main():
             sys.exit(f"Missing model for {setting}")
     port = int(env.get("MASKING_PORT", "8122"))
     env["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
-    env["PADDLE_PDX_CACHE_HOME"] = str(ROOT / ".local-runtime/image-masking/paddlex")
+    env["PADDLE_PDX_CACHE_HOME"] = str(runtime / "paddlex")
     env["MASKING_API_KEY"] = secrets.token_urlsafe(32)
     # Paddle's Windows native loader cannot open non-ASCII absolute model paths.
     scratch = tempfile.TemporaryDirectory(prefix="toolbox-ocr-models-")

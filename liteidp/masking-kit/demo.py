@@ -20,9 +20,9 @@ def create_app():
     llm = None
     if os.getenv("MASKING_LLM_BASE_URL"):
         llm = OpenAICompatibleProvider(os.environ["MASKING_LLM_BASE_URL"], os.getenv("MASKING_LLM_KEY", ""),
-                                       os.environ["MASKING_TEXT_MODEL"], os.getenv("MASKING_VISION_MODEL"))
+                                       os.getenv("MASKING_TEXT_MODEL"), os.getenv("MASKING_VISION_MODEL"))
     ocr = PaddleProvider()
-    max_body = MAX_BYTES + 128 * 1024
+    max_body = MAX_BYTES + 2 * 1024 * 1024
 
     @asynccontextmanager
     async def lifespan(app):
@@ -39,6 +39,8 @@ def create_app():
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
+    admission = asyncio.Semaphore(max(1, int(os.getenv("MASKING_UPSTREAM_CONCURRENCY", "2"))))
+
     @app.middleware("http")
     async def authenticate(request: Request, call_next):
         supplied = request.headers.get("authorization", "").encode()
@@ -50,7 +52,16 @@ def create_app():
                 return JSONResponse({"detail": "content length required"}, 411)
             if len(size) > 10 or int(size) > max_body:
                 return JSONResponse({"detail": "upload too large"}, 413)
-        return await call_next(request)
+        if request.method != "POST":
+            return await call_next(request)
+        try:
+            await asyncio.wait_for(admission.acquire(), timeout=1)
+        except TimeoutError:
+            return JSONResponse({"detail": "retry later"}, 429, headers={"Retry-After": "2"})
+        try:
+            return await call_next(request)
+        finally:
+            admission.release()
 
     app.include_router(router)
     return app

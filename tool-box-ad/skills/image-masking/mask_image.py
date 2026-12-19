@@ -1,61 +1,207 @@
-"""Review masking coordinates, then export the matching masked PNG."""
+"""Plan, review, export and verify masked files through the authenticated ToolBox API."""
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+from PIL import Image
+
+MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def verified_png(png, regions=(), size=None):
+    with Image.open(io.BytesIO(png)) as image:
+        if (image.format != "PNG" or image.mode != "RGB" or image.n_frames != 1
+                or image.getexif() or image.text or image.info or (size and image.size != size)):
+            raise ValueError("output PNG failed metadata or dimension validation")
+        image.load()
+        for region in regions:
+            if image.crop(region["bbox"]).getextrema() != ((0, 0), (0, 0), (0, 0)):
+                raise ValueError("a mask contains unredacted pixels")
+
+
+def published(path, data):
+    temp = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
+    try:
+        with temp.open("xb") as output:
+            output.write(data)
+        os.link(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def operate(client, url, source, args, policy_version, max_bytes):
+    with source.open("rb") as stream:
+        raw = stream.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError("image too large")
+    fields = {"policy_id": [args.policy_id, *args.policy]}
+    if policy_version:
+        fields["policy_version"] = policy_version
+    if args.mode != "legacy":
+        fields["settings"] = json.dumps({"mode": args.mode})
+    if args.detect_only:
+        url = url.removesuffix("/mask") + "/detect"
+    response = client.post(url, files={"file": ("upload", raw, MIME[source.suffix.lower()])}, data=fields)
+    if not response.is_success:
+        raise ValueError(f"masking request failed (HTTP {response.status_code})")
+    data = response.json()["data"]
+    image = data["image"]
+    if (data["requires_review"] is not True or image["sha256"] != digest(raw)
+            or image["coordinate_system"] != "pixel_xyxy_exclusive"):
+        raise ValueError("inconsistent review result")
+    summary = {key: data[key] for key in ("status", "warnings", "image", "regions", "policy_version")}
+    if args.detect_only:
+        return summary, None
+    png = base64.b64decode(data["masked_image_base64"], validate=True)
+    verified_png(png, data["regions"], (image["width"], image["height"]))
+    summary["output_sha256"] = digest(png)
+    summary["review_id"] = digest(json.dumps([summary, fields["policy_id"]], sort_keys=True).encode())
+    return summary, png
+
+
+def sources(path, recursive):
+    if path.is_file():
+        return [path]
+    files = path.rglob("*") if recursive else path.iterdir()
+    return sorted(file for file in files if file.is_file() and not file.is_symlink()
+                  and file.suffix.lower() in MIME)
+
+
+def verify_manifest(manifest, output):
+    directory = output.parent if output.is_file() else output
+    for item in manifest["files"]:
+        if item.get("action") != "exported":
+            continue
+        name = item["output"]
+        if (Path(name).name != name or not name.lower().endswith(".png")
+                or (output.is_file() and name != output.name)):
+            raise ValueError("unsafe output path")
+        path = directory / name
+        if path.is_symlink():
+            raise ValueError("symbolic output path")
+        raw = path.read_bytes()
+        if digest(raw) != item["output_sha256"]:
+            raise ValueError(f"output digest mismatch for {name}")
+        image = item["image"]
+        verified_png(raw, item["regions"], (image["width"], image["height"]))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("input", type=Path)
-    parser.add_argument("policy_id", help="option ID from the authenticated policy catalog")
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--reviewed", metavar="REVIEW_ID", help="confirm the reviewed result")
+    parser.add_argument("input", type=Path, help="image file or directory")
+    parser.add_argument("policy_id", help="shared policy catalog ID")
+    parser.add_argument("output", type=Path, help="PNG path for one input or output directory")
+    parser.add_argument("--input-file", action="append", type=Path, default=[], help="add another input file")
+    parser.add_argument("--policy", action="append", default=[], help="add another shared policy")
+    parser.add_argument("--policy-version", help="pin the effective policy digest")
+    parser.add_argument("--mode", choices=["legacy", "fast", "balanced", "semantic"], default="legacy")
+    parser.add_argument("--recursive", action="store_true")
+    parser.add_argument("--plan", action="store_true", help="enumerate inputs without sending them")
+    parser.add_argument("--detect-only", action="store_true", help="return coordinates without requesting a PNG")
+    parser.add_argument("--reviewed", metavar="REVIEW_ID", help="confirm a reviewed single-file result")
+    parser.add_argument("--reviews", type=Path, help="review manifest approved for a batch export")
+    parser.add_argument("--retry", type=Path, help="previous manifest for retrying failed entries")
+    parser.add_argument("--manifest", type=Path, help="write results and output digests")
+    parser.add_argument("--verify", type=Path, help="verify an existing export manifest against the output directory")
     args = parser.parse_args()
-    url = os.environ.get("TOOLBOX_IMAGE_MASKING_URL", "")
+
+    if args.verify:
+        try:
+            verify_manifest(json.loads(args.verify.read_text(encoding="utf-8")), args.output)
+        except (OSError, ValueError, KeyError) as error:
+            parser.error(str(error))
+        print("Verified masked PNGs")
+        return
+
+    try:
+        files = sources(args.input, args.recursive) + args.input_file
+    except OSError as error:
+        parser.error(str(error))
+    if not files:
+        parser.error("no supported images")
+    batch = args.input.is_dir() or bool(args.input_file)
+    if args.input.is_dir() and (args.output.resolve() == args.input.resolve() or args.input.resolve() in args.output.resolve().parents):
+        parser.error("choose an output directory outside the input tree")
+    if not batch and (args.input.resolve() == args.output.resolve() or args.output.suffix.lower() != ".png"):
+        parser.error("use a separate PNG output path")
+    if args.plan:
+        print(json.dumps({"planned_files": len(files), "policies": [args.policy_id, *args.policy]}))
+        return
+
+    url = os.environ.get("TOOLBOX_IMAGE_MASKING_URL", "").rstrip("/")
     token = os.environ.get("TOOLBOX_API_TOKEN")
     endpoint = urlsplit(url)
     local = endpoint.scheme == "http" and endpoint.hostname in {"localhost", "127.0.0.1", "::1"}
-    if not token or not (endpoint.scheme == "https" or local) or endpoint.username or endpoint.password:
-        parser.error("configure a trusted HTTPS or loopback API URL and token")
-    if args.input.stat().st_size > 12 * 1024 * 1024:
-        parser.error("image too large")
-    if args.input.resolve() == args.output.resolve():
-        parser.error("use a separate output path")
-    raw = args.input.read_bytes()
-    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(args.input.suffix.lower())
-    if not mime:
-        parser.error("unsupported image type")
-    with httpx.Client(timeout=180, follow_redirects=False, trust_env=False) as client:
-        response = client.post(url, headers={"Authorization": f"Bearer {token}"},
-            files={"file": ("upload", raw, mime)}, data={"policy_id": args.policy_id})
-        if not response.is_success:
-            parser.error(f"masking request failed (HTTP {response.status_code})")
-        data = response.json()["data"]
-    if data["requires_review"] is not True or data["image"]["sha256"] != hashlib.sha256(raw).hexdigest():
-        parser.error("inconsistent review result")
-    if data["image"]["coordinate_system"] != "pixel_xyxy_exclusive":
-        parser.error("unsupported coordinate system")
-    png = base64.b64decode(data["masked_image_base64"], validate=True)
-    if not png.startswith(bytes.fromhex("89504e470d0a1a0a")):
-        parser.error("invalid masked PNG")
-    summary = {key: data[key] for key in ("status", "warnings", "image", "regions")}
-    identity = [summary, args.policy_id, hashlib.sha256(png).hexdigest()]
-    review_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-    if not args.reviewed:
-        print(json.dumps({"review_id": review_id, **summary}))
-        return
-    if args.reviewed != review_id:
-        parser.error("result changed; review the current result")
-    if data["status"] not in ("completed", "partial") or set(data["warnings"]) - {"semantic_detection_disabled"}:
-        parser.error("incomplete detection; use the visual editor")
-    with args.output.open("xb") as output:
-        output.write(png)
+    if (not token or not (endpoint.scheme == "https" or local) or endpoint.username or endpoint.password
+            or endpoint.query or endpoint.fragment or not url.endswith("/mask")):
+        parser.error("configure a trusted HTTPS or loopback masking endpoint and token")
+    options = [args.policy_id, *args.policy]
+    manifest = {"policies": options, "files": [], "input_count": len(files)}
+    try:
+        previous = json.loads(args.retry.read_text(encoding="utf-8")) if args.retry else None
+        reviews = json.loads(args.reviews.read_text(encoding="utf-8")) if args.reviews else None
+        for saved in (previous, reviews):
+            if saved and (saved["policies"] != options or saved["input_count"] != len(files)):
+                raise ValueError("manifest inputs or policies changed")
+        expected = {item["index"]: item for item in reviews["files"]} if reviews else {}
+        retry_indices = {item["index"] for item in previous["files"] if item["action"] == "failed"} if previous else None
+        if previous:
+            manifest["files"].extend(item for item in previous["files"] if item["action"] != "failed")
+    except (OSError, ValueError, KeyError) as error:
+        parser.error(str(error))
+
+    version = args.policy_version or (previous or reviews or {}).get("policy_version")
+    with httpx.Client(timeout=180, follow_redirects=False, trust_env=False,
+                      headers={"Authorization": f"Bearer {token}"}) as client:
+        max_bytes = int(os.environ.get("MASKING_MAX_BYTES", str(20 * 1024 * 1024)))
+        for index, source in enumerate(files, 1):
+            if retry_indices is not None and index not in retry_indices:
+                continue
+            entry = {"index": index}
+            confirmed = args.reviewed if not batch else expected.get(index, {}).get("review_id")
+            try:
+                summary, png = operate(client, url, source, args, version, max_bytes)
+                version = summary["policy_version"]
+                entry.update(summary)
+                entry["action"] = "detected" if args.detect_only else "review_required"
+                if confirmed:
+                    if not png or confirmed != summary["review_id"]:
+                        raise ValueError("result changed; review the current result")
+                    if summary["status"] != "completed":
+                        raise ValueError("partial detection cannot be exported by the agent")
+                    name = f"masked-{index:05}.png"
+                    target = args.output / name if batch else args.output
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    published(target, png)
+                    entry.update(action="exported", output=name if batch else target.name)
+            except (KeyError, OSError, ValueError, httpx.HTTPError) as error:
+                if not batch:
+                    parser.error(str(error) if isinstance(error, ValueError) else "masking request or export failed")
+                entry.update(action="failed", error=str(error) if isinstance(error, ValueError) else "request or export failed")
+            manifest["files"].append(entry)
+    manifest["files"].sort(key=lambda item: item["index"])
+    manifest["policy_version"] = version
+    if args.manifest:
+        try:
+            published(args.manifest, json.dumps(manifest, indent=2).encode())
+        except OSError:
+            parser.error("could not create manifest")
+    if batch:
+        print(json.dumps(manifest))
+        if any(item["action"] == "failed" for item in manifest["files"]):
+            raise SystemExit(1)
+    elif not args.reviewed:
+        print(json.dumps(manifest["files"][0]))
 
 
 if __name__ == "__main__":
