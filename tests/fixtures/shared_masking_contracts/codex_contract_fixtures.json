@@ -1,0 +1,90 @@
+{
+  "fixture_version": "3.0.0",
+  "synthetic_only": true,
+  "v1_wire_policy_example": {
+    "version": "1.0",
+    "rules": [
+      {
+        "id": "demo.project",
+        "type": "keyword",
+        "category": "project_id",
+        "values": ["PROJECT-ALPHA", "PROJECT-TITAN"],
+        "pattern": "",
+        "instruction": "",
+        "positive_examples": [],
+        "negative_examples": []
+      },
+      {
+        "id": "demo.emp.label",
+        "type": "regex",
+        "category": "employee_id",
+        "values": [],
+        "pattern": "(?i)(?:사번|EMP_NO)\\s*[:=|]\\s*[A-Z0-9-]{4,16}",
+        "instruction": "",
+        "positive_examples": [],
+        "negative_examples": []
+      }
+    ],
+    "enable_text_llm": true,
+    "enable_vision_llm": false,
+    "padding_px": 4
+  },
+  "v2_authored_policy_example": {
+    "version": "2.0",
+    "policy_version": "2.0.0",
+    "scope": "personal",
+    "enable_default_pii": true,
+    "enable_text_llm": true,
+    "enable_vision_llm": false,
+    "enable_ner": true,
+    "padding_px": 4,
+    "sensitivity": 65,
+    "rules": [
+      {
+        "id": "demo.emp.label",
+        "type": "label_value",
+        "category": "employee_id",
+        "values": ["사번", "EMP_NO"],
+        "mandatory": true,
+        "severity": "critical",
+        "forbid_partial_or_reversible": true
+      },
+      {
+        "id": "demo.recipe.multiline",
+        "type": "context",
+        "category": "process_recipe",
+        "values": ["Recipe:", "공정조건:"],
+        "context_follow_lines": 2,
+        "negative_context_terms": ["Pasta", "CyberChef", "요리", "Base64"]
+      }
+    ]
+  },
+  "offset_and_detection_fixture": {
+    "sample_text": "🚀 담당: 김민수 팀장 (010-1234-5678)",
+    "expected_phone_offsets": {
+      "codepoint_start": 14,
+      "codepoint_end": 27,
+      "utf16_start": 15,
+      "utf16_end": 28,
+      "note": "Leading rocket emoji 🚀 is 1 Python codepoint and 2 JS UTF-16 code units."
+    }
+  },
+  "ocr_reverse_mapping_fixture": {
+    "image_width": 800,
+    "image_height": 400,
+    "padding_px": 4,
+    "ocr_blocks": [
+      {
+        "block_id": "ocr-1",
+        "text": "사번: EMP-2026-0412",
+        "bbox": [40, 80, 380, 112]
+      },
+      {
+        "block_id": "ocr-2",
+        "text": "연락처: 010-1234-5678",
+        "bbox": [40, 130, 400, 162]
+      }
+    ],
+    "expected_categories": ["employee_id", "phone"]
+  }
+}

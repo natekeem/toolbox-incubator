@@ -1,7 +1,6 @@
 /**
- * Shared Security Policy API 클라이언트 (`/api/masking-policies`).
- * AI Text Masking과 AI Image Masking에서 공통으로 재사용합니다.
- * 백엔드 `CommonResponse(success, data, message)` 래퍼를 언래핑하여 반환합니다.
+ * Shared Security Policy, Rule Builder, Adaptive Learning & Masking Recipe API Client (`/api/masking-policies`).
+ * Shared across AI Text Masking and AI Image Masking.
  */
 import { del, get, post, put } from './client';
 
@@ -12,68 +11,120 @@ function unwrap(resp) {
   return resp;
 }
 
-/**
- * 내장 기본 규칙(`builtins`) 및 버전 관리되는 가상 반도체 프리셋(`presets`) 카탈로그를 조회합니다.
- */
 export async function getPolicyCatalog() {
   return unwrap(await get('/api/masking-policies/catalog'));
 }
 
-/**
- * Image Masking 및 Text Masking 선택 드롭다운에서 즉시 사용 가능한 `{id, name, value}` 정책 옵션 목록을 조회합니다.
- * 각 항목의 `value`는 동결된 `contracts/policy.schema.json` (v1.0) 계약을 준수합니다.
- */
 export async function getPolicyOptions() {
   return unwrap(await get('/api/masking-policies/options'));
 }
 
-/**
- * 현재 로그인한 사용자의 개인 저장 보안 정책 목록을 조회합니다.
- */
 export async function listSavedPolicies() {
   return unwrap(await get('/api/masking-policies'));
 }
 
-/**
- * 특정 개인 저장 보안 정책 상세를 조회합니다.
- */
 export async function getSavedPolicy(policyId) {
   return unwrap(await get(`/api/masking-policies/${encodeURIComponent(policyId)}`));
 }
 
-/**
- * 새 개인 보안 정책을 저장합니다.
- */
 export async function createSavedPolicy(payload) {
   return unwrap(await post('/api/masking-policies', payload));
 }
 
-/**
- * 기존 개인 보안 정책을 수정합니다 (버전 자동 증가).
- */
 export async function updateSavedPolicy(policyId, payload) {
   return unwrap(await put(`/api/masking-policies/${encodeURIComponent(policyId)}`, payload));
 }
 
-/**
- * 개인 보안 정책을 삭제합니다.
- */
+export async function cloneSavedPolicy(policyId) {
+  return unwrap(await post(`/api/masking-policies/${encodeURIComponent(policyId)}/clone`, {}));
+}
+
 export async function deleteSavedPolicy(policyId) {
   return unwrap(await del(`/api/masking-policies/${encodeURIComponent(policyId)}`));
 }
 
-/**
- * 단일 `Policy` JSON 객체를 동결 스키마(`policy.schema.json` v1.0) 기준으로 검증합니다.
- */
-export async function validatePolicy(policy) {
-  return unwrap(await post('/api/masking-policies/validate', { policy }));
+export async function listPolicyVersions(policyId) {
+  return unwrap(await get(`/api/masking-policies/${encodeURIComponent(policyId)}/versions`));
 }
 
-/**
- * 기본 정책 + 선택 프리셋 + 개인 저장 정책 + 요청 인라인 규칙을 가산 조합(additive composition)합니다.
- */
+export async function diffPolicyVersions(policyId, fromVersion, toVersion) {
+  return unwrap(
+    await get(
+      `/api/masking-policies/${encodeURIComponent(policyId)}/diff?from_version=${Number(fromVersion)}&to_version=${Number(toVersion)}`
+    )
+  );
+}
+
+export async function restorePolicyVersion(policyId, targetVersion, changeNote = '') {
+  return unwrap(
+    await post(`/api/masking-policies/${encodeURIComponent(policyId)}/restore`, {
+      target_version: Number(targetVersion),
+      change_note: changeNote,
+    })
+  );
+}
+
+export async function validatePolicy(policy, rulesV2 = null) {
+  const body = rulesV2 ? { policy, rules_v2: rulesV2 } : { policy };
+  return unwrap(await post('/api/masking-policies/validate', body));
+}
+
 export async function resolvePolicy(payload) {
   return unwrap(await post('/api/masking-policies/resolve', payload));
+}
+
+export async function exportPolicyBundle(payload) {
+  return unwrap(await post('/api/masking-policies/bundle', payload));
+}
+
+// ---- Rule Builder ----
+
+export async function inferRuleCandidates(payload) {
+  return unwrap(await post('/api/masking-policies/rule-builder/infer', payload));
+}
+
+export async function testRuleCandidate(payload) {
+  return unwrap(await post('/api/masking-policies/rule-builder/test', payload));
+}
+
+// ---- Adaptive Learning ----
+
+export async function getLearningDashboard() {
+  return unwrap(await get('/api/masking-policies/learning/dashboard'));
+}
+
+export async function submitLearningFeedback(payload) {
+  return unwrap(await post('/api/masking-policies/learning/feedback', payload));
+}
+
+export async function reviewLearningCandidate(candidateId, payload) {
+  return unwrap(
+    await post(`/api/masking-policies/learning/candidates/${encodeURIComponent(candidateId)}/review`, payload)
+  );
+}
+
+export async function rollbackLearningCandidate(candidateId) {
+  return unwrap(
+    await post(`/api/masking-policies/learning/candidates/${encodeURIComponent(candidateId)}/rollback`, {})
+  );
+}
+
+// ---- Masking Recipes ----
+
+export async function listMaskingRecipes() {
+  return unwrap(await get('/api/masking-policies/recipes/list'));
+}
+
+export async function createMaskingRecipe(payload) {
+  return unwrap(await post('/api/masking-policies/recipes', payload));
+}
+
+export async function updateMaskingRecipe(recipeId, payload) {
+  return unwrap(await put(`/api/masking-policies/recipes/${encodeURIComponent(recipeId)}`, payload));
+}
+
+export async function deleteMaskingRecipe(recipeId) {
+  return unwrap(await del(`/api/masking-policies/recipes/${encodeURIComponent(recipeId)}`));
 }
 
 const maskingPolicyApi = {
@@ -83,9 +134,24 @@ const maskingPolicyApi = {
   getSavedPolicy,
   createSavedPolicy,
   updateSavedPolicy,
+  cloneSavedPolicy,
   deleteSavedPolicy,
+  listPolicyVersions,
+  diffPolicyVersions,
+  restorePolicyVersion,
   validatePolicy,
   resolvePolicy,
+  exportPolicyBundle,
+  inferRuleCandidates,
+  testRuleCandidate,
+  getLearningDashboard,
+  submitLearningFeedback,
+  reviewLearningCandidate,
+  rollbackLearningCandidate,
+  listMaskingRecipes,
+  createMaskingRecipe,
+  updateMaskingRecipe,
+  deleteMaskingRecipe,
 };
 
 export default maskingPolicyApi;

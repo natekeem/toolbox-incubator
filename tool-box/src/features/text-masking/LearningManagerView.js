@@ -1,0 +1,405 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import maskingPolicyApi from '../../api/maskingPolicyApi';
+import { useAuth } from '../../auth/AuthContext';
+
+const FEEDBACK_TYPES = [
+  { id: 'false_negative', label: '탐지 누락 (미탐)' },
+  { id: 'false_positive', label: '오탐 (정상 문구 과마스킹)' },
+  { id: 'wrong_category', label: '카테고리 분류 오류' },
+  { id: 'span_boundary_error', label: '마스킹 범위(경계) 오류' },
+  { id: 'repeated_miss', label: '동일 유형 반복 누락' },
+  { id: 'user_rule_proposal', label: '사용자 정의 규칙 제안' },
+  { id: 'llm_rule_proposal', label: 'AI 보조 규칙 후보 제안' },
+];
+
+export default function LearningManagerView({ initialFeedbackDraft, onClearDraft, onPoliciesChanged }) {
+  const { user } = useAuth();
+  const [dashboard, setDashboard] = useState({
+    learning_mode_notice: '',
+    feedbacks: [],
+    candidates: [],
+    policy_versions: [],
+    metrics: {},
+  });
+  const [savedPolicies, setSavedPolicies] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Feedback submission form
+  const [feedbackType, setFeedbackType] = useState(initialFeedbackDraft?.feedback_type || 'false_negative');
+  const [category, setCategory] = useState(initialFeedbackDraft?.category || 'project_id');
+  const [ephemeralToken, setEphemeralToken] = useState(initialFeedbackDraft?.ephemeral_token || '');
+  const [prefixLabel, setPrefixLabel] = useState(initialFeedbackDraft?.prefix_label || '');
+  const [relatedRuleId, setRelatedRuleId] = useState(initialFeedbackDraft?.related_rule_id || '');
+  const [targetPolicyId, setTargetPolicyId] = useState('');
+  const [explicitConsent, setExplicitConsent] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [dash, pols] = await Promise.all([
+        maskingPolicyApi.getLearningDashboard(),
+        maskingPolicyApi.listSavedPolicies(),
+      ]);
+      setDashboard(dash || { feedbacks: [], candidates: [], policy_versions: [], metrics: {} });
+      const pList = Array.isArray(pols?.policies) ? pols.policies : [];
+      setSavedPolicies(pList);
+      if (pList.length > 0 && !targetPolicyId) {
+        setTargetPolicyId(pList[0].id);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || '학습 및 피드백 현황을 불러오지 못했습니다.');
+    }
+  }, [targetPolicyId]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll, user?.id]);
+
+  useEffect(() => {
+    if (initialFeedbackDraft) {
+      setFeedbackType(initialFeedbackDraft.feedback_type || 'false_negative');
+      setCategory(initialFeedbackDraft.category || 'project_id');
+      setEphemeralToken(initialFeedbackDraft.ephemeral_token || '');
+      setPrefixLabel(initialFeedbackDraft.prefix_label || '');
+      setRelatedRuleId(initialFeedbackDraft.related_rule_id || '');
+    }
+  }, [initialFeedbackDraft]);
+
+  const handleSubmitFeedback = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const created = await maskingPolicyApi.submitLearningFeedback({
+        feedback_type: feedbackType,
+        category: category.trim() || 'custom_sensitive',
+        related_rule_id: relatedRuleId.trim(),
+        policy_id: targetPolicyId,
+        ephemeral_token: ephemeralToken.trim(),
+        minimized_context: prefixLabel.trim() ? { prefix_label: prefixLabel.trim() } : {},
+        explicit_consent: explicitConsent,
+        retention_days: 7,
+        auto_generate_candidate: true,
+      });
+      setEphemeralToken('');
+      if (typeof onClearDraft === 'function') onClearDraft();
+      await loadAll();
+      setStatusMsg(
+        `피드백(${created.id})이 일반화 형태('${created.generalized_shape || '문맥 특징'}')로 저장되었으며 규칙 후보가 생성되었습니다.`
+      );
+    } catch (err) {
+      setErrorMsg(err.message || '피드백 저장에 실패했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReviewCandidate = async (cand, action) => {
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const updated = await maskingPolicyApi.reviewLearningCandidate(cand.id, {
+        action,
+        target_policy_id: targetPolicyId || cand.target_policy_id || null,
+        review_note: action === 'approve' ? '학습 탭에서 테스트 확인 후 승인' : '검토 후 거절',
+      });
+      await loadAll();
+      if (typeof onPoliciesChanged === 'function') onPoliciesChanged();
+      setStatusMsg(
+        action === 'approve'
+          ? `규칙 후보 '${updated.rule_v2.id}'이(가) 승인되어 정책 v${updated.applied_policy_version}에 반영되었습니다.`
+          : `규칙 후보 '${updated.rule_v2.id}'을(를) 거절했습니다.`
+      );
+    } catch (err) {
+      setErrorMsg(err.message || '후보 처리에 실패했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRollback = async (cand) => {
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      await maskingPolicyApi.rollbackLearningCandidate(cand.id);
+      await loadAll();
+      if (typeof onPoliciesChanged === 'function') onPoliciesChanged();
+      setStatusMsg(`적용되었던 규칙 '${cand.rule_v2.id}'을(를) 이전 정책 버전으로 안전하게 롤백했습니다.`);
+    } catch (err) {
+      setErrorMsg(err.message || '롤백에 실패했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const m = dashboard.metrics || {};
+
+  return (
+    <div className="tm-learning-root" data-testid="learning-manager-view">
+      <div className="tm-learning-metrics">
+        <div className="tm-stat-card">
+          <span className="tm-muted-sm">내 누적 피드백</span>
+          <strong>{m.total_feedback || 0}건</strong>
+        </div>
+        <div className="tm-stat-card">
+          <span className="tm-muted-sm">승인 대기 후보</span>
+          <strong>{m.pending_candidates || 0}건</strong>
+        </div>
+        <div className="tm-stat-card">
+          <span className="tm-muted-sm">정책 반영 규칙</span>
+          <strong>{m.approved_rules || 0}건</strong>
+        </div>
+        <div className="tm-stat-card">
+          <span className="tm-muted-sm">미탐 개선 건수</span>
+          <strong>+{m.resolved_miss_cases || 0}건</strong>
+        </div>
+        <div className="tm-stat-card">
+          <span className="tm-muted-sm">롤백 이력</span>
+          <strong>{m.rolled_back_rules || 0}건</strong>
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div className="tb-alert error" role="alert">
+          {errorMsg}
+        </div>
+      )}
+      {statusMsg && (
+        <div className="tb-alert ok" role="status" data-testid="learning-status-alert">
+          {statusMsg}
+        </div>
+      )}
+
+      <div className="tm-learning-grid">
+        {/* Left: Explicit Feedback Submission */}
+        <form className="tm-subpanel" onSubmit={handleSubmitFeedback} data-testid="feedback-form">
+          <h3 className="tm-pane-heading">명시적 탐지 피드백 및 규칙 제안</h3>
+          <p className="tm-muted-sm">
+            원본 문서와 민감 원문 문자열은 DB에 자동 저장되지 않으며, 추상화된 형태 패턴(예: <code>[UPPER:3]-[DIGIT:4]</code>)만 기록됩니다.
+          </p>
+
+          <div className="tb-field">
+            <label htmlFor="lf-type">피드백 유형</label>
+            <select
+              id="lf-type"
+              data-testid="lf-type-select"
+              value={feedbackType}
+              onChange={(e) => setFeedbackType(e.target.value)}
+            >
+              {FEEDBACK_TYPES.map((ft) => (
+                <option key={ft.id} value={ft.id}>
+                  {ft.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="tm-two-col">
+            <div className="tb-field">
+              <label htmlFor="lf-cat">대상 카테고리</label>
+              <input
+                id="lf-cat"
+                data-testid="lf-category-input"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="project_id / employee_id"
+              />
+            </div>
+            <div className="tb-field">
+              <label htmlFor="lf-pol">반영 대상 개인 정책</label>
+              <select
+                id="lf-pol"
+                data-testid="lf-target-policy-select"
+                value={targetPolicyId}
+                onChange={(e) => setTargetPolicyId(e.target.value)}
+              >
+                <option value="">(승인 시 새 개인 학습 정책 자동 생성)</option>
+                {savedPolicies.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title} (v{p.version})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="tm-two-col">
+            <div className="tb-field">
+              <label htmlFor="lf-tok">패턴 추출용 샘플 토큰 (메모리에서 즉시 일반화 후 폐기)</label>
+              <input
+                id="lf-tok"
+                data-testid="lf-token-input"
+                value={ephemeralToken}
+                onChange={(e) => setEphemeralToken(e.target.value)}
+                placeholder="예: LOT-GAA3-9910"
+              />
+            </div>
+            <div className="tb-field">
+              <label htmlFor="lf-lbl">주변 라벨 단서 (선택)</label>
+              <input
+                id="lf-lbl"
+                data-testid="lf-prefix-input"
+                value={prefixLabel}
+                onChange={(e) => setPrefixLabel(e.target.value)}
+                placeholder="예: 배치번호"
+              />
+            </div>
+          </div>
+
+          <label className="tm-inline-check">
+            <input
+              type="checkbox"
+              checked={explicitConsent}
+              onChange={(e) => setExplicitConsent(e.target.checked)}
+            />
+            <span className="tm-muted-sm">
+              (선택) 최소화된 토큰을 서버 비밀키로 암호화하여 7일간만 보존하는 것에 명시적으로 동의합니다.
+            </span>
+          </label>
+
+          <div className="tm-row-end">
+            <button
+              type="submit"
+              className="tb-btn tb-btn-primary"
+              data-testid="lf-submit-feedback-btn"
+              disabled={busy}
+            >
+              피드백 기록 및 규칙 후보 생성
+            </button>
+          </div>
+        </form>
+
+        {/* Right: Rule Candidates Approval Queue & Rollback */}
+        <div className="tm-subpanel">
+          <h3 className="tm-pane-heading">개선 규칙 후보 검토 · 승인 · 롤백</h3>
+          {dashboard.candidates?.length === 0 ? (
+            <p className="tm-muted-sm" data-testid="lf-empty-candidates">
+              생성된 규칙 개선 후보가 없습니다.
+            </p>
+          ) : (
+            <div className="tm-candidate-queue" data-testid="lf-candidates-list">
+              {dashboard.candidates.map((cand) => (
+                <div
+                  key={cand.id}
+                  className="tm-candidate-item"
+                  data-testid={`lf-candidate-${cand.id}`}
+                >
+                  <div className="tm-row-between">
+                    <div>
+                      <strong>{cand.rule_v2.id}</strong>{' '}
+                      <span className="tb-badge">{cand.rule_v2.type}</span>{' '}
+                      <span className="tb-badge warn">{cand.rule_v2.category}</span>
+                    </div>
+                    <span
+                      className={`tb-badge ${
+                        cand.status === 'approved'
+                          ? 'ok'
+                          : cand.status === 'pending'
+                          ? 'warn'
+                          : 'danger'
+                      }`}
+                    >
+                      {cand.status === 'pending'
+                        ? '승인 대기'
+                        : cand.status === 'approved'
+                        ? `적용됨 (v${cand.applied_policy_version})`
+                        : cand.status === 'rolled_back'
+                        ? '롤백됨'
+                        : '거절됨'}
+                    </span>
+                  </div>
+
+                  <code className="tm-code-preview">
+                    {cand.rule_v2.pattern || (cand.rule_v2.values || []).join(', ')}
+                  </code>
+
+                  <div className="tm-badge-row">
+                    <span className={`tb-badge ${cand.test_report?.redos_safe ? 'ok' : 'danger'}`}>
+                      {cand.test_report?.redos_safe ? 'ReDoS 통과' : 'ReDoS 실패'}
+                    </span>
+                    <span className="tb-badge">
+                      긍정 {cand.test_report?.positive_matched || 0}/{cand.test_report?.positive_total || 0}
+                    </span>
+                    <span className="tb-badge">
+                      오탐 {cand.test_report?.false_positive_count || 0}건
+                    </span>
+                  </div>
+
+                  <div className="tm-card-actions">
+                    {cand.status === 'pending' && (
+                      <>
+                        <button
+                          type="button"
+                          className="tb-btn tb-btn-primary"
+                          data-testid={`lf-approve-${cand.id}`}
+                          disabled={busy}
+                          onClick={() => handleReviewCandidate(cand, 'approve')}
+                        >
+                          승인 및 정책 반영
+                        </button>
+                        <button
+                          type="button"
+                          className="tb-btn"
+                          data-testid={`lf-reject-${cand.id}`}
+                          disabled={busy}
+                          onClick={() => handleReviewCandidate(cand, 'reject')}
+                        >
+                          거절
+                        </button>
+                      </>
+                    )}
+                    {cand.status === 'approved' && (
+                      <button
+                        type="button"
+                        className="tb-btn tb-btn-danger"
+                        data-testid={`lf-rollback-${cand.id}`}
+                        disabled={busy}
+                        onClick={() => handleRollback(cand)}
+                      >
+                        롤백 (이전 버전 복원)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Feedback History & Policy Version Audit Trail */}
+      <div className="tm-learning-grid">
+        <div className="tm-subpanel">
+          <strong>내 피드백 기록 ({dashboard.feedbacks?.length || 0}건 — 원문 무저장)</strong>
+          <div className="tm-compact-list" data-testid="lf-feedback-history">
+            {(dashboard.feedbacks || []).slice(0, 15).map((fb) => (
+              <div key={fb.id} className="tm-compact-row">
+                <span className="tb-badge">{fb.feedback_type}</span>
+                <strong>{fb.category}</strong>
+                <code>{fb.generalized_shape || '(문맥 피드백)'}</code>
+                <span className="tm-muted-sm">{fb.status}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="tm-subpanel">
+          <strong>정책 버전 변경 이력 ({dashboard.policy_versions?.length || 0}건)</strong>
+          <div className="tm-compact-list">
+            {(dashboard.policy_versions || []).slice(0, 15).map((pv, idx) => (
+              <div key={`${pv.policy_id}-${pv.version}-${idx}`} className="tm-compact-row">
+                <span className="tb-badge ok">v{pv.version}</span>
+                <strong>{pv.title}</strong>
+                <span className="tm-muted-sm">{pv.change_note}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
