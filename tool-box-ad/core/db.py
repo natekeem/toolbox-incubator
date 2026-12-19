@@ -29,6 +29,17 @@ def utc_now_iso() -> str:
 
 SEED_TOOLS: List[Dict[str, Any]] = [
     {
+        "tool_id": "image-masking",
+        "name": "AI Image Masking",
+        "description": "이미지의 민감 영역을 탐지하고 검토한 뒤 PNG로 저장합니다.",
+        "category": "security",
+        "icon": "🛡️",
+        "route_path": "/tools/image-masking",
+        "status": "active",
+        "sort_order": 180,
+        "has_run_action": 1,
+    },
+    {
         "tool_id": "pdf-write",
         "name": "PDF Write (Folio)",
         "description": "브라우저 로컬 PDF 편집·주석·서명·페이지 병합/추출·암호화 및 Noto Sans KR 한글 서브셋 저장 도구",

@@ -19,6 +19,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 from api import floating_drop_proxy, masking_policies, recipe_publish, text_masking, tools
+from api import image_masking
 from core.auth_dev import (
     DEV_EMPLOYEES,
     SESSION_COOKIE_NAME,
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
 
     # ---- Static Module-Level Feature Routers ----
     application.include_router(tools.router)
+    application.include_router(image_masking.router)
     application.include_router(recipe_publish.router)
     application.include_router(floating_drop_proxy.router)
     application.include_router(masking_policies.router)

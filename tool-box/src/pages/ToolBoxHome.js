@@ -99,7 +99,7 @@ export default function ToolBoxHome() {
   return (
     <div className="tb-container">
       <div className="tool-layout-header">
-        <span className="tb-badge ok">ToolBox Incubator · 3종 도구</span>
+        <span className="tb-badge ok">ToolBox Incubator · {tools.length}종 도구</span>
         <h1 className="tool-layout-title">Tool Box 워크스페이스</h1>
         <p className="tool-layout-desc">
           카탈로그는 DB(`tool_registry`)에서 조회되며, 각 도구는 이식 대상 표준 계약(ToolLayout + useToolEvent + 라이트 테마)을 따릅니다.
