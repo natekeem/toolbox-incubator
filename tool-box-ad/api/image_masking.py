@@ -3,15 +3,14 @@ from __future__ import annotations
 
 import os
 import hashlib
-import asyncio
 import json
-from contextlib import asynccontextmanager
 from typing import Dict, Literal
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.requests import ClientDisconnect
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.concurrency import run_in_threadpool
@@ -22,6 +21,7 @@ from core.stats import record_api_run
 from models.toolbox import CommonResponse
 from services.tool_registry_service import is_tool_active
 from services.masking_policy_service import PolicyResolver, PRESET_MAP
+from services.image_masking_admission import ImageAdmission
 from services.image_masking_review import ExportReview, sign_review, validated_review
 
 router = APIRouter(prefix="/api/image-masking", tags=["Image Masking"])
@@ -29,21 +29,25 @@ MAX_BYTES = int(os.getenv("MASKING_MAX_BYTES", str(20 * 1024 * 1024)))
 MAX_PIXELS = int(os.getenv("MASKING_MAX_PIXELS", "12000000"))
 MAX_BATCH_BYTES = int(os.getenv("MASKING_MAX_BATCH_BYTES", str(50 * 1024 * 1024)))
 MAX_BATCH_FILES = max(1, min(5, int(os.getenv("MASKING_MAX_BATCH_FILES", "5"))))
-slots = asyncio.Semaphore(max(1, int(os.getenv("MASKING_GATEWAY_CONCURRENCY", "3"))))
-
-
-@asynccontextmanager
-async def admitted():
-    try:
-        await asyncio.wait_for(slots.acquire(), timeout=1)
-    except TimeoutError:
-        raise HTTPException(429, "이미지 처리 대기열이 찼습니다. 다시 시도하세요.",
-                            headers={"Retry-After": "2"}) from None
-    try:
-        yield
-    finally:
-        slots.release()
+GATEWAY_WORKERS = max(1, min(int(os.getenv("MASKING_GATEWAY_CONCURRENCY", "2")),
+                             int(os.getenv("MASKING_UPSTREAM_CONCURRENCY", "2"))))
+QUEUE_TIMEOUT = max(1, int(os.getenv("MASKING_QUEUE_TIMEOUT_SECONDS", "25")))
 MAX_BODY = MAX_BYTES + 2 * 1024 * 1024
+
+
+class UploadLimit(MultiPartException):
+    pass
+
+
+def admission(request):
+    app = request.app
+    if not hasattr(app.state, "image_admission"):
+        app.state.image_admission = ImageAdmission(
+            GATEWAY_WORKERS, max(0, int(os.getenv("MASKING_QUEUE_SIZE", "8"))),
+            max(1, int(os.getenv("MASKING_USER_REQUEST_LIMIT", "5"))),
+            max(1, int(os.getenv("MASKING_USER_ACTIVE_LIMIT", "1"))), QUEUE_TIMEOUT,
+        )
+    return app.state.image_admission
 
 
 async def read_upload(request, export=False):
@@ -52,16 +56,22 @@ async def read_upload(request, export=False):
 
     async def bounded_stream():
         size = 0
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_BODY:
-                raise HTTPException(413, "Upload too large")
-            yield chunk
+        try:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_BODY:
+                    raise UploadLimit("Upload too large")
+                yield chunk
+        except ClientDisconnect:
+            raise UploadLimit("Image request cancelled") from None
 
     parser = MultiPartParser(request.headers, bounded_stream(), max_files=1, max_fields=12, max_part_size=1024 * 1024)
     parser.spool_max_size = MAX_BODY
     try:
         form = await parser.parse()
+    except UploadLimit as error:
+        message = str(error)
+        raise HTTPException(499 if message.endswith("cancelled") else 413, message) from None
     except (ValueError, MultiPartException):
         raise HTTPException(422, "Invalid multipart upload") from None
     try:
@@ -98,6 +108,7 @@ class ImageSettings(BaseModel):
     sensitivity: Literal["low", "normal", "high"] = "normal"
     vision: bool = False
     medical_layout: bool = False
+    codes: bool = False
     crop: list[int] | None = Field(default=None, min_length=4, max_length=4)
 
 
@@ -129,7 +140,7 @@ class Region(BaseModel):
     rule_ids: list[str]
     block_group: int | None = None
     ocr_confidence: float | None = Field(default=None, ge=0, le=1)
-    coverage: Literal["ocr_block", "vision_box"] = "ocr_block"
+    coverage: Literal["ocr_block", "vision_box", "code_box"] = "ocr_block"
     polygon: list[list[float]] | None = None
     mandatory: bool = False
 
@@ -142,12 +153,16 @@ class Detection(BaseModel):
     warnings: list[str]
     elapsed_ms: int | None = None
     ocr_ms: int | None = None
+    decode_ms: int | None = None
+    rules_ms: int | None = None
+    render_ms: int | None = None
+    base64_ms: int | None = None
 
 
-def checked_result(payload, raw, include_png):
+def checked_result(payload, raw, include_png, digest=None):
     data = Detection.model_validate(payload)
     info = data.image
-    if (payload.get("requires_review") is not True or info.sha256 != hashlib.sha256(raw).hexdigest()
+    if (payload.get("requires_review") is not True or info.sha256 != (digest or hashlib.sha256(raw).hexdigest())
             or info.width * info.height > MAX_PIXELS or len({r.id for r in data.regions}) != len(data.regions)
             or (data.warnings and data.status != "partial")):
         raise ValueError("inconsistent detection")
@@ -170,6 +185,31 @@ async def capabilities(request: Request, user: Dict[str, str] = Depends(get_curr
             "vision_llm": llm and bool(os.getenv("MASKING_VISION_MODEL"))}
 
 
+@router.get("/ready")
+async def readiness(user: Dict[str, str] = Depends(get_current_user)):
+    base, key = upstream()
+    try:
+        async with httpx.AsyncClient(timeout=3, trust_env=False, follow_redirects=False) as client:
+            response = await client.get(f"{base}/ready", headers={"Authorization": f"Bearer {key}"})
+        data = response.json()
+        state = data["state"]
+        if state not in {"ready", "lazy", "warming", "failed"}:
+            raise ValueError("invalid OCR status")
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return JSONResponse({"state": "unavailable"}, 503, headers={"Retry-After": "2", "Cache-Control": "no-store"})
+    payload = {key: data.get(key) for key in ("state", "init_ms", "warmup_ms")}
+    return JSONResponse(payload, status_code=200 if state in {"ready", "lazy"} else 503,
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/status/{job_id}")
+async def job_status(job_id: str, request: Request, user: Dict[str, str] = Depends(get_current_user)):
+    status = admission(request).status(user["id"], job_id)
+    if status is None:
+        raise HTTPException(404, "Image job not found")
+    return JSONResponse(status, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/detect", response_model=CommonResponse)
 @router.post("/mask", response_model=CommonResponse)
 async def mask_image(
@@ -178,16 +218,19 @@ async def mask_image(
 ):
     if not is_tool_active("image-masking"):
         raise HTTPException(503, "Image Masking is unavailable")
-    async with admitted():
-        return await process_image(request, user)
+    queue = admission(request)
+    async with queue.upload(user["id"], request.headers.get("X-Image-Job")) as job:
+        raw, media_type, options, settings, expected_version = await read_upload(request)
+        policy = await run_in_threadpool(resolve_option, user, options)
+        version = policy_digest(policy)
+        if expected_version and version != expected_version:
+            raise HTTPException(409, "정책이 변경되었습니다. 전체 탐지를 다시 실행하세요.")
+        digest = hashlib.sha256(raw).hexdigest()
+        await queue.wait(job, request, (request.url.path, digest, version, settings))
+        return await process_image(request, user, raw, media_type, options, settings, policy, version, job.wait_ms, digest)
 
 
-async def process_image(request, user):
-    raw, media_type, options, settings, expected_version = await read_upload(request)
-    policy = await run_in_threadpool(resolve_option, user, options)
-    version = policy_digest(policy)
-    if expected_version and version != expected_version:
-        raise HTTPException(409, "정책이 변경되었습니다. 전체 탐지를 다시 실행하세요.")
+async def process_image(request, user, raw, media_type, options, settings, policy, version, wait_ms, digest):
     base, key = upstream()
     try:
         include_png = request.url.path.endswith("/mask")
@@ -199,23 +242,28 @@ async def process_image(request, user):
                 files={"file": ("upload", raw, media_type)},
                 data={"policy": policy, "settings": settings},
             )
-        if response.status_code in (413, 422, 429):
+        if response.status_code in (429, 503):
+            raise HTTPException(response.status_code, "LiteIDP에서 이미지를 처리할 수 없습니다. 다시 시도하세요.",
+                                headers={"Retry-After": response.headers.get("Retry-After", "2")})
+        if response.status_code in (413, 415, 422):
             raise HTTPException(response.status_code, "이미지 또는 정책을 처리할 수 없습니다.")
         response.raise_for_status()
-        result = checked_result(response.json(), raw, include_png)
-        result.update(policy_version=version, policy_ids=options,
+        result = checked_result(response.json(), raw, include_png, digest)
+        result.update(policy_version=version, policy_ids=options, queue_ms=wait_ms,
                       partial_export_allowed=os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
         if include_png and result["status"] == "partial":
             raise HTTPException(409, "Partial detection requires manual review")
         if not include_png:
             result["review_receipt"] = sign_review(user["id"], result, json.loads(settings).get("crop"))
-    except (httpx.HTTPError, ValueError, KeyError):
+    except httpx.RequestError:
+        raise HTTPException(503, "LiteIDP에 연결할 수 없습니다.", headers={"Retry-After": "2"}) from None
+    except (httpx.HTTPStatusError, ValueError, KeyError):
         raise HTTPException(502, "Image masking failed") from None
     try:
         record_api_run(user, "image-masking")
     except Exception:
         pass
-    return JSONResponse(CommonResponse(data=result).model_dump(), headers={"Cache-Control": "no-store"})
+    return JSONResponse(CommonResponse(data=result).model_dump(), headers={"Cache-Control": "no-store", "X-Masking-Queue-Ms": str(wait_ms)})
 
 
 def policy_digest(policy):
@@ -237,7 +285,8 @@ def upstream():
 async def export_image(request: Request, user: Dict[str, str] = Depends(get_current_user)):
     if not is_tool_active("image-masking"):
         raise HTTPException(503, "Image Masking is unavailable")
-    async with admitted():
+    queue = admission(request)
+    async with queue.upload(user["id"], request.headers.get("X-Image-Job")) as job:
         raw, media_type, submitted = await read_upload(request, export=True)
         try:
             review = ExportReview.model_validate_json(submitted)
@@ -247,6 +296,7 @@ async def export_image(request: Request, user: Dict[str, str] = Depends(get_curr
         policy = await run_in_threadpool(resolve_option, user, policy_ids)
         if policy_digest(policy) != version:
             raise HTTPException(409, "정책이 변경되었습니다. 이미지를 다시 탐지하세요.")
+        await queue.wait(job, request, (request.url.path, hashlib.sha256(raw).hexdigest(), json.dumps(plan)))
         base, key = upstream()
         try:
             async with httpx.AsyncClient(timeout=90, trust_env=False, follow_redirects=False) as client:

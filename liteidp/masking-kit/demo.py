@@ -30,14 +30,35 @@ def create_app():
         previous = MultiPartParser.spool_max_size
         MultiPartParser.spool_max_size = max_body
         app.state.masking_engine = MaskingEngine(ocr, llm)
-        app.state.masking_slots = asyncio.Semaphore(2)
+        app.state.masking_slots = asyncio.Semaphore(max(1, int(os.getenv("MASKING_UPSTREAM_CONCURRENCY", "2"))))
+        app.state.ocr_status = "warming" if os.getenv("MASKING_WARMUP") == "1" else "lazy"
+
+        async def warmup():
+            try:
+                await ocr.warmup()
+            except Exception:
+                app.state.ocr_status = "failed"
+            else:
+                app.state.ocr_status = "ready"
+
+        task = asyncio.create_task(warmup()) if app.state.ocr_status == "warming" else None
         try:
             yield
         finally:
+            if task:
+                await task
             MultiPartParser.spool_max_size = previous
             ocr.executor.shutdown(wait=True, cancel_futures=True)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/ready")
+    async def ready():
+        state = app.state.ocr_status
+        if state == "lazy" and ocr.init_ms is not None:
+            state = "ready"
+        return JSONResponse({"state": state, "init_ms": ocr.init_ms, "warmup_ms": ocr.warmup_ms},
+                            200 if state in {"lazy", "ready"} else 503)
 
     admission = asyncio.Semaphore(max(1, int(os.getenv("MASKING_UPSTREAM_CONCURRENCY", "2"))))
 
@@ -54,6 +75,8 @@ def create_app():
                 return JSONResponse({"detail": "upload too large"}, 413)
         if request.method != "POST":
             return await call_next(request)
+        if app.state.ocr_status in {"warming", "failed"}:
+            return JSONResponse({"detail": "OCR is not ready"}, 503, headers={"Retry-After": "2"})
         try:
             await asyncio.wait_for(admission.acquire(), timeout=1)
         except TimeoutError:

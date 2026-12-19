@@ -16,3 +16,5 @@ python mask_image.py ./incoming policy.default ./masked --verify exported.json
 ~~~
 
 Use --input-file to add files and --policy to compose shared policies. Use --policy-version to pin the effective version. After reviewing a batch, keep review IDs for the entries approved for export. Run with --retry and a previous manifest to submit failed entries again. A changed result requires review again. Partial results require the visual editor and administrator permission. The CLI verifies RGB PNG metadata, expected mask pixels, and output digests. It processes one file at a time and uses neutral filenames in batch mode.
+
+Use --checkpoint progress.json to save after every processed file. Continue an interrupted run with the same options plus --resume. The CLI validates completed input digests before skipping them and validates exported PNGs before resuming an export. Use --codes for optional QR and barcode location masking.

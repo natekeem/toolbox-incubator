@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import math
 import os
 import time
 from collections import defaultdict
@@ -9,33 +10,45 @@ from collections import defaultdict
 from PIL import Image, ImageDraw, ImageOps
 
 from app.models.image_masking import DetectionSettings, Region
-from app.services.masking_layout import layout_blocks, normalized, reading_rows, rule_blocks
+from app.services.masking_codes import locate_codes
+from app.services.masking_layout import layout_blocks, layout_padding, normalized, reading_rows, rule_blocks
 from app.services.masking_providers import OCRProvider
 from app.services.masking_rules import BUILTINS
 
 MAX_BYTES = int(os.getenv('MASKING_MAX_BYTES', str(20 * 1024 * 1024)))
 MAX_PIXELS = int(os.getenv('MASKING_MAX_PIXELS', '12000000'))
+OCR_MAX_SIDE = max(0, int(os.getenv('MASKING_OCR_MAX_SIDE', '0')))
 
 
-def decode(raw):
+FORMATS = {'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/webp': 'WEBP'}
+
+
+def decode(raw, media_type=None):
     if len(raw) > MAX_BYTES:
         raise ValueError('file too large')
     with Image.open(io.BytesIO(raw)) as src:
-        if src.format not in ('PNG', 'JPEG', 'WEBP') or getattr(src, 'n_frames', 1) != 1:
+        if (src.format not in FORMATS.values() or (media_type and FORMATS.get(media_type) != src.format)
+                or getattr(src, 'n_frames', 1) != 1):
             raise ValueError('unsupported image')
         if src.width * src.height > MAX_PIXELS:
             raise ValueError('pixel limit')
-        src = ImageOps.exif_transpose(src).convert('RGBA')
-        canvas = Image.new('RGBA', src.size, 'white')
-        canvas.alpha_composite(src)
-        return canvas.convert('RGB')
+        upright = ImageOps.exif_transpose(src) if 2 <= src.getexif().get(274, 1) <= 8 else src
+        if 'A' in upright.getbands() or 'transparency' in upright.info:
+            rgba = upright.convert('RGBA')
+            flattened = Image.new('RGB', rgba.size, 'white')
+            flattened.paste(rgba, mask=rgba.getchannel('A'))
+        else:
+            flattened = upright.convert('RGB')
+        flattened.info.clear()
+        return flattened
 
 
 def png(image):
-    clean = Image.new('RGB', image.size)
-    clean.paste(image)
+    if image.info:
+        image = image.copy()
+        image.info.clear()
     buf = io.BytesIO()
-    clean.save(buf, format='PNG')
+    image.save(buf, format='PNG')
     return buf.getvalue()
 
 
@@ -47,12 +60,23 @@ def in_image(box, image):
 def render(image, regions):
     result = image.copy()
     draw = ImageDraw.Draw(result)
-    for region in regions:
-        x, y, right, bottom = region.bbox
-        if not in_image(region.bbox, image):
+    for box in dict.fromkeys(region.bbox for region in regions):
+        x, y, right, bottom = box
+        if not in_image(box, image):
             raise ValueError('invalid region')
         draw.rectangle((x, y, right - 1, bottom - 1), fill='black')
     return png(result)
+
+
+def restore_ocr_boxes(blocks, working_size, output_size):
+    sx, sy = (target/source for source, target in zip(working_size, output_size, strict=True))
+    mapped = []
+    for block in blocks:
+        x, y, right, bottom = block.bbox
+        bbox = (math.floor(x*sx), math.floor(y*sy), math.ceil(right*sx), math.ceil(bottom*sy))
+        polygon = [(a*sx, b*sy) for a,b in block.polygon] if block.polygon else None
+        mapped.append(block.model_copy(update={"bbox": bbox, "polygon": polygon}))
+    return mapped
 
 
 def deterministic(blocks, rules, settings):
@@ -71,16 +95,25 @@ class MaskingEngine:
         self.llm = llm
         self.ner = ner
 
-    async def run(self, raw, policy, include_image=True, settings=None):
+    async def run(self, raw, policy, include_image=True, settings=None, media_type=None):
         settings = settings or DetectionSettings()
         start = time.monotonic()
-        original = await asyncio.to_thread(decode, raw)
+        original = await asyncio.to_thread(decode, raw, media_type)
+        decode_ms = round((time.monotonic()-start)*1000)
         crop = settings.crop
         if crop and (include_image or not in_image(crop, original)):
             raise ValueError('invalid detection crop')
         image = original.crop(crop) if crop else original
         ocr_start = time.monotonic()
-        blocks = await self.ocr.recognize(image)
+        working = image
+        limited = OCR_MAX_SIDE and max(image.size) > OCR_MAX_SIDE
+        if limited:
+            factor = OCR_MAX_SIDE / max(image.size)
+            target = tuple(max(1, round(side*factor)) for side in image.size)
+            working = await asyncio.to_thread(image.resize, target, Image.Resampling.LANCZOS)
+        blocks = await self.ocr.recognize(working)
+        if limited:
+            blocks = restore_ocr_boxes(blocks, working.size, image.size)
         ocr_ms = round((time.monotonic() - ocr_start) * 1000)
         by_id = {b.id: b for b in blocks}
         if len(blocks) > 2000 or len(by_id) != len(blocks):
@@ -90,7 +123,7 @@ class MaskingEngine:
 
         rules = BUILTINS + policy.rules
         semantic = {r.id: r for r in rules if r.type == 'semantic'}
-        warnings = []
+        warnings = ['ocr_downscaled'] if limited else []
         if not blocks:
             warnings.append('no_ocr_blocks')
         if any(b.confidence < .75 for b in blocks):
@@ -102,7 +135,12 @@ class MaskingEngine:
         text = settings.mode == 'semantic' or (settings.mode == 'legacy' and policy.enable_text_llm)
         vision = settings.vision or (settings.mode == 'legacy' and policy.enable_vision_llm)
         hits = defaultdict(lambda: (set(), set()))
-        rule_task = asyncio.to_thread(lambda: list(deterministic(blocks, rules, settings)))
+        def timed_rules():
+            begin = time.monotonic()
+            result = list(deterministic(blocks, rules, settings))
+            return result, round((time.monotonic()-begin)*1000)
+
+        rule_task = asyncio.to_thread(timed_rules)
 
         async def classify(source, provider):
             if provider is None or (hasattr(provider, 'vision_model') and not (
@@ -129,7 +167,19 @@ class MaskingEngine:
                 warnings.append(source + '_failed')
                 return []
 
+        async def codes():
+            try:
+                boxes = await asyncio.to_thread(locate_codes, image)
+                return [(box, "image.layout." + category, category, "code") for category, box in boxes]
+            except (ImportError, AttributeError):
+                warnings.append("code_detector_unavailable")
+            except Exception:
+                warnings.append("code_detector_failed")
+            return []
+
         tasks = [rule_task]
+        if settings.codes:
+            tasks.append(codes())
         if text:
             tasks.append(classify('text_llm', self.llm))
         if vision:
@@ -137,7 +187,8 @@ class MaskingEngine:
         if self.ner and settings.mode in ('balanced', 'semantic'):
             tasks.append(classify('ner', self.ner))
 
-        for found in await asyncio.gather(*tasks):
+        (detected, rules_ms), *other_detections = await asyncio.gather(*tasks)
+        for found in [detected, *other_detections]:
             for key, rid, category, source in found:
                 sources, ids = hits[key, category]
                 sources.add(source)
@@ -145,11 +196,11 @@ class MaskingEngine:
 
         groups = {}
         regions = []
-        padding = policy.padding_px
         dx, dy = crop[:2] if crop else (0, 0)
         for (key, category), (sources, ids) in hits.items():
             block = by_id[key] if isinstance(key, int) else None
             x, y, right, bottom = block.bbox if block else key
+            padding = 0 if 'code' in sources else layout_padding(block, policy.padding_px)
             group = groups.setdefault(normalized(block.text).strip().casefold(), len(groups) + 1) if block else None
             polygon = [(p[0]+dx, p[1]+dy) for p in block.polygon] if block and block.polygon else None
             regions.append(Region(
@@ -158,8 +209,8 @@ class MaskingEngine:
                       min(image.width, right+padding)+dx, min(image.height, bottom+padding)+dy),
                 category=category, sources=sorted(sources), rule_ids=sorted(ids),
                 block_group=group, ocr_confidence=block.confidence if block else None,
-                coverage='ocr_block' if block else 'vision_box', polygon=polygon,
-                mandatory=bool(sources & {'rule', 'layout'} and any(r.startswith('builtin.') or r == 'image.layout.account_number' for r in ids)),
+                coverage='ocr_block' if block else 'code_box' if 'code' in sources else 'vision_box', polygon=polygon,
+                mandatory='code' in sources or bool(sources & {'rule', 'layout'} and any(r.startswith('builtin.') or r == 'image.layout.account_number' for r in ids)),
             ))
         result = {
             'status': 'partial' if warnings or crop else 'completed',
@@ -169,15 +220,21 @@ class MaskingEngine:
             'regions': [region.model_dump() for region in regions],
             'warnings': sorted(set(warnings + (['crop_only'] if crop else []))),
             'elapsed_ms': round((time.monotonic()-start)*1000),
-            'ocr_ms': ocr_ms,
+            'ocr_ms': ocr_ms, 'decode_ms': decode_ms, 'rules_ms': rules_ms,
         }
         if include_image:
-            result['masked_image_base64'] = base64.b64encode(await asyncio.to_thread(render, image, regions)).decode()
+            render_start = time.monotonic()
+            masked = await asyncio.to_thread(render, image, regions)
+            result['render_ms'] = round((time.monotonic()-render_start)*1000)
+            encoding_start = time.monotonic()
+            result['masked_image_base64'] = await asyncio.to_thread(lambda: base64.b64encode(masked).decode('ascii'))
+            result['base64_ms'] = round((time.monotonic()-encoding_start)*1000)
+            result['elapsed_ms'] = round((time.monotonic()-start)*1000)
         return result
 
 
-def render_plan(raw, plan):
-    image = decode(raw)
+def render_plan(raw, plan, media_type=None):
+    image = decode(raw, media_type)
     for region in plan:
         x, y, right, bottom = box = region['bbox']
         if not in_image(box, image):

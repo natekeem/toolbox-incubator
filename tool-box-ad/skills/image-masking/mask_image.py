@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -29,12 +30,15 @@ def verified_png(png, regions=(), size=None):
                 raise ValueError("a mask contains unredacted pixels")
 
 
-def published(path, data):
+def published(path, data, replace=False):
     temp = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
     try:
         with temp.open("xb") as output:
             output.write(data)
-        os.link(temp, path)
+        if replace:
+            os.replace(temp, path)
+        else:
+            os.link(temp, path)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -47,11 +51,21 @@ def operate(client, url, source, args, policy_version, max_bytes):
     fields = {"policy_id": [args.policy_id, *args.policy]}
     if policy_version:
         fields["policy_version"] = policy_version
-    if args.mode != "legacy":
-        fields["settings"] = json.dumps({"mode": args.mode})
+    if args.mode != "legacy" or args.codes:
+        fields["settings"] = json.dumps({"mode": args.mode, "codes": args.codes})
     if args.detect_only:
         url = url.removesuffix("/mask") + "/detect"
-    response = client.post(url, files={"file": ("upload", raw, MIME[source.suffix.lower()])}, data=fields)
+    mime = MIME.get(source.suffix.lower())
+    if mime is None:
+        raise ValueError("unsupported file extension")
+    for attempt in range(2):
+        response = client.post(url, files={"file": ("upload", raw, mime)}, data=fields)
+        delay = response.headers.get("Retry-After", "")
+        if attempt or response.status_code not in (409, 429, 503) or not delay.isascii() or not delay.isdigit():
+            break
+        if not 0 < int(delay) <= 10:
+            break
+        time.sleep(int(delay))
     if not response.is_success:
         raise ValueError(f"masking request failed (HTTP {response.status_code})")
     data = response.json()["data"]
@@ -106,6 +120,9 @@ def main():
     parser.add_argument("--policy-version", help="pin the effective policy digest")
     parser.add_argument("--mode", choices=["legacy", "fast", "balanced", "semantic"], default="legacy")
     parser.add_argument("--recursive", action="store_true")
+    parser.add_argument("--codes", action="store_true", help="include QR and barcode geometry")
+    parser.add_argument("--checkpoint", type=Path, help="save progress atomically after each input")
+    parser.add_argument("--resume", action="store_true", help="continue with the existing checkpoint")
     parser.add_argument("--plan", action="store_true", help="enumerate inputs without sending them")
     parser.add_argument("--detect-only", action="store_true", help="return coordinates without requesting a PNG")
     parser.add_argument("--reviewed", metavar="REVIEW_ID", help="confirm a reviewed single-file result")
@@ -146,17 +163,43 @@ def main():
             or endpoint.query or endpoint.fragment or not url.endswith("/mask")):
         parser.error("configure a trusted HTTPS or loopback masking endpoint and token")
     options = [args.policy_id, *args.policy]
+    stage = "detect" if args.detect_only else "export" if args.reviews or args.reviewed else "review"
     manifest = {"policies": options, "files": [], "input_count": len(files)}
+    checkpoint_key = {"stage": stage, "mode": args.mode, "codes": args.codes}
+    completed = []
     try:
-        previous = json.loads(args.retry.read_text(encoding="utf-8")) if args.retry else None
+        if args.resume and (not args.checkpoint or args.retry):
+            raise ValueError("--resume requires --checkpoint and uses the checkpoint instead of --retry")
+        if args.checkpoint and args.manifest and args.checkpoint.resolve() == args.manifest.resolve():
+            raise ValueError("checkpoint and final manifest paths must differ")
+        previous = json.loads((args.checkpoint if args.resume else args.retry).read_text(encoding="utf-8")) if args.resume or args.retry else None
         reviews = json.loads(args.reviews.read_text(encoding="utf-8")) if args.reviews else None
         for saved in (previous, reviews):
             if saved and (saved["policies"] != options or saved["input_count"] != len(files)):
                 raise ValueError("manifest inputs or policies changed")
+            if saved and args.policy_version and saved.get("policy_version") not in (None, args.policy_version):
+                raise ValueError("requested policy version differs from the previous manifest")
         expected = {item["index"]: item for item in reviews["files"]} if reviews else {}
         retry_indices = {item["index"] for item in previous["files"] if item["action"] == "failed"} if previous else None
         if previous:
-            manifest["files"].extend(item for item in previous["files"] if item["action"] != "failed")
+            completed = [item for item in previous["files"] if item["action"] != "failed"]
+            for item in completed:
+                index = item["index"]
+                if not 1 <= index <= len(files):
+                    raise ValueError("invalid input index in previous manifest")
+                with files[index-1].open("rb") as source:
+                    if hashlib.file_digest(source, "sha256").hexdigest() != item["image"]["sha256"]:
+                        raise ValueError("a completed input changed or moved")
+            if args.resume:
+                if previous.get("checkpoint") != checkpoint_key:
+                    raise ValueError("checkpoint mode or processing stage changed")
+                verify_manifest(previous, args.output)
+                retry_indices = set(range(1, len(files)+1)) - {item["index"] for item in completed}
+            manifest["files"].extend(completed)
+        if args.checkpoint:
+            manifest["checkpoint"] = checkpoint_key
+            if not args.resume:
+                published(args.checkpoint, json.dumps(manifest, indent=2).encode())
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
 
@@ -182,13 +225,21 @@ def main():
                     name = f"masked-{index:05}.png"
                     target = args.output / name if batch else args.output
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    published(target, png)
-                    entry.update(action="exported", output=name if batch else target.name)
+                    if args.resume and target.exists() and not target.is_symlink():
+                        with target.open("rb") as saved:
+                            if hashlib.file_digest(saved, "sha256").hexdigest() != summary["output_sha256"]:
+                                raise ValueError("output already exists with different content")
+                    else:
+                        published(target, png)
+                    entry.update(action="exported", output=name if batch else target.name, verified=True)
             except (KeyError, OSError, ValueError, httpx.HTTPError) as error:
                 if not batch:
                     parser.error(str(error) if isinstance(error, ValueError) else "masking request or export failed")
                 entry.update(action="failed", error=str(error) if isinstance(error, ValueError) else "request or export failed")
             manifest["files"].append(entry)
+            if args.checkpoint:
+                manifest["policy_version"] = version
+                published(args.checkpoint, json.dumps(manifest, indent=2).encode(), replace=True)
     manifest["files"].sort(key=lambda item: item["index"])
     manifest["policy_version"] = version
     if args.manifest:

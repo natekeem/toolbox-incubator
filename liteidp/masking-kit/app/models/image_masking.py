@@ -55,7 +55,7 @@ class Region(Strict):
     rule_ids: list[str]=Field(default_factory=list)
     block_group: int | None = None
     ocr_confidence: float | None = None
-    coverage: Literal['ocr_block', 'vision_box'] = 'ocr_block'
+    coverage: Literal['ocr_block', 'vision_box', 'code_box'] = 'ocr_block'
     polygon: list[tuple[float, float]] | None = None
     mandatory: bool = False
 
@@ -79,4 +79,5 @@ class DetectionSettings(Strict):
     sensitivity: Literal['low', 'normal', 'high'] = 'normal'
     vision: bool = False
     medical_layout: bool = False
+    codes: bool = False
     crop: tuple[int, int, int, int] | None = None

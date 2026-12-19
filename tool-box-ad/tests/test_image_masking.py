@@ -92,3 +92,14 @@ def test_server_requires_full_mandatory_coverage_and_same_user():
     with pytest.raises(ValueError):
         validated_review(partial, "owner", raw, False)
     assert validated_review(partial, "owner", raw, True)[2] == "test"
+
+
+def test_unreachable_liteidp_is_retryable(client, monkeypatch):
+    import socket
+
+    with socket.socket() as endpoint:
+        endpoint.bind(("127.0.0.1", 0))
+        monkeypatch.setenv("LITEIDP_MASKING_URL", f"http://127.0.0.1:{endpoint.getsockname()[1]}")
+        response = client.post("/api/image-masking/detect",
+            files={"file": ("x.png", b"x", "image/png")}, data={"policy_id": "policy.default"})
+    assert response.status_code == 503 and response.headers["Retry-After"] == "2"

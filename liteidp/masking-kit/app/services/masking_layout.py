@@ -1,4 +1,6 @@
 """Map normalized text and nearby field values back to complete OCR blocks."""
+import math
+from statistics import median
 import unicodedata
 
 import regex
@@ -12,9 +14,32 @@ def normalized(text):
     )
 
 
+def reading_geometry(blocks):
+    """Deskew reading coordinates only. Raw OCR coordinates remain the export authority."""
+    angles = []
+    for block in blocks:
+        if block.polygon and len(block.polygon) == 4:
+            (x, y), (right, top), *_ = block.polygon
+            if right - x > max(20, (block.bbox[3] - block.bbox[1]) * 1.4):
+                angle = math.atan2(top - y, right - x)
+                if abs(angle) < math.radians(18):
+                    angles.append(angle)
+    angle = median(angles) if len(angles) >= 2 else 0
+    if abs(angle) < math.radians(1.2):
+        return blocks
+    cos, sin = math.cos(angle), math.sin(angle)
+    mapped = []
+    for block in blocks:
+        x, y, right, bottom = block.bbox
+        vertices = block.polygon or [(x, y), (right, y), (right, bottom), (x, bottom)]
+        xs, ys = zip(*((a*cos+b*sin, b*cos-a*sin) for a,b in vertices))
+        mapped.append(block.model_copy(update={"bbox": (min(xs), min(ys), max(xs), max(ys))}))
+    return mapped
+
+
 def reading_rows(blocks):
     rows = []
-    for block in sorted(blocks, key=lambda b: (b.bbox[1], b.bbox[0], b.id)):
+    for block in sorted(reading_geometry(blocks), key=lambda b: (b.bbox[1], b.bbox[0], b.id)):
         _, top, _, bottom = block.bbox
         for row in reversed(rows):
             _, y, _, end = row[0].bbox
@@ -62,6 +87,23 @@ FIELD_PATTERN = regex.compile(
     + r')(?=\s|[:=：]|$|[가-힣\d])\s*[:=]?\s*(?P<value>.*)$', regex.IGNORECASE
 )
 MEDICAL = {'patient_id', 'diagnosis', 'disease_code'}
+CONTINUED = {'account_number', 'identity_number', 'address'}
+DASHES = str.maketrans('‐‑‒–—−', '------')
+ADDRESS_DETAIL = regex.compile(
+    r'\d|[가-힣](?:시|군|구|읍|면|동|리|로|길|층|호)(?:\s|$)|\b(?:apt|unit|suite|floor|road|street|district|city)\b',
+    regex.I,
+)
+
+
+def layout_padding(block, padding):
+    # A high-confidence horizontal recognizer box already contains a margin.
+    # Retain configured padding for irregular shapes and uncertain OCR.
+    if not block or block.confidence < .97 or not block.polygon or len(block.polygon) != 4:
+        return padding
+    (x, y), (right, top), (end, bottom), (left, base) = block.polygon
+    if max(abs(y-top), abs(bottom-base), abs(x-left), abs(right-end)) > 2:
+        return padding
+    return max(0, padding - 1)
 RULE_IDS = {'person_name': 'builtin.person', 'identity_number': 'builtin.identity', 'phone': 'builtin.phone'}
 
 
@@ -78,6 +120,8 @@ def layout_blocks(rows, medical=False, sensitivity='normal'):
     def matches(category, value):
         if category in ('account_number', 'identity_number', 'phone') and sum(c.isdecimal() for c in value) < 8:
             return False
+        if category in {'account_number', 'identity_number', 'phone'}:
+            value = value.translate(DASHES)
         return bool(regex.fullmatch(FIELDS[category][1], value, regex.I))
 
     for index, row in enumerate(rows):
@@ -91,7 +135,7 @@ def layout_blocks(rows, medical=False, sensitivity='normal'):
             if inline and matches(category, inline):
                 yield label.id, rid, category
                 # A numeric continuation still needs coverage when the prefix is valid alone.
-                if category not in ('account_number', 'identity_number', 'address'):
+                if category not in CONTINUED:
                     continue
             left, top, right, bottom = label.bbox
             height = bottom - top
@@ -102,6 +146,8 @@ def layout_blocks(rows, medical=False, sensitivity='normal'):
                 gap = max(gap, 9)
             for candidate in row[i+1:]:
                 if candidate.id in parsed or candidate.bbox[0] - edge > height * gap:
+                    break
+                if following and candidate.bbox[0] - edge > height * .9:
                     break
                 following.append(candidate)
                 edge = candidate.bbox[2]
@@ -118,22 +164,26 @@ def layout_blocks(rows, medical=False, sensitivity='normal'):
                             and 0 <= y - bottom <= height * (4 if sensitivity == 'high' else 2.5)):
                         below.append(candidate)
                         break
-                if below and category not in ('account_number', 'identity_number', 'address'):
+                if below and category not in CONTINUED:
                     break
             continuation = []
-            if following and category in ('account_number', 'identity_number', 'address'):
-                anchor = following[0].bbox[0]
-                edge = following[-1].bbox[3]
+            if (following or inline) and category in CONTINUED:
+                anchor = following[0].bbox[0] if following else left
+                edge = following[-1].bbox[3] if following else bottom
                 for next_row in rows[index+1:index+3]:
                     adjacent = next((b for b in next_row if b.id not in parsed
                                      and abs(b.bbox[0] - anchor) <= height
-                                     and 0 <= b.bbox[1] - edge <= height * 1.3), None)
-                    if not adjacent or any(b.id in parsed for b in next_row):
+                                     and -.25 * height <= b.bbox[1] - edge <= height * 1.3
+                                     and b.bbox[0] < right_neighbor), None)
+                    if not adjacent or any(b.id in parsed and left-height <= b.bbox[0] <= adjacent.bbox[0]
+                                           for b in next_row):
+                        break
+                    if category == 'address' and not ADDRESS_DETAIL.search(normalized(adjacent.text)):
                         break
                     continuation.append(adjacent)
                     edge = adjacent.bbox[3]
             for candidates in (following + continuation, below):
-                if not candidates or (inline and category not in ('account_number', 'identity_number', 'address')):
+                if not candidates or (inline and category not in CONTINUED):
                     continue
                 accepted = []
                 prefix = [inline] if inline else []
@@ -141,7 +191,7 @@ def layout_blocks(rows, medical=False, sensitivity='normal'):
                     prefix.append(normalized(candidate.text).strip())
                     if matches(category, ' '.join(prefix)):
                         accepted = list(prefix)
-                    if category not in ('account_number', 'identity_number', 'address'):
+                    if category not in CONTINUED:
                         break
                 if accepted:
                     if inline:

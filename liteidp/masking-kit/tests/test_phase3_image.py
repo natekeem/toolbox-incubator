@@ -75,3 +75,60 @@ def test_export_pattern_does_not_leave_source_pixels_inside():
         assert not image.info and image.mode == 'RGB'
         assert image.getpixel((9, 9)) == (229, 229, 229)
         assert set(image.crop(region['bbox']).getdata()) == {(0, 0, 0), (255, 255, 255)}
+
+
+def test_overlapping_address_boxes_continue_without_adjacent_cells():
+    from app.services.masking_layout import layout_blocks, reading_rows
+
+    blocks = [
+        block(1, '주소', 20, 20, 60),
+        block(2, '가상시 검증구', 260, 22, 120),
+        block(3, '검증로 101', 261, 44, 100),
+        block(4, '공개 승인', 500, 44, 120),
+        block(5, '연락처', 20, 100, 90),
+        block(6, '010-0000-0000', 260, 100, 150),
+    ]
+    addresses = [bid for bid, _, category in layout_blocks(reading_rows(blocks), medical=True) if category == 'address']
+    assert addresses == [2, 3]
+
+
+def test_edit_shapes_are_opaque_and_preserve_pixels_outside():
+    raw = raw_bytes()
+    box = (10, 10, 70, 70)
+    for shape, points in [('rectangle', None), ('ellipse', None),
+                          ('polygon', [(0,.5),(.5,0),(1,.5),(.5,1)])]:
+        config = dict(bbox=box, color='#1a7c4e', shape=shape, points=points, style='solid', category='test')
+        output = render_plan(raw, [config])
+        with Image.open(io.BytesIO(output)) as image:
+            assert image.crop((35,35,46,46)).getextrema() == ((26,26), (124,124), (78,78))
+            assert image.getpixel((9,9)) == (229,229,229)
+            assert image.getpixel((10,10)) == ((26,124,78) if shape == 'rectangle' else (229,229,229))
+            assert image.mode == 'RGB' and not image.info
+
+
+def test_ocr_failure_returns_unavailable():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.routes.image_masking import router
+
+    class Failed:
+        async def recognize(self, image):
+            raise RuntimeError("private inference diagnostic")
+
+    app = FastAPI()
+    app.state.masking_engine = MaskingEngine(Failed())
+    app.state.masking_slots = asyncio.Semaphore(1)
+    app.include_router(router)
+    with TestClient(app) as client:
+        response = client.post('/utils/image_masking/detect', files={'file': ('sample.png', raw_bytes(), 'image/png')})
+    assert response.status_code == 503 and 'private' not in response.text
+
+
+def test_rescaled_ocr_recovers_exclusive_pixel_coordinates():
+    from app.services.image_masking import restore_ocr_boxes
+
+    source = Block(id=1, text='synthetic', bbox=(1, 2, 149, 99), confidence=.99,
+                   polygon=[(1,2), (149,2), (149,99), (1,99)])
+    output, = restore_ocr_boxes([source], (150,100), (401,301))
+    assert output.bbox == (2, 6, 399, 298)
+    assert output.polygon[0] == (401/150, 2*301/100)

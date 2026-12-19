@@ -10,8 +10,8 @@ import { buildZip } from './maskingZip';
 import { useMaskingBatch } from './useMaskingBatch';
 import './ImageMasking.css';
 
-const progress = { ready: '대기', queued: '대기열', processing: '탐지 중', cancelled: '취소됨', failed: '실패', done: '완료' };
-const defaults = { mode: 'balanced', sensitivity: 'normal', vision: false, medical_layout: false };
+const progress = { ready: '대기', queued: '대기열', uploading: '전송 중', processing: '탐지 중', cancelled: '취소됨', failed: '실패', done: '완료' };
+const defaults = { mode: 'balanced', sensitivity: 'normal', vision: false, medical_layout: false, codes: false };
 
 export default function ImageMasking() {
   const { user } = useAuth();
@@ -118,6 +118,7 @@ function ImageEditor({ policies, onRefreshPolicies }) {
             <label className="im-check"><input type="checkbox" checked={settings.medical_layout} onChange={e => updateSettings({ medical_layout: e.target.checked })}/>의료 양식 탐지</label>
             <label className="im-check"><input type="checkbox" disabled={!caps.vision_llm} checked={settings.vision}
               onChange={e => updateSettings({ vision: e.target.checked })}/> 이미지 보완 탐지{caps.vision_llm ? '' : ' · 연결 안 됨'}</label>
+            <label className="im-check"><input type="checkbox" checked={settings.codes} onChange={e => updateSettings({ codes: e.target.checked })}/>QR·바코드 위치 탐지</label>
             <button className="im-primary" disabled={batch.busy || batch.adding || !ready || !policyIds.length ||
               policyIds.some(id => !policies.some(option => option.id === id))} onClick={() => batch.run()}>자동 마스킹</button>
           </>}
@@ -135,7 +136,7 @@ function ImageEditor({ policies, onRefreshPolicies }) {
             </label>
             {items.map(file => <div key={file.id} className={'im-file' + (file === item ? ' selected' : '')}>
               <button className="im-file-pick" aria-pressed={file === item} onClick={() => batch.setActive(file.id)}>
-                <img src={file.url} alt=""/><span><strong title={file.file.name}>{file.file.name}</strong>
+                {file.url ? <img src={file.url} alt=""/> : <span className="im-file-placeholder" aria-hidden="true"/>}<span><strong title={file.file.name}>{file.file.name}</strong>
                   <small>{progress[file.status]}{file.result && ' · ' + file.regions.length + '개 영역'}</small></span>
               </button>
               <div className="im-file-actions">

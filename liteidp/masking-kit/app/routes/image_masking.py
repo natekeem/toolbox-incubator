@@ -11,7 +11,7 @@ async def execute(request,file,policy,include_image, settings):
         parsed=Policy.model_validate_json(policy)
         options = DetectionSettings.model_validate_json(settings)
         async with request.app.state.masking_slots:
-            return await request.app.state.masking_engine.run(raw, parsed, include_image, options)
+            return await request.app.state.masking_engine.run(raw, parsed, include_image, options, file.content_type)
     except HTTPException: raise
     except (ValueError,TimeoutError,OSError): raise HTTPException(422,'invalid image, policy or OCR result') from None
     except Exception: raise HTTPException(503,'masking processing failed') from None
@@ -41,7 +41,7 @@ async def export(request: Request, file: UploadFile = File(...), plan: str = For
         if not isinstance(regions, list) or len(regions) > 2400:
             raise ValueError('invalid export plan')
         async with request.app.state.masking_slots:
-            output = await asyncio.to_thread(render_plan, raw, regions)
+            output = await asyncio.to_thread(render_plan, raw, regions, file.content_type)
         return Response(output, media_type='image/png', headers={'Cache-Control': 'no-store'})
     except (ValueError, KeyError, TypeError, OSError):
         raise HTTPException(422, 'invalid export plan') from None

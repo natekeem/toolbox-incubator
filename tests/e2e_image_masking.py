@@ -152,6 +152,22 @@ def browser_flow(folder):
             page.get_by_role("button", name="다시 실행").click()
             expect(regions).to_have_count(initial + 1)
             page.locator(".im-panel li button").last.click()
+            coord = lambda: page.locator(".im-panel li").last.locator("small").first.inner_text()
+            before_move = coord()
+            selected = page.locator(".im-region.selected").last
+            location = selected.bounding_box()
+            page.mouse.move(location["x"]+10, location["y"]+10)
+            page.mouse.down()
+            page.mouse.move(location["x"]+24, location["y"]+14, steps=5)
+            page.mouse.up()
+            assert coord() != before_move
+            before_resize = coord()
+            handle = selected.locator(".im-handle").bounding_box()
+            page.mouse.move(handle["x"]+4, handle["y"]+4)
+            page.mouse.down()
+            page.mouse.move(handle["x"]+14, handle["y"]+10, steps=5)
+            page.mouse.up()
+            assert coord() != before_resize
             page.get_by_label("표현").select_option("pattern")
             page.get_by_role("button", name="흰색", exact=True).click()
             manual = tuple(int(n) for n in page.locator(".im-panel li").last.locator("small").first.inner_text().split(", "))
@@ -159,6 +175,7 @@ def browser_flow(folder):
                 page.get_by_role("button", name="부분 재탐지").click()
             expect(page.get_by_role("button", name="부분 재탐지")).to_be_enabled(timeout=20000)
             page.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
+            page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(ART / "editor.png"), full_page=True)
             with page.expect_download() as pending:
                 page.get_by_role("button", name="PNG 다운로드", exact=True).click()
@@ -188,6 +205,13 @@ def browser_flow(folder):
                     check_png(raw)
 
             receipt = get_data(1)["review_receipt"]
+            if not SEMANTIC:
+                page.get_by_role("button", name="전체 초기화").click()
+                page.get_by_label("이미지 업로드").set_input_files({"name": "cancel.png", "mimeType": "image/png", "buffer": cases[1][1]})
+                with page.expect_request(lambda r: r.url.endswith("/api/image-masking/detect")):
+                    page.get_by_role("button", name="자동 마스킹").click()
+                page.get_by_role("button", name="처리 취소").click()
+                expect(page.locator(".im-file")).to_contain_text("취소됨")
             def export(receipt, raw, regions):
                 return page.request.post(BASE + "/api/image-masking/export", multipart={
                     "file": {"name": "upload", "mimeType": "image/png", "buffer": raw},
@@ -209,7 +233,7 @@ def browser_flow(folder):
             assert not errors, errors
             return {"browser_batch": len(cases), "retry_faults": attempts.count(503),
                     "actual_initial_region_counts": [len(get_data(i)["regions"]) for i in range(5)],
-                    "detected_rules": sorted(image_rules), "zip_entries": 5}
+                    "detected_rules": sorted(image_rules), "zip_entries": 5, "browser_cancel": not SEMANTIC}
         finally:
             with session() as owner:
                 owner.delete("/api/masking-policies/" + policy_id).raise_for_status()

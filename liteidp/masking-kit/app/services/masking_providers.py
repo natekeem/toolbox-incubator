@@ -1,8 +1,8 @@
-import asyncio, json, math, base64, os
+import asyncio, json, math, base64, os, time
 from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Mapping
 from typing import Protocol
-from PIL import Image
+from PIL import Image, ImageDraw
 from urllib.parse import urlsplit
 from app.models.image_masking import Block, Selections
 
@@ -37,11 +37,16 @@ def normalize_paddle(result,width,height):
 class PaddleProvider:
     """Standalone only. In production inject existing OCR executor, never create second predictor."""
     def __init__(self):
-        self.executor=ThreadPoolExecutor(max_workers=1); self.engine=None
-    def _run(self,image):
+        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.engine = None
+        self.init_ms = None
+        self.warmup_ms = None
+
+    def _run(self, image):
         import numpy as np
-        from paddleocr import PaddleOCR
         if self.engine is None:
+            start = time.monotonic()
+            from paddleocr import PaddleOCR
             det=os.environ['MASKING_DET_MODEL_DIR']; rec=os.environ['MASKING_REC_MODEL_DIR']
             self.engine=PaddleOCR(
                 text_detection_model_name='PP-OCRv5_mobile_det', text_detection_model_dir=det,
@@ -50,11 +55,20 @@ class PaddleProvider:
                 device=os.getenv('MASKING_DEVICE','cpu'), enable_mkldnn=False, cpu_threads=4,
                 text_rec_score_thresh=0.0,
             )
+            self.init_ms = round((time.monotonic()-start)*1000)
         results=list(self.engine.predict(np.asarray(image)[:,:,::-1].copy()))
         if len(results)!=1: raise ValueError('unexpected OCR result count')
         return normalize_paddle(results[0],*image.size)
     async def recognize(self,image):
         return await asyncio.get_running_loop().run_in_executor(self.executor,self._run,image)
+
+    async def warmup(self):
+        start = time.monotonic()
+        sample = Image.new("RGB", (640, 320), "white")
+        ImageDraw.Draw(sample).text((25, 75), "Image masking warmup 0123", fill="black")
+        await self.recognize(sample)
+        self.warmup_ms = round((time.monotonic()-start)*1000)
+
 
 class ExistingOCRProvider:
     def __init__(self, predict): self.predict=predict

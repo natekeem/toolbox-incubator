@@ -3,7 +3,11 @@ import { clampBox, mandatoryCovered, renderMask, unionBox } from './maskingGeome
 import { post } from '../../api/client';
 import { detectFile } from './useMaskingBatch';
 
+const toolTips = { select: '클릭으로 선택, Shift+클릭으로 추가 선택', rectangle: '끌어서 사각형 추가',
+  ellipse: '끌어서 타원 추가', polygon: '꼭짓점을 클릭하고 Enter로 완성' };
 const label = {
+  ocr_downscaled: '큰 이미지를 축소해서 탐지했습니다. 작은 글자는 확대해 검토하세요.',
+  code_detector_unavailable: '코드 탐지기를 사용할 수 없습니다.', code_detector_failed: '코드 위치 탐지에 실패했습니다.',
   no_ocr_blocks: '읽을 수 있는 문자가 없습니다.', low_ocr_confidence: '정확도가 낮은 문자가 있습니다.',
   semantic_detection_disabled: '선택한 정책의 의미 분류가 실행되지 않았습니다.',
   text_llm_unavailable: '문자 AI 모델이 연결되지 않았습니다.', vision_llm_unavailable: '이미지 AI 모델이 연결되지 않았습니다.',
@@ -120,6 +124,14 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
     const merged = { ...manual(unionBox(chosen)), category: chosen[0].category };
     commit(regions => [...regions.filter(r => !selected.includes(r.id)), merged]);
     setSelected([merged.id]);
+  }
+  function selectAligned(axis) {
+    const selectedBox = unionBox(chosen);
+    const from = selectedBox[axis], to = selectedBox[axis+2];
+    setSelected(item.regions.filter(region => {
+      const a = region.bbox[axis], b = region.bbox[axis+2];
+      return (a+b)/2 >= from && (a+b)/2 < to;
+    }).map(region => region.id));
   }
   function toggle() {
     updateSelected({ applied: chosen.some(r => r.applied === false) });
@@ -290,7 +302,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
         <h3>마스킹 영역 <span>{item.regions.length}</span></h3>
         <div className="im-toolbar">
           {[['select','선택'],['rectangle','사각형'],['ellipse','타원'],['polygon','다각형']].map(([id, name]) =>
-            <button key={id} aria-pressed={tool === id} disabled={original} onClick={() => { setTool(id); setVertices([]); }}>{name}</button>)}
+            <button key={id} title={toolTips[id]} aria-pressed={tool === id} disabled={original} onClick={() => { setTool(id); setVertices([]); }}>{name}</button>)}
           {tool === 'polygon' && <button onClick={finishPolygon} disabled={vertices.length < 3}>다각형 완성</button>}
         </div>
         <div className="im-toolbar">
@@ -313,6 +325,10 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
             setSelected(item.regions.filter(r => groups.has(r.block_group)).map(r => r.id));
           }}>같은 OCR 문자열</button>
         </div>
+        {chosen.length > 0 && <div className="im-toolbar">
+          <button title="선택 영역과 같은 높이의 탐지 영역 선택" onClick={() => selectAligned(1)}>같은 행</button>
+          <button title="선택 영역과 같은 열의 탐지 영역 선택" onClick={() => selectAligned(0)}>같은 열</button>
+        </div>}
         {chosen.length > 0 && <div className="im-toolbar">
           <label>카테고리 <select value={chosen[0].category} onChange={e => updateSelected({ category: e.target.value })}>
             {[...new Set(['수동 영역', ...item.regions.map(r => r.category)])].map(category => <option key={category}>{category}</option>)}

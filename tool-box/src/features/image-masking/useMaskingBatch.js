@@ -6,17 +6,63 @@ const limits = { max_files: 5, max_file_bytes: MAX_BYTES, max_batch_bytes: 50 * 
 const fresh = { result: null, regions: [], required: [], receipts: [], past: [], future: [], reviewed: false };
 const mib = bytes => Math.floor(bytes / (1024 * 1024));
 
-export async function detectFile(item, policyIds, settings, version, signal) {
+async function thumbnail(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: 96 });
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = Math.min(bitmap.height, 96);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    return blob ? URL.createObjectURL(blob) : null;
+  } catch { return null; }
+  finally { bitmap?.close(); }
+}
+
+function retryDelay(signal, seconds) {
+  return new Promise(resolve => {
+    const finish = () => { clearTimeout(timer); signal.removeEventListener("abort", finish); resolve(); };
+    const timer = setTimeout(finish, seconds * 1000);
+    signal.addEventListener("abort", finish, { once: true });
+    if (signal.aborted) finish();
+  });
+}
+
+export async function detectFile(item, policyIds, settings, version, signal, onStatus) {
   const form = new FormData();
   form.append('file', item.file, 'upload');
   policyIds.forEach(id => form.append('policy_id', id));
   form.append('settings', JSON.stringify(settings));
   if (version) form.append('policy_version', version);
   const token = window.localStorage.getItem('tb.token');
-  const response = await fetch('/api/image-masking/detect', {
-    method: 'POST', body: form, signal, cache: 'no-store',
-    headers: token ? { Authorization: 'Bearer ' + token } : {},
+  const jobId = crypto.randomUUID();
+  const headers = { 'X-Image-Job': jobId };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const request = () => fetch('/api/image-masking/detect', {
+    method: 'POST', body: form, signal, cache: 'no-store', headers,
   });
+  let polling = false, finished = false;
+  const timer = onStatus && setInterval(async () => {
+    if (polling || signal.aborted) return;
+    polling = true;
+    try {
+      const state = await fetch('/api/image-masking/status/' + jobId, { headers, signal, cache: 'no-store' });
+      if (state.ok && !finished) onStatus((await state.json()).state);
+    } catch { /* The regular request owns error reporting. */ }
+    finally { polling = false; }
+  }, 750);
+  let response;
+  try {
+    response = await request();
+    const seconds = Number(response.headers.get('Retry-After'));
+    if ([409, 429, 503].includes(response.status) && seconds > 0 && seconds <= 10) {
+      onStatus?.('queued');
+      await response.body?.cancel();
+      await retryDelay(signal, seconds);
+      response = await request();
+    }
+  } finally { finished = true; clearInterval(timer); }
   const payload = await response.json();
   if (!response.ok || !payload.success) {
     throw new Error(payload.detail || '이미지를 처리할 수 없습니다.');
@@ -78,8 +124,10 @@ export function useMaskingBatch(policyIds, settings, track) {
         const digest = await sha256(file);
         if (generation.current !== current) return;
         if (local.current.some(item => item.digest === digest)) { setError('이미 추가된 이미지를 건너뛰었습니다.'); continue; }
+        const url = await thumbnail(file);
+        if (generation.current !== current) { if (url) URL.revokeObjectURL(url); return; }
         const id = crypto.randomUUID();
-        const item = { ...fresh, id, file, digest, url: URL.createObjectURL(file), status: 'ready' };
+        const item = { ...fresh, id, file, digest, url, status: 'ready' };
         setActive(previous => previous || id);
         update(previous => [...previous, item]);
       }
@@ -89,7 +137,7 @@ export function useMaskingBatch(policyIds, settings, track) {
   function cancel() {
     active.current?.abort();
     active.current = null;
-    update(list => list.map(item => ['queued', 'processing'].includes(item.status) ? { ...item, status: 'cancelled' } : item));
+    update(list => list.map(item => ['queued', 'processing', 'uploading'].includes(item.status) ? { ...item, status: 'cancelled' } : item));
     setBusy(false);
   }
 
@@ -128,9 +176,11 @@ export function useMaskingBatch(policyIds, settings, track) {
     update(list => list.map(item => waiting.has(item.id) ? { ...item, status: 'queued' } : item));
     for (const item of queue) {
       if (job.signal.aborted) return;
-      patch(item.id, current => ({ ...current, status: 'processing', error: '' }));
+      patch(item.id, current => ({ ...current, status: 'uploading', error: '' }));
       try {
-        const result = await detectFile(item, policyIds, settings, runVersion.current, job.signal);
+        const result = await detectFile(item, policyIds, settings, runVersion.current, job.signal, status => {
+          if (!job.signal.aborted) patch(item.id, current => ({ ...current, status }));
+        });
         if (job.signal.aborted) return;
         runVersion.current = result.policy_version;
         patch(item.id, current => ({ ...current, ...fresh, status: 'done', result,
