@@ -1,0 +1,24 @@
+{
+  "pack_id": "semi_synthetic_enterprise_v1",
+  "pack_version": "1.0.0",
+  "target_wire_schema_version": "1.0",
+  "title": "가상 반도체 통합 보안 평가 Policy Pack (Synthetic Enterprise v1)",
+  "description": "공정 레시피, 수율/불량률, 설비/클린룸, 과제/제품, 미공개 개발 일정, 품질/CAPA, 생산량/OEE, 고객/공급사 등 8대 반도체 기술보호 도메인에 대한 100% 가상(Synthetic) 규칙 팩입니다.",
+  "synthetic_only": true,
+  "max_compiled_rules": 50,
+  "defaults": {
+    "enable_text_llm": true,
+    "enable_vision_llm": false,
+    "padding_px": 4
+  },
+  "domain_files": [
+    "domains/01_process_recipe.json",
+    "domains/02_yield_defect.json",
+    "domains/03_equipment_facility.json",
+    "domains/04_product_project.json",
+    "domains/05_unpublished_schedule.json",
+    "domains/06_quality_capa.json",
+    "domains/07_production_capacity.json",
+    "domains/08_customer_supplier.json"
+  ]
+}

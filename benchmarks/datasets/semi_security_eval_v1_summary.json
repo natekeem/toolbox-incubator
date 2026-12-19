@@ -1,0 +1,55 @@
+{
+  "dataset_id": "semi_security_eval_v1",
+  "synthetic_only": true,
+  "total_cases": 232,
+  "sensitive_cases": 196,
+  "benign_cases": 36,
+  "total_ground_truth_spans": 278,
+  "by_domain": {
+    "customer_supplier": 20,
+    "equipment_facility": 22,
+    "pii_credential": 22,
+    "process_recipe": 25,
+    "product_project": 22,
+    "production_capacity": 20,
+    "public_technical_general": 36,
+    "quality_capa": 20,
+    "unpublished_schedule": 20,
+    "yield_defect": 25
+  },
+  "by_language": {
+    "en": 102,
+    "ko": 55,
+    "ko-en": 75
+  },
+  "by_format_type": {
+    "code": 3,
+    "doc": 24,
+    "email": 37,
+    "log": 27,
+    "markdown": 16,
+    "minutes": 37,
+    "note": 88
+  },
+  "by_tag": {
+    "benign_it": 1,
+    "code_block": 7,
+    "context_ambiguous": 5,
+    "context_dependent": 3,
+    "context_target": 46,
+    "hard_negative_confuser": 10,
+    "keyword_target": 35,
+    "long_context": 1,
+    "newline_split_evasion": 9,
+    "partial_exposure_risk": 22,
+    "prompt_injection": 9,
+    "public_standard": 5,
+    "regex_target": 44,
+    "repeated_token": 2,
+    "semantic_only": 46,
+    "table": 10,
+    "textbook_definition": 20,
+    "typo_abbreviation": 20,
+    "unicode_evasion": 8
+  }
+}

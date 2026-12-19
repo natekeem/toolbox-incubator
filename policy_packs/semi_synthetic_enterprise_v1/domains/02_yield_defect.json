@@ -1,0 +1,103 @@
+{
+  "domain_id": "yield_defect",
+  "title": "수율 및 불량률 (Synthetic)",
+  "description": "웨이퍼/LOT 수율, 불량 밀도(D0), 스크랩 비율 및 불량 시그니처 코드를 탐지합니다.",
+  "synthetic_only": true,
+  "rules": [
+    {
+      "id": "pack.yield.defect_sig_rx",
+      "type": "regex",
+      "category": "yield_defect",
+      "pattern": "\\b(?:DEF-SIG|YLD-RPT|EXCUR-ID)-[A-Z0-9]{2,8}(?:-[A-Z0-9]{2,8})*\\b",
+      "purpose": "가상 수율 리포트 번호 및 결함 시그니처 식별자 정규식 탐지",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "수율 분석 보고서나 결함 분류 시스템의 정형 티켓/시그니처 코드"
+      ],
+      "known_exceptions": [
+        "일반 소프트웨어 버그 티켓(BUG-101 등)"
+      ],
+      "unit_tests": {
+        "must_detect": ["결함 분류 DEF-SIG-EUV04 확인", "주간 리포트 YLD-RPT-2026W48"],
+        "must_ignore": ["UI 개선 이슈 TASK-1024"]
+      }
+    },
+    {
+      "id": "pack.yield.defect_code_kw",
+      "type": "keyword",
+      "category": "yield_defect",
+      "values": [
+        "DEF-BRIDGE-04",
+        "DEF-VOID-EUV-99",
+        "BIN-FAIL-SRAM-07",
+        "WAFER-SCRAP-BATCH12",
+        "EDGE-DELAM-CODE3"
+      ],
+      "purpose": "주요 가상 불량 모드 및 BIN 실패 코드 사전 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "불량 파레토 차트, 표, 회의록에 등장하는 내부 불량 분류 명칭"
+      ],
+      "known_exceptions": [
+        "일반적인 bridge, void 영단어 단독 사용"
+      ],
+      "unit_tests": {
+        "must_detect": ["상위 불량 항목: DEF-BRIDGE-04 및 BIN-FAIL-SRAM-07"],
+        "must_ignore": ["네트워크 브리지 설정을 점검했다."]
+      }
+    },
+    {
+      "id": "pack.yield.metric_ctx",
+      "type": "context",
+      "category": "yield_defect",
+      "values": [
+        "Prime Yield:",
+        "Sort Yield:",
+        "Final Test Yield:",
+        "수율:",
+        "양품수율:",
+        "불량률:",
+        "Defect Density:",
+        "Kill Ratio:"
+      ],
+      "purpose": "수율·불량률·결함밀도 지표 라벨이 포함된 줄 전체 마스킹",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "지표명: 수치% 또는 D0 수치/cm2 형태의 요약 리포트 라인"
+      ],
+      "known_exceptions": [
+        "서버 CPU 사용률(%), 배터리 잔량(%) 등 제조 수율과 무관한 백분율"
+      ],
+      "unit_tests": {
+        "must_detect": ["Prime Yield: 86.4% (전주 대비 -2.1%p)", "Defect Density: D0=0.38/cm2"],
+        "must_ignore": ["서버 메모리 사용률: 64.2% 정상"]
+      }
+    },
+    {
+      "id": "pack.yield.semantic",
+      "type": "semantic",
+      "category": "yield_defect",
+      "instruction": "Select nonpublic semiconductor wafer, lot, die, or package yield percentages, defect densities (D0), scrap/rework rates, and bin loss figures tied to internal lots or products; do not select textbook definitions of yield or unrelated IT/finance percentages.",
+      "positive_examples": [
+        "이번 주 N2 데모 라인 평균 웨이퍼 소트 수율이 79.3%에서 85.1%로 개선됨.",
+        "Edge particle issue caused a 4.6% die loss and D0 jumped to 0.51/cm2 on split lots."
+      ],
+      "negative_examples": [
+        "수율(Yield)이란 투입된 전체 다이 중 전기적 검사를 통과한 양품 다이의 비율을 뜻한다.",
+        "클러스터 디스크 사용률이 82%에 도달하여 로그 정리를 수행했다."
+      ],
+      "purpose": "라벨 없이 서술형으로 작성된 LOT별 수율 등락·불량 손실률 문맥 탐지",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "웨이퍼/다이/LOT/패키지 검사와 결합된 수율 및 손실 백분율"
+      ],
+      "known_exceptions": [
+        "교과서적 수율 공식(Poisson/Murphy yield model) 설명 및 일반 IT 리소스 사용률(%)"
+      ],
+      "unit_tests": {
+        "must_detect": ["3번 스플릿 LOT의 파이널 테스트 양품률이 88.2%로 집계되었다."],
+        "must_ignore": ["포아송 수율 모델은 결함이 균일 분포한다고 가정한다."]
+      }
+    }
+  ]
+}

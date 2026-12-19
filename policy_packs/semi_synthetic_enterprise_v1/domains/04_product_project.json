@@ -1,0 +1,101 @@
+{
+  "domain_id": "product_project",
+  "title": "제품 및 프로젝트 식별 정보 (Synthetic)",
+  "description": "미공개 과제 코드명, LOT/웨이퍼 번호, 내부 마스크셋 및 다이 리비전 식별자를 탐지합니다.",
+  "synthetic_only": true,
+  "rules": [
+    {
+      "id": "pack.project.lot_mask_rx",
+      "type": "regex",
+      "category": "product_project",
+      "pattern": "\\b(?:PRJ|LOT|WFR|MSK|REV)-[A-Z0-9]{2,8}(?:-[A-Z0-9]{1,8})+\\b",
+      "purpose": "과제(PRJ), LOT, 웨이퍼(WFR), 포토마스크셋(MSK), 리비전(REV) 정형 식별 번호 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "개발 과제 문서, 테이프아웃 체크리스트, LOT 트래킹 표"
+      ],
+      "known_exceptions": [
+        "공개 오픈소스 버전 태그(v1.0.0 등)"
+      ],
+      "unit_tests": {
+        "must_detect": ["대상 LOT-N2X-8801 및 마스크셋 MSK-990A-R2", "과제코드 PRJ-GA2-2027"],
+        "must_ignore": ["패키지 버전 v2.4.1 업데이트"]
+      }
+    },
+    {
+      "id": "pack.project.codename_kw",
+      "type": "keyword",
+      "category": "product_project",
+      "values": [
+        "PROJECT-ALPHA",
+        "PROJECT-TITAN",
+        "CODENAME-AURORA",
+        "CODENAME-HYPERION",
+        "CHIP-NEBULA-X1",
+        "DIE-KRONOS-B0"
+      ],
+      "purpose": "가상 차세대 제품/아키텍처 내부 코드명 사전 탐지",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "내부 기획서, 아키텍처 리뷰, 회의록에 등장하는 미공개 프로젝트 코드명"
+      ],
+      "known_exceptions": [
+        "일반 천문학/신화 용어가 반도체 과제와 무관하게 쓰인 경우(사전은 고유 접두사 포함)"
+      ],
+      "unit_tests": {
+        "must_detect": ["CODENAME-AURORA 파생형인 CHIP-NEBULA-X1 스펙 확정"],
+        "must_ignore": ["일반적인 SoC 설계는 CPU와 메모리 컨트롤러를 통합한다."]
+      }
+    },
+    {
+      "id": "pack.project.header_ctx",
+      "type": "context",
+      "category": "product_project",
+      "values": [
+        "Project Codename:",
+        "Internal SKU:",
+        "과제코드명:",
+        "내부제품코드:",
+        "Mask-Set ID:"
+      ],
+      "purpose": "과제 코드명·내부 SKU·마스크셋 정의 라인 전체 마스킹",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "문서 상단 메타데이터 표 또는 요약 헤더 라인"
+      ],
+      "known_exceptions": [
+        "공개 출시 완료된 표준 규격 명칭(DDR5, PCIe 5.0 등)"
+      ],
+      "unit_tests": {
+        "must_detect": ["과제코드명: Vega-Next 2nm Testchip", "Mask-Set ID: M7720-FULL-A1"],
+        "must_ignore": ["JEDEC 표준 DDR5 인터페이스를 지원한다."]
+      }
+    },
+    {
+      "id": "pack.project.semantic",
+      "type": "semantic",
+      "category": "product_project",
+      "instruction": "Select internal unreleased semiconductor chip codenames, confidential die size/area specs (mm2), mask layer counts, or internal stepping revisions (e.g. A0/B1 stepping metal fix); do not select public standards like DDR5, PCIe, ARM, or RISC-V.",
+      "positive_examples": [
+        "차세대 추론칩 오리온-V 테스트 다이는 총 84층 마스크와 412mm2 다이 면적으로 설계됨.",
+        "Stepping B1 metal-3 eco fix shrinks SRAM macro cell area by 7.5% on the internal test vehicle."
+      ],
+      "negative_examples": [
+        "PCIe 5.0 인터페이스는 레인당 최대 32 GT/s 전송 속도를 제공한다.",
+        "RISC-V는 개방형 명령어 집합 아키텍처(ISA) 표준이다."
+      ],
+      "purpose": "정형 코드 외에 미공개 다이 면적·마스크 층수·스테핑 ECO 리비전 스펙 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "미공개 개발 칩의 물리적 다이 스펙 및 메탈 리비전 내역"
+      ],
+      "known_exceptions": [
+        "JEDEC/IEEE/PCI-SIG 등 공개 산업 표준 사양"
+      ],
+      "unit_tests": {
+        "must_detect": ["내부 테스트칩 B0 스테핑은 다이 크기 328mm2, EUV 19레이어 구성이다."],
+        "must_ignore": ["DDR5 메모리는 뱅크 그룹 구조를 개선하여 대역폭을 높였다."]
+      }
+    }
+  ]
+}

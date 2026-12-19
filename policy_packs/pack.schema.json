@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolBoxMaskingPolicyPackDomainModule",
+  "description": "Authoring-time Policy Pack domain module schema. Compiles deterministically to frozen contracts/policy.schema.json v1.0 by stripping governance metadata.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["domain_id", "title", "description", "rules"],
+  "properties": {
+    "domain_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "synthetic_only": {
+      "type": "boolean",
+      "const": true
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "category",
+          "purpose",
+          "context_conditions",
+          "known_exceptions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z0-9_.-]+$"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["keyword", "regex", "context", "semantic"]
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "values": {
+            "type": "array",
+            "items": { "type": "string" },
+            "maxItems": 100
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "positive_examples": {
+            "type": "array",
+            "items": { "type": "string" },
+            "maxItems": 10
+          },
+          "negative_examples": {
+            "type": "array",
+            "items": { "type": "string" },
+            "maxItems": 10
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sensitivity_tier": {
+            "type": "string",
+            "enum": ["critical", "high", "medium"]
+          },
+          "context_conditions": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "known_exceptions": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "unit_tests": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "must_detect": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "must_ignore": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

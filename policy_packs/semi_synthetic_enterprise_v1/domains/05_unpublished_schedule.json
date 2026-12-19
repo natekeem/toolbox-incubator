@@ -1,0 +1,102 @@
+{
+  "domain_id": "unpublished_schedule",
+  "title": "미공개 기술 개발 일정 (Synthetic)",
+  "description": "미공개 테이프아웃, 리스크 양산(Risk Production), 대량 양산(HVM/MP) 및 PDK 동결 마일스톤을 탐지합니다.",
+  "synthetic_only": true,
+  "rules": [
+    {
+      "id": "pack.sched.milestone_id_rx",
+      "type": "regex",
+      "category": "unpublished_schedule",
+      "pattern": "\\b(?:MS-TO|MS-MP|PDK-FREEZE|HVM-GATE)-[0-9]{4}Q[1-4](?:-[A-Z0-9]{1,6})?\\b",
+      "purpose": "가상 개발 일정 마일스톤 게이트 코드(MS-TO-2027Q3 등) 정규식 탐지",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "프로그램 일정표(Gantt), 게이트 리뷰 회의록 내 마일스톤 식별 코드"
+      ],
+      "known_exceptions": [
+        "과거 공개 회계연도 실적 표기(FY2023 등)"
+      ],
+      "unit_tests": {
+        "must_detect": ["게이트 일정 MS-TO-2027Q3-A1 확정", "PDK-FREEZE-2027Q2 완료 목표"],
+        "must_ignore": ["2020년 공개 학회 발표 논문 인용"]
+      }
+    },
+    {
+      "id": "pack.sched.program_gate_kw",
+      "type": "keyword",
+      "category": "unpublished_schedule",
+      "values": [
+        "N14X-RISK-START",
+        "GAA2-MP-TARGET",
+        "CFET-PATHFIND-2029",
+        "BSPDN-QUAL-FREEZE",
+        "EUV-HIGHNA-PILOT-GATE"
+      ],
+      "purpose": "가상 차세대 선단 노드 개발 게이트 약칭 사전 탐지",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "선단 기술 로드맵 회의록 및 주간 보고 내 마일스톤 키워드"
+      ],
+      "known_exceptions": [
+        "학계에서 일반적으로 통용되는 GAA, BSPDN, High-NA EUV 기술 명칭 단독 사용"
+      ],
+      "unit_tests": {
+        "must_detect": ["하반기 N14X-RISK-START 및 BSPDN-QUAL-FREEZE 일정 점검"],
+        "must_ignore": ["GAA 트랜지스터는 채널의 4면을 게이트가 감싸는 구조이다."]
+      }
+    },
+    {
+      "id": "pack.sched.timeline_ctx",
+      "type": "context",
+      "category": "unpublished_schedule",
+      "values": [
+        "Tape-out:",
+        "Risk Production:",
+        "MP Schedule:",
+        "HVM Target:",
+        "양산일정:",
+        "테이프아웃일정:",
+        "개발로드맵:"
+      ],
+      "purpose": "테이프아웃·리스크양산·본양산 일정 헤더 라인 전체 마스킹",
+      "sensitivity_tier": "critical",
+      "context_conditions": [
+        "일정 라벨과 목표 연도/분기/월이 같은 줄에 기술된 요약 문서"
+      ],
+      "known_exceptions": [
+        "일반적인 반도체 개발 프로세스 단계 설명"
+      ],
+      "unit_tests": {
+        "must_detect": ["Tape-out: 2027-Q3, Risk Production: 2028-Q1", "양산일정: 2028년 3분기 HVM 전환"],
+        "must_ignore": ["테이프아웃은 설계 데이터를 마스크 제작용으로 최종 전달하는 단계이다."]
+      }
+    },
+    {
+      "id": "pack.sched.semantic",
+      "type": "semantic",
+      "category": "unpublished_schedule",
+      "instruction": "Select confidential unreleased semiconductor technology development schedules, PDK v1.0 freeze dates, tape-out target dates, risk production pull-in/push-out delays, or mass production (HVM/MP) target quarters; do not select historical semiconductor milestones or Moore's law commentary.",
+      "positive_examples": [
+        "차세대 1.4nm 데모 공정 PDK 1.0 배포가 2개월 지연되어 리스크 양산 시점을 2028년 2분기로 조정함.",
+        "Full-reticle tape-out slipped by 6 weeks from 2027-08-15 to late September due to SERDES timing closure."
+      ],
+      "negative_examples": [
+        "무어의 법칙은 집적회로의 트랜지스터 수가 약 2년마다 두 배로 증가한다는 역사적 관측이다.",
+        "1970년대 이후 MOSFET 미세화는 수십 마이크로미터에서 나노미터 단위로 발전해 왔다."
+      ],
+      "purpose": "일정 지연(Push-out)·당김(Pull-in)·PDK 동결 시점 등 자연어로 기술된 미공개 개발 타임라인 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "미래 시점(연/분기/월/주차)과 내부 공정·제품 마일스톤이 결합된 문맥"
+      ],
+      "known_exceptions": [
+        "역사적 반도체 발전사 및 공개 학회 일정"
+      ],
+      "unit_tests": {
+        "must_detect": ["신규 패키징 라인 파일럿 가동을 2027년 11월 둘째 주로 4주 앞당기기로 결정했다."],
+        "must_ignore": ["FinFET 구조는 2010년대 초반 주류 로직 공정에 도입되었다."]
+      }
+    }
+  ]
+}

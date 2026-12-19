@@ -1,0 +1,100 @@
+{
+  "domain_id": "equipment_facility",
+  "title": "장비 및 설비 식별 정보 (Synthetic)",
+  "description": "가상 팹 라인, 베이에 배치된 노광·식각·증착 설비 및 챔버 고유 식별자를 탐지합니다.",
+  "synthetic_only": true,
+  "rules": [
+    {
+      "id": "pack.equip.id_rx",
+      "type": "regex",
+      "category": "equipment_facility",
+      "pattern": "\\b(?:EQP|CHM|BAY|CLN)-[A-Z0-9]{2,8}(?:-[A-Z0-9]{1,8})+\\b",
+      "purpose": "설비(EQP), 챔버(CHM), 베이(BAY), 클린룸 구역(CLN) 정형 식별 코드 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "설비 보전(PM) 이력, 알람 로그, 반송(AMHS) 로그 내 설비 코드"
+      ],
+      "known_exceptions": [
+        "일반 장비 종류 명칭(Scanner, Etcher, CVD) 단독 언급"
+      ],
+      "unit_tests": {
+        "must_detect": ["설비 EQP-EUV-09-CH2 PM 완료", "반송 위치 BAY-14A-ST03"],
+        "must_ignore": ["일반적인 EUV 스캐너의 광원 파장은 13.5nm이다."]
+      }
+    },
+    {
+      "id": "pack.equip.line_kw",
+      "type": "keyword",
+      "category": "equipment_facility",
+      "values": [
+        "FAB-DEMO-LINE7",
+        "FAB-SYNTH-WEST2",
+        "SUBFAB-GASBOX-19",
+        "OHT-LOOP-NORTH04",
+        "UPW-SKID-ALPHA3"
+      ],
+      "purpose": "가상 팹 라인 및 유틸리티(특수가스·초순수·OHT 루프) 고유 설비군 명칭 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "라인 배치나 유틸리티 계통 구성을 식별할 수 있는 고유 명칭"
+      ],
+      "known_exceptions": [
+        "일반 명사로서의 클린룸, 초순수(UPW), OHT 개념 설명"
+      ],
+      "unit_tests": {
+        "must_detect": ["FAB-DEMO-LINE7 내 OHT-LOOP-NORTH04 점검"],
+        "must_ignore": ["OHT는 웨이퍼 FOUP을 천장 레일로 이송하는 자동화 장치이다."]
+      }
+    },
+    {
+      "id": "pack.equip.tag_ctx",
+      "type": "context",
+      "category": "equipment_facility",
+      "values": [
+        "Tool-ID:",
+        "Chamber-ID:",
+        "장비식별자:",
+        "설비코드:",
+        "Bay/Zone:"
+      ],
+      "purpose": "설비 식별 헤더가 포함된 메타데이터 라인 일괄 마스킹",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "설비 알람 리포트 및 FDC 로그 헤더 라인"
+      ],
+      "known_exceptions": [
+        "소프트웨어 개발 도구(Build Tool) 소개 문구"
+      ],
+      "unit_tests": {
+        "must_detect": ["장비식별자: Scanner-7B / Stage-2", "Tool-ID: ETCH_CLUSTER_04"],
+        "must_ignore": ["프론트엔드 번들링 도구로 Vite를 사용한다."]
+      }
+    },
+    {
+      "id": "pack.equip.semantic",
+      "type": "semantic",
+      "category": "equipment_facility",
+      "instruction": "Select nonpublic semiconductor fab facility layout details, specific tool serial numbers, bay/cleanroom coordinates, or utility hookup capacities; do not select general descriptions of semiconductor manufacturing equipment.",
+      "positive_examples": [
+        "3층 클린룸 동측 12번 베이에 신규 스캐너 2대(S/N SCN-99281) 반입 및 배기 후크업 완료.",
+        "Chamber B turbo pump on cluster tool #14 triggered vibration alarm in Zone C-4."
+      ],
+      "negative_examples": [
+        "클린룸은 공기 중 미세 입자 농도를 정밀하게 제어하는 제조 공간이다.",
+        "플라즈마 식각 장비는 진공 챔버와 RF 전원으로 구성된다."
+      ],
+      "purpose": "정형 코드 없이 서술된 팹 내 설비 배치 좌표·시리얼 번호·유틸리티 후크업 정보 탐지",
+      "sensitivity_tier": "medium",
+      "context_conditions": [
+        "구체적인 구역/베이 위치와 설비 대수·시리얼이 결합된 설비 기술 문맥"
+      ],
+      "known_exceptions": [
+        "교과서적 장비 구조 설명"
+      ],
+      "unit_tests": {
+        "must_detect": ["서측 클린룸 8번 베이 3호기 챔버 시리얼 SN-88412 교체"],
+        "must_ignore": ["진공 펌프는 챔버 내부를 저압 상태로 유지한다."]
+      }
+    }
+  ]
+}
