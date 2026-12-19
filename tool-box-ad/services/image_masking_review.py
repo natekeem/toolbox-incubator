@@ -35,6 +35,7 @@ def sign_review(user_id, result, crop):
     claims = {
         "sub": user_id, "image": result["image"], "version": result["policy_version"],
         "partial": result["status"] != "completed", "crop": crop, "policies": result["policy_ids"],
+        "exportable": result.get("exportable", False),
         "required": [r["bbox"] for r in result["regions"] if r["mandatory"]],
         "exp": int(time.time()) + 7200,
     }
@@ -63,7 +64,7 @@ def validated_review(review, user_id, raw, allow_partial):
         raise ValueError("image changed")
     for claim in items:
         if (claim["sub"] != user_id or claim["exp"] < time.time() or claim["image"] != image
-                or claim["version"] != base["version"]):
+                or claim["version"] != base["version"] or not claim.get("exportable")):
             raise ValueError("receipt does not match current image")
     paint_area = 0
     for region in review.regions:

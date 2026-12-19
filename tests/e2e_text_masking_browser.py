@@ -456,6 +456,7 @@ def main() -> int:
                 cli_env["TOOLBOX_BASE_URL"] = base_url
                 cli_env["TOOLBOX_API_TOKEN"] = user1_token
                 cli_env["MASKING_BUNDLE_VERIFY_KEY"] = public_key
+                cli_env["MASKING_BUNDLE_SUBJECT"] = "user1"
                 cli_script = str(ROOT / "tool-box-ad" / "skills" / "text-masking" / "mask_text.py")
 
                 # 7a) Export signed Policy Bundle via CLI & validate integrity
@@ -470,6 +471,7 @@ def main() -> int:
                     check=True,
                 )
                 bundle_json = json.loads(bundle_path.read_text(encoding="utf-8"))
+                cli_env["MASKING_BUNDLE_POLICY_SHA256"] = bundle_json["approval"]["policy_sha256"]
                 assert bundle_json["schema_version"] == "policy-bundle/1.0"
                 ok_bundle, bundle_reason = verify_policy_bundle_integrity(bundle_json, public_key=authority.public_key(), require_signature=True)
                 assert ok_bundle is True, bundle_reason

@@ -19,8 +19,10 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -29,12 +31,13 @@ BACKEND_ROOT = SKILL_DIR.parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from services.masking_core.bundle_keys import verification_key
+from services.masking_core.bundle_keys import verify_approved_bundle
 from services.large_file_runtime import (  # noqa: E402
     SUPPORTED_EXTENSIONS,
     build_execution_plan,
     execute_and_verify_local_file,
     inspect_local_file,
+    verify_local_file,
 )
 from services.masking_core import (  # noqa: E402
     DETECTOR_VERSION,
@@ -42,7 +45,6 @@ from services.masking_core import (  # noqa: E402
     PolicySpecV2,
     RuleSpecV2,
     build_policy_bundle,
-    verify_masked_output,
     verify_policy_bundle_integrity,
 )
 from services.preset_catalog import HYDRATED_PRESET_MAP  # noqa: E402
@@ -53,9 +55,31 @@ SUBCOMMANDS = {"inspect", "plan", "execute", "verify", "scan", "mask", "policy-e
 
 def _validate_https_or_loopback(url: str) -> str:
     clean = url.strip().rstrip("/")
-    if not clean.startswith(("https://", "http://127.0.0.1:", "http://localhost:")):
+    endpoint = urlsplit(clean)
+    loopback = endpoint.scheme == "http" and endpoint.hostname in {"127.0.0.1", "localhost", "::1"}
+    if (not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment
+            or not (endpoint.scheme == "https" or loopback)):
         raise ValueError("Endpoint must use HTTPS (or local loopback http://127.0.0.1 / http://localhost).")
     return clean
+
+
+def write_new_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", newline="", delete=False) as output:
+        tmp_path = Path(output.name)
+        try:
+            output.write(content)
+        except BaseException:
+            output.close()
+            tmp_path.unlink(missing_ok=True)
+            raise
+    try:
+        if os.name == "nt":
+            os.rename(tmp_path, path)
+        else:
+            os.link(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def _resolve_base_url() -> str:
@@ -115,10 +139,12 @@ def _load_local_policy_v2(
             raise ValueError(f"Policy bundle file not found: {bundle_path}")
         bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
         local = allow_unsigned_local and bundle.get("integrity", {}).get("algorithm") == "sha256"
-        key = None if local else verification_key()
-        ok, reason = verify_policy_bundle_integrity(bundle, public_key=key, require_signature=not local)
-        if not ok:
-            raise ValueError(f"Policy bundle integrity/expiry verification failed: {reason}")
+        if local:
+            ok, reason = verify_policy_bundle_integrity(bundle)
+            if not ok:
+                raise ValueError(f"Local policy bundle verification failed: {reason}")
+        else:
+            verify_approved_bundle(bundle, require_current_pin=True)
         pol_v2 = PolicySpecV2.from_any(bundle["policy_v2"], policy_version=bundle.get("policy_version", "2.0.0"))
         op_defaults.update(bundle.get("operator_defaults") or {})
         return pol_v2, op_defaults
@@ -285,12 +311,9 @@ def _run_subcommand(argv: List[str]) -> int:
                     )
                     resp.raise_for_status()
                     bundle = resp.json()["data"]["bundle"]
-                ok, reason = verify_policy_bundle_integrity(bundle, public_key=verification_key(), require_signature=True)
-                if not ok:
-                    raise ValueError(f"Fetched bundle failed integrity check: {reason}")
+                verify_approved_bundle(bundle)
 
-            args.bundle_out.parent.mkdir(parents=True, exist_ok=True)
-            args.bundle_out.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+            write_new_text(args.bundle_out, json.dumps(bundle, ensure_ascii=False, indent=2))
             sys.stdout.write(f"POLICY_BUNDLE_EXPORTED id={bundle['bundle_id']} sha256={bundle['integrity']['payload_sha256']}\n")
             return 0
 
@@ -303,8 +326,7 @@ def _run_subcommand(argv: List[str]) -> int:
             )
             rep = inspect_local_file(args.input, pol_v2, explicit_format=args.format)
             if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+                write_new_text(args.output, json.dumps(rep, ensure_ascii=False, indent=2))
             sys.stdout.write(
                 f"INSPECT_COMPLETED format={rep['detected_format']} encoding={rep['encoding']} categories={len(rep['sample_category_counts'])}\n"
             )
@@ -332,8 +354,7 @@ def _run_subcommand(argv: List[str]) -> int:
                 column_operators=col_ops,
                 sensitivity=args.sensitivity,
             )
-            args.plan_out.parent.mkdir(parents=True, exist_ok=True)
-            args.plan_out.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+            write_new_text(args.plan_out, json.dumps(plan, ensure_ascii=False, indent=2))
             sys.stdout.write(f"PLAN_WRITTEN format={plan['detected_format']} strategy={plan['streaming_strategy']}\n")
             return 0
 
@@ -350,8 +371,7 @@ def _run_subcommand(argv: List[str]) -> int:
             plan = json.loads(args.plan.read_text(encoding="utf-8"))
             manifest = execute_and_verify_local_file(args.input, args.output, pol_v2, plan)
             if args.manifest:
-                args.manifest.parent.mkdir(parents=True, exist_ok=True)
-                args.manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+                write_new_text(args.manifest, json.dumps(manifest, ensure_ascii=False, indent=2))
             sys.stdout.write(
                 f"EXECUTE_VERIFIED status={manifest['status']} detections={manifest['detection_count']} verified_clean={manifest['verified_clean']}\n"
             )
@@ -364,11 +384,9 @@ def _run_subcommand(argv: List[str]) -> int:
                 presets=args.presets,
                 sensitivity=args.sensitivity,
             )
-            text = args.masked_file.read_text(encoding="utf-8", errors="replace")
-            rep = verify_masked_output(text, pol_v2, applied_operator=args.operator, dropped_columns=args.drop_columns)
+            rep = verify_local_file(args.masked_file, pol_v2, applied_operator=args.operator, dropped_columns=args.drop_columns)
             if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+                write_new_text(args.output, json.dumps(rep, ensure_ascii=False, indent=2))
             sys.stdout.write(
                 f"VERIFY_RESULT verified_clean={rep['verified_clean']} residual={rep['residual_detection_count']}\n"
             )
@@ -390,8 +408,7 @@ def _run_subcommand(argv: List[str]) -> int:
                 "policy_version": pol_v2.policy_version,
                 "files": reports,
             }
-            args.report_out.parent.mkdir(parents=True, exist_ok=True)
-            args.report_out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+            write_new_text(args.report_out, json.dumps(summary, ensure_ascii=False, indent=2))
             sys.stdout.write(f"SCAN_MANIFEST_WRITTEN files={len(reports)}\n")
             return 0
 
@@ -470,8 +487,7 @@ def _run_subcommand(argv: List[str]) -> int:
                 manifest_out = execute_and_verify_local_file(args.input, args.output, pol_v2, plan)
 
             if args.manifest:
-                args.manifest.parent.mkdir(parents=True, exist_ok=True)
-                args.manifest.write_text(json.dumps(manifest_out, ensure_ascii=False, indent=2), encoding="utf-8")
+                write_new_text(args.manifest, json.dumps(manifest_out, ensure_ascii=False, indent=2))
             sys.stdout.write(
                 f"LOCAL_MASK_VERIFIED status=completed verified_clean={manifest_out['verified_clean']}\n"
             )
@@ -588,9 +604,11 @@ def _run_legacy_server_cli(argv: List[str]) -> int:
             "text_meta": data.get("text_meta", {}),
             "detections": data.get("detections", []),
         }
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("x", encoding="utf-8") as target:
-            json.dump(report, target, ensure_ascii=False, indent=2)
+        try:
+            write_new_text(args.output, json.dumps(report, ensure_ascii=False, indent=2))
+        except OSError:
+            sys.stderr.write("ERROR: Could not publish a new review report.\n")
+            return 2
         sys.stdout.write(
             f"DETECT_REPORT_WRITTEN status={report['status']} detections={report['detection_count']} warnings={len(report['warnings'])}\n"
         )
@@ -604,14 +622,24 @@ def _run_legacy_server_cli(argv: List[str]) -> int:
         )
         return 2
 
-    masked_text = data.get("masked_text")
-    if not isinstance(masked_text, str):
-        sys.stderr.write("ERROR: Masked output missing from response.\n")
+    try:
+        review = {
+            "analysis": payload, "checked": True, "review_receipt": data["review_receipt"],
+            "edits": [
+                {key: hit[key] for key in ("utf16_start", "utf16_end", "replacement")}
+                for hit in data["detections"]
+            ],
+        }
+        with httpx.Client(timeout=60.0, follow_redirects=False, trust_env=False) as client:
+            response = client.post(endpoint.removesuffix("/mask") + "/export", headers=headers, json=review)
+            response.raise_for_status()
+            masked_text = response.json()["data"]["masked_text"]
+        if not isinstance(masked_text, str) or args.input.read_text(encoding="utf-8") != raw_text:
+            raise ValueError("unexpected reviewed result or input changed")
+        write_new_text(args.output, masked_text)
+    except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError):
+        sys.stderr.write("ERROR: Could not authorize or publish the reviewed output.\n")
         return 2
-
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("x", encoding="utf-8") as target:
-        target.write(masked_text)
     sys.stdout.write(
         f"MASKED_OUTPUT_WRITTEN status=completed detections={data.get('detection_count', 0)} requires_review=true\n"
     )

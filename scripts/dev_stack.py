@@ -24,6 +24,10 @@ def main() -> int:
     pd_port = os.environ.get("PAIRDROP_PORT", "3009")
 
     env = os.environ.copy()
+    if host in {"127.0.0.1", "::1", "localhost"} and env.get("TOOLBOX_ENV", "development") == "development":
+        env.setdefault("TOOLBOX_DEV_AUTH", "1")
+    elif env.get("TOOLBOX_DEV_AUTH") == "1":
+        raise SystemExit("Development login requires the loopback development stack")
     env.setdefault("PORT", pd_port)
     env.setdefault("WS_FALLBACK", "false")
     env.setdefault("DISABLE_IP_ROOM", "true")

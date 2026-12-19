@@ -11,13 +11,14 @@ import TabularMaskingPane from './TabularMaskingPane';
 import {
   ADVANCED_OPERATORS,
   ALL_OPERATORS,
+  applyMaskingEdits,
   buildHighlightFragments,
   CATEGORY_KO_NAMES,
+  collectMaskingEdits,
   countCodePoints,
   formatLocalOperatorFallback,
   looksLikeTabularText,
   PRIMARY_OPERATORS,
-  recomputeMaskedTextFromEnd,
   SYNTHETIC_TEXT_SAMPLES,
   utf16IndexToCodePointIndex,
   WARNING_LABELS,
@@ -82,7 +83,7 @@ export default function TextMasking() {
   const [selectedPolicyIds, setSelectedPolicyIds] = useState([]);
   const [inlineRulesV2, setInlineRulesV2] = useState([]);
 
-  const [detectionMode, setDetectionMode] = useState('ai_precision');
+  const [detectionMode, setDetectionMode] = useState('balanced');
   const [sensitivity, setSensitivity] = useState(65);
   const [operator, setOperator] = useState('category_label');
   const [advancedOpOpen, setAdvancedOpOpen] = useState(false);
@@ -113,6 +114,7 @@ export default function TextMasking() {
   const [manualPhrase, setManualPhrase] = useState('');
   const [manualCategory, setManualCategory] = useState('manual_redaction');
   const [humanReviewed, setHumanReviewed] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Undo / Redo history stack (`[{ detections, activeIds, directEditedText }]`)
   const [historyStack, setHistoryStack] = useState([]);
@@ -124,7 +126,24 @@ export default function TextMasking() {
 
   const maxChars = capabilities.max_web_chars || DEFAULT_MAX_CHARS;
   const inputCodePointLen = useMemo(() => countCodePoints(inputText), [inputText]);
-  const isStaleSinceRun = Boolean(apiResult && analyzedText !== inputText);
+  const tableAnalysis = {
+    text: inputText, include_user_defaults: includeUserDefaults, preset_ids: selectedPresetIds,
+    policy_ids: selectedPolicyIds, sensitivity, operator,
+  };
+  const textAnalysis = {
+    ...tableAnalysis,
+    rules_v2: inlineRulesV2.length > 0 ? inlineRulesV2 : null,
+    enable_default_pii: enableDefaultPii,
+    disabled_optional_pii_ids: disabledOptionalPii,
+    detection_mode: detectionMode,
+    custom_char: customChar,
+    custom_label: customLabel,
+    date_granularity: dateGranularity,
+    category_operators: categoryOperators,
+  };
+  const currentAnalysis = apiResult?.tableResult ? tableAnalysis : textAnalysis;
+  const isStaleSinceRun = Boolean(apiResult && (analyzedText !== inputText
+    || (apiResult.analysis && JSON.stringify(currentAnalysis) !== JSON.stringify(apiResult.analysis))));
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -311,22 +330,8 @@ export default function TextMasking() {
     setHumanReviewed(false);
 
     try {
-      const res = await textMaskingApi.maskText({
-        text: inputText,
-        include_user_defaults: includeUserDefaults,
-        preset_ids: selectedPresetIds,
-        policy_ids: selectedPolicyIds,
-        rules_v2: inlineRulesV2.length > 0 ? inlineRulesV2 : null,
-        enable_default_pii: enableDefaultPii,
-        disabled_optional_pii_ids: disabledOptionalPii,
-        detection_mode: detectionMode,
-        sensitivity,
-        operator,
-        custom_char: customChar,
-        custom_label: customLabel,
-        date_granularity: dateGranularity,
-        category_operators: categoryOperators,
-      });
+      const analysis = textAnalysis;
+      const res = await textMaskingApi.maskText(analysis);
 
       if (!res || res.requires_review !== true || !['completed', 'partial'].includes(res.status)) {
         throw new Error('서버 응답 계약 검증에 실패했습니다.');
@@ -335,7 +340,7 @@ export default function TextMasking() {
       const detList = Array.isArray(res.detections) ? res.detections : [];
       const initActive = new Set(detList.map((d) => d.id));
       setAnalyzedText(inputText);
-      setApiResult(res);
+      setApiResult({ ...res, analysis });
       setCategoryFilter('all');
       setDetectionSearch('');
       setRightViewMode('highlight');
@@ -362,6 +367,7 @@ export default function TextMasking() {
   };
 
   const toggleSingleDetection = (detId) => {
+    if (detections.some((d) => d.id === detId && d.mandatory)) return;
     const next = new Set(activeIdSet);
     if (next.has(detId)) next.delete(detId);
     else next.add(detId);
@@ -374,7 +380,7 @@ export default function TextMasking() {
     let matchedAny = false;
     for (const d of detections) {
       const sl = analyzedText.slice(d.utf16_start, d.utf16_end);
-      if (sl === targetSlice) {
+      if (sl === targetSlice && !d.mandatory) {
         matchedAny = true;
         const shouldOn = forceActive !== null ? forceActive : !next.has(d.id);
         if (shouldOn) next.add(d.id);
@@ -410,8 +416,8 @@ export default function TextMasking() {
       if (found < 0) break;
       const uStart = found;
       const uEnd = found + target.length;
-      // Skip if exact span already exists
-      const exists = detections.some((d) => d.utf16_start === uStart && d.utf16_end === uEnd);
+      const exists = detections.some((d) => (d.utf16_start === uStart && d.utf16_end === uEnd)
+        || (d.mandatory && d.utf16_start < uEnd && d.utf16_end > uStart));
       if (!exists) {
         const cpStart = utf16IndexToCodePointIndex(baseText, uStart);
         const cpEnd = utf16IndexToCodePointIndex(baseText, uEnd);
@@ -516,16 +522,18 @@ export default function TextMasking() {
   };
 
   // Recompute masked output string from active spans (unless user edited output text directly)
-  const computedMaskedText = useMemo(() => {
-    if (!apiResult && detections.length === 0) return '';
-    return recomputeMaskedTextFromEnd(analyzedText, detections, activeIdSet, operator, {
+  const maskingEdits = useMemo(() => (
+    collectMaskingEdits(analyzedText, detections, activeIdSet, operator, {
       customChar,
       customLabel,
       categoryOperators,
-    });
-  }, [apiResult, analyzedText, detections, activeIdSet, operator, customChar, customLabel, categoryOperators]);
+    })
+  ), [analyzedText, detections, activeIdSet, operator, customChar, customLabel, categoryOperators]);
 
+  const computedMaskedText = apiResult ? applyMaskingEdits(analyzedText, maskingEdits) : '';
   const finalMaskedOutput = directEditedText !== null ? directEditedText : computedMaskedText;
+  const readOnlyResult = Boolean(apiResult?.tableResult || detections.some((d) => d.mandatory));
+  const canExport = Boolean(apiResult?.review_receipt && humanReviewed && finalMaskedOutput && !isStaleSinceRun);
 
   const highlightFragments = useMemo(
     () => buildHighlightFragments(analyzedText, detections, activeIdSet),
@@ -576,22 +584,35 @@ export default function TextMasking() {
     [savedPolicies, pSearch]
   );
 
-  const handleCopyMasked = async () => {
-    if (!humanReviewed || !finalMaskedOutput || isStaleSinceRun) return;
-    await navigator.clipboard?.writeText(finalMaskedOutput);
-    showToast('검토 완료된 마스킹 결과를 클립보드에 복사했습니다.');
-  };
-
-  const handleDownloadMasked = () => {
-    if (!humanReviewed || !finalMaskedOutput || isStaleSinceRun) return;
-    const ext = centerViewMode === 'table' ? 'csv' : 'txt';
-    const blob = new Blob([finalMaskedOutput], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `masked-output.${ext}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const handleExport = async (download) => {
+    if (!canExport || exporting) return;
+    setExporting(true);
+    setRunError('');
+    try {
+      const result = await textMaskingApi.exportText({
+        analysis: apiResult.analysis,
+        review_receipt: apiResult.review_receipt,
+        checked: true,
+        ...(directEditedText === null ? { edits: maskingEdits } : { edited_text: directEditedText }),
+      });
+      if (!download) {
+        await navigator.clipboard.writeText(result.masked_text);
+        showToast('검토 완료된 마스킹 결과를 클립보드에 복사했습니다.');
+        return;
+      }
+      const ext = apiResult.tableResult ? apiResult.tableExtension : 'txt';
+      const url = URL.createObjectURL(new Blob([result.masked_text], { type: 'text/plain;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `masked-output.${ext}`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setHumanReviewed(false);
+      setRunError(err.message || '검토한 결과를 저장할 수 없습니다.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleSendToFeedback = (det, fbType) => {
@@ -1220,11 +1241,12 @@ export default function TextMasking() {
                 {centerViewMode === 'table' ? (
                   <TabularMaskingPane
                     rawText={inputText}
+                    includeUserDefaults={includeUserDefaults}
                     presetIds={selectedPresetIds}
                     policyIds={selectedPolicyIds}
                     defaultOperator={operator}
                     sensitivity={sensitivity}
-                    onApplyMaskedCsv={(tableRes) => {
+                    onApplyMaskedCsv={(tableRes, analysis) => {
                       setAnalyzedText(inputText);
                       setApiResult({
                         status: 'completed',
@@ -1232,6 +1254,10 @@ export default function TextMasking() {
                         warnings: [],
                         elapsed_ms: 0,
                         verification: tableRes.verification,
+                        review_receipt: tableRes.review_receipt,
+                        tableResult: true,
+                        tableExtension: tableRes.delimiter === '\t' ? 'tsv' : 'csv',
+                        analysis,
                       });
                       setDetections([]);
                       setActiveIdSet(new Set());
@@ -1350,7 +1376,7 @@ export default function TextMasking() {
                 {/* Warnings & Stale Notice */}
                 {isStaleSinceRun && (
                   <div className="tb-alert warn tm-inline-alert" role="status">
-                    원본 텍스트가 변경되었습니다. 최신 내용으로 [마스킹 실행]을 다시 수행하세요.
+                    원본 또는 탐지 설정이 변경되었습니다. 다시 실행하고 검토해 주세요.
                   </div>
                 )}
                 {apiResult?.warnings?.length > 0 && (
@@ -1449,7 +1475,8 @@ export default function TextMasking() {
                             className={`tm-hit-token ${frag.isActive ? 'masked' : 'unmasked'} ${
                               det.mandatory ? 'mandatory' : ''
                             }`}
-                            title={`[${catLabel}] 클릭하여 마스킹 ${
+                            aria-disabled={det.mandatory || undefined}
+                            title={det.mandatory ? `[${catLabel}] 필수 마스킹` : `[${catLabel}] 클릭하여 마스킹 ${
                               frag.isActive ? '해제(원문 표시)' : '적용'
                             } · 규칙: ${(det.rule_ids || []).join(', ')}`}
                             onClick={() => {
@@ -1494,6 +1521,8 @@ export default function TextMasking() {
                     data-testid="text-masking-output"
                     className="tm-main-textarea tm-output-textarea"
                     value={finalMaskedOutput}
+                    readOnly={readOnlyResult}
+                    title={readOnlyResult ? '필수 영역은 하이라이트에서, 표는 원본 표에서 편집해 주세요.' : undefined}
                     onScroll={(e) => handleSyncScroll(e.currentTarget, origScrollRef.current)}
                     onChange={(e) => {
                       pushEditSnapshot(detections, activeIdSet, e.target.value);
@@ -1519,8 +1548,8 @@ export default function TextMasking() {
                       type="button"
                       className="tb-btn tb-btn-primary"
                       data-testid="copy-masked-btn"
-                      disabled={!humanReviewed || !finalMaskedOutput || isStaleSinceRun}
-                      onClick={handleCopyMasked}
+                      disabled={!canExport || exporting}
+                      onClick={() => handleExport(false)}
                     >
                       결과 복사
                     </button>
@@ -1528,8 +1557,8 @@ export default function TextMasking() {
                       type="button"
                       className="tb-btn"
                       data-testid="download-masked-btn"
-                      disabled={!humanReviewed || !finalMaskedOutput || isStaleSinceRun}
-                      onClick={handleDownloadMasked}
+                      disabled={!canExport || exporting}
+                      onClick={() => handleExport(true)}
                     >
                       파일 다운로드
                     </button>

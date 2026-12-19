@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { clampBox, mandatoryCovered, renderMask, unionBox } from './maskingGeometry';
 import { post } from '../../api/client';
+import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
 import { detectFile } from './useMaskingBatch';
 
 const toolTips = { select: '클릭으로 선택, Shift+클릭으로 추가 선택', rectangle: '끌어서 사각형 추가',
@@ -22,6 +23,7 @@ const alter = (item, regions) => ({
 
 export function canExport(item) {
   return item?.reviewed && mandatoryCovered(item.required, item.regions) &&
+    item.result.exportable !== false &&
     (item.result.status === 'completed' || item.result.partial_export_allowed);
 }
 
@@ -96,7 +98,10 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   }, [bitmap, item.regions, draft, original, focus]);
 
   const change = fn => patch(item.id, current => current.result === item.result ? fn(current) : current);
-  const commit = fn => change(current => alter(current, fn(current.regions)));
+  const commit = fn => change(current => {
+    const regions = fn(current.regions);
+    return mandatoryCovered(current.required, regions) ? alter(current, regions) : current;
+  });
   function updateSelected(changes) {
     commit(regions => regions.map(r => selected.includes(r.id) ? { ...r, ...changes } : r));
   }
@@ -135,7 +140,8 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
     }).map(region => region.id));
   }
   function toggle() {
-    updateSelected({ applied: chosen.some(r => r.applied === false) });
+    const apply = chosen.some(r => r.applied === false);
+    commit(regions => regions.map(r => selected.includes(r.id) && !r.mandatory ? { ...r, applied: apply } : r));
   }
 
   function point(e) {
@@ -293,7 +299,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
                 className={'im-region' + (isSelected ? ' selected' : '') + (region.applied === false ? ' uncovered' : '')}
                 style={{ left: a/width*100+'%', top: b/height*100+'%', width: (c-a)/width*100+'%', height: (d-b)/height*100+'%' }}
                 onPointerDown={e => { if (tool === 'select') begin(e, region); }}
-                onDoubleClick={() => commit(list => list.map(r => r.id === region.id ? { ...r, applied: r.applied === false } : r))}>
+                onDoubleClick={() => commit(list => list.map(r => r.id === region.id && !r.mandatory ? { ...r, applied: r.applied === false } : r))}>
                 {isSelected && <span className="im-handle" onPointerDown={e => begin(e, region, true)}/>}
               </div>;
             })}
@@ -310,18 +316,19 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
         </div>
         <div className="im-toolbar">
           <button onClick={undo} disabled={!item.past.length}>실행 취소</button><button onClick={redo} disabled={!item.future.length}>다시 실행</button>
-          <button onClick={toggle} disabled={!chosen.length}>선택 적용·해제</button>
+          <button onClick={toggle} disabled={!chosen.some(r => !r.mandatory)}>선택 적용·해제</button>
           <button onClick={duplicate} disabled={!chosen.length}>복제</button>
           <button onClick={merge} disabled={chosen.length < 2}>병합</button>
           <button onClick={remove} disabled={!chosen.length}>선택 삭제</button>
           <button onClick={() => commit(list => list.map(r => ({ ...r, applied: true })))}>전체 적용</button>
-          <button onClick={() => commit(list => list.map(r => ({ ...r, applied: false })))}>전체 해제</button>
+          <button title="필수 영역은 유지됩니다" onClick={() => commit(list => list.map(r => r.mandatory ? r : { ...r, applied: false }))}>전체 해제</button>
           <button onClick={redetect} disabled={!chosen.length || scanning || busy || item.receipts.length >= 11}>부분 재탐지</button>
         </div>
         {scanState && <p role="status">{scanState}</p>}
         <div className="im-toolbar">
           <label>카테고리 선택 <select value="" onChange={e => setSelected(item.regions.filter(r => r.category === e.target.value).map(r => r.id))}>
-            <option value="">카테고리</option>{[...new Set(item.regions.map(r => r.category))].map(category => <option key={category}>{category}</option>)}
+            <option value="">카테고리</option>{[...new Set(item.regions.map(r => r.category))].map(category =>
+              <option key={category} value={category}>{CATEGORY_KO_NAMES[category] || category}</option>)}
           </select></label>
           <button disabled={!chosen.some(r => r.block_group)} onClick={() => {
             const groups = new Set(chosen.map(r => r.block_group).filter(Boolean));
@@ -349,7 +356,8 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
         <ul>{item.regions.map(r => <li key={r.id}>
           <button aria-pressed={selected.includes(r.id)} onClick={e => setSelected(list => e.shiftKey || e.ctrlKey || e.metaKey
             ? list.includes(r.id) ? list.filter(id => id !== r.id) : [...list, r.id] : [r.id])}>
-            <strong>{r.category}{r.mandatory ? ' · 필수' : ''}</strong><small>{r.bbox.join(', ')}</small>
+            <strong>{CATEGORY_KO_NAMES[r.category] || r.category}{r.mandatory ? ' · 필수' : ''}</strong>
+            {selected.includes(r.id) && <small>{r.bbox.join(', ')}</small>}
             {selected.includes(r.id) && r.sources?.length > 0 && <small>{r.sources.join(' · ')} · {r.rule_ids.join(', ')}
               {r.coverage === 'ocr_block' && ' · OCR 블록 전체'}
               {r.ocr_confidence != null && ' · OCR 점수 ' + r.ocr_confidence.toFixed(2)}</small>}
@@ -363,6 +371,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
           <option value="account">계좌번호 형식</option></select></label><button onClick={sendFeedback} disabled={sendingFeedback}>피드백 저장</button>
         {feedbackState && <output>{feedbackState}</output>}</div>}
         {!required && <p className="im-notice">필수 탐지 영역을 모두 덮어야 파일을 저장할 수 있습니다.</p>}
+        {item.result.exportable === false && <p className="im-notice">필수 탐지 상태를 확인할 수 없습니다. 다시 탐지해 주세요.</p>}
         <label className="im-review"><input type="checkbox" checked={item.reviewed}
           disabled={!required || original || !bitmap || scanning} onChange={e => { const reviewed = e.target.checked; change(current => ({ ...current, reviewed })); }}/>
           영역과 탐지 상태를 검토했습니다.</label>

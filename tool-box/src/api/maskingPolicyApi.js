@@ -97,6 +97,10 @@ export async function submitLearningFeedback(payload) {
   return unwrap(await post('/api/masking-policies/learning/feedback', payload));
 }
 
+export async function deleteLearningFeedback(feedbackId) {
+  await del(`/api/masking-policies/learning/feedback/${encodeURIComponent(feedbackId)}`);
+}
+
 export async function reviewLearningCandidate(candidateId, payload) {
   return unwrap(
     await post(`/api/masking-policies/learning/candidates/${encodeURIComponent(candidateId)}/review`, payload)
@@ -146,6 +150,7 @@ const maskingPolicyApi = {
   testRuleCandidate,
   getLearningDashboard,
   submitLearningFeedback,
+  deleteLearningFeedback,
   reviewLearningCandidate,
   rollbackLearningCandidate,
   listMaskingRecipes,

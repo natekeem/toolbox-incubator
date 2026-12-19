@@ -13,7 +13,8 @@ async def analyze_image_blocks(blocks, size, policy, settings):
     sensitivity = {"low": 85, "normal": pol.sensitivity, "high": 35}[settings.sensitivity]
     rows = [{"block_id": str(block.id), "text": block.text, "bbox": block.bbox} for block in blocks]
     text, ranges = join_ocr_blocks(rows)
-    engine = SharedMaskingEngine(llm_provider=build_default_semantic_provider() if mode == "ai_precision" else None)
+    needs_semantic = mode == "ai_precision" or any(rule.type == "semantic" and rule.mandatory for rule in pol.rules)
+    engine = SharedMaskingEngine(llm_provider=build_default_semantic_provider() if needs_semantic else None)
     result = await engine.analyze(text, pol, mode=mode, sensitivity=sensitivity, include_masked_text=False)
     projected = project_ocr_detections(result["detections"], ranges, *size, padding=0)
     return projected, result["warnings"]

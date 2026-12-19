@@ -120,6 +120,21 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
     }
   };
 
+  const handleDeleteFeedback = async (feedbackId) => {
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      await maskingPolicyApi.deleteLearningFeedback(feedbackId);
+      await loadAll();
+      setStatusMsg('피드백을 삭제했습니다.');
+    } catch (err) {
+      setErrorMsg(err.message || '피드백을 삭제하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRollback = async (cand) => {
     setBusy(true);
     setErrorMsg('');
@@ -382,6 +397,9 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                 <strong>{fb.category}</strong>
                 <code>{fb.generalized_shape || '(문맥 피드백)'}</code>
                 <span className="tm-muted-sm">{fb.status}</span>
+                <button type="button" className="tb-btn" disabled={busy} onClick={() => handleDeleteFeedback(fb.id)}>
+                  삭제
+                </button>
               </div>
             ))}
           </div>

@@ -89,3 +89,17 @@ class TabularApplyRequest(StrictPolicyModel):
     default_operator: OperatorLiteral = "category_label"
     sensitivity: int = Field(default=65, ge=0, le=100)
     neutralize_formulas: bool = True
+
+
+class TextEdit(StrictPolicyModel):
+    utf16_start: int = Field(ge=0)
+    utf16_end: int = Field(gt=0)
+    replacement: str = Field(max_length=1_000_000)
+
+
+class TextExportRequest(StrictPolicyModel):
+    analysis: TextMaskRequest
+    review_receipt: str = Field(max_length=1_500_000)
+    checked: Literal[True]
+    edits: Optional[List[TextEdit]] = Field(default=None, max_length=4000)
+    edited_text: Optional[str] = Field(default=None, max_length=2_000_000)

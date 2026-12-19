@@ -219,6 +219,12 @@ def submit_learning_feedback(
     return CommonResponse(success=True, data=created, message=None)
 
 
+@router.delete("/learning/feedback/{feedback_id}", status_code=204)
+def delete_learning_feedback(feedback_id: str, user: Dict[str, str] = Depends(get_current_user)):
+    learning_recipe_service.delete_owned_feedback(feedback_id, user)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/learning/candidates/{candidate_id}/review", response_model=CommonResponse)
 def review_learning_candidate(
     candidate_id: str,

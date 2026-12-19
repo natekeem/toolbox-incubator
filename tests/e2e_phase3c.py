@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from uuid import uuid4
 
 from PIL import Image, ImageDraw, ImageFont
@@ -13,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from image_masking_fixture import BASE, ROOT
 
-OUT = ROOT / ".local-runtime/phase3c/e2e"
+OUT = Path(os.getenv("PHASE3C_E2E_OUTPUT", ROOT / ".local-runtime/phase3c/e2e"))
 VALUE = "QZX-4821"
 CORPORATE = "CORP-SYNTH-73"
 RULE_ID = "rc.corporate.fixture"
@@ -43,15 +44,20 @@ def run_agents(token, policy, raw):
         text_path.write_text(VALUE + "\n" + CORPORATE, encoding="utf-8")
         env = dict(os.environ, TOOLBOX_BASE_URL=BASE, TOOLBOX_API_TOKEN=token,
                    TOOLBOX_IMAGE_MASKING_URL=BASE+"/api/image-masking/mask",
-                   MASKING_BUNDLE_VERIFY_KEY_FILE=str(OUT.parent/"bundle-public-key.txt"))
-        image_cli = [sys.executable, str(ROOT/"tool-box-ad/skills/image-masking/mask_image.py"),
-                     str(image_path), policy, str(folder/"masked.png"), "--mode", "balanced"]
-        review = json.loads(subprocess.check_output(image_cli, env=env))
-        subprocess.run(image_cli + ["--reviewed", review["review_id"]], env=env, check=True)
+                   MASKING_BUNDLE_SUBJECT="user1",
+                   MASKING_BUNDLE_VERIFY_KEY_FILE=os.getenv(
+                       "MASKING_BUNDLE_VERIFY_KEY_FILE", str(ROOT/".local-runtime/phase3c/bundle-public-key.txt")))
         text_cli = [sys.executable, str(ROOT/"tool-box-ad/skills/text-masking/mask_text.py")]
         bundle = folder/"bundle.json"
         subprocess.run(text_cli + ["policy-export", str(bundle), "--policy-id", policy], env=env, check=True)
-        assert json.loads(bundle.read_text(encoding="utf-8"))["integrity"]["algorithm"] == "ed25519"
+        approval = json.loads(bundle.read_text(encoding="utf-8"))
+        assert approval["integrity"]["algorithm"] == "ed25519"
+        env["MASKING_BUNDLE_POLICY_SHA256"] = approval["approval"]["policy_sha256"]
+        image_cli = [sys.executable, str(ROOT/"tool-box-ad/skills/image-masking/mask_image.py"),
+                     str(image_path), policy, str(folder/"masked.png"), "--mode", "balanced",
+                     "--policy", "policy.default", "--bundle", str(bundle)]
+        review = json.loads(subprocess.check_output(image_cli, env=env))
+        subprocess.run(image_cli + ["--reviewed", review["review_id"]], env=env, check=True)
         subprocess.run(text_cli + ["mask", str(text_path), str(folder/"masked.txt"), "--bundle", str(bundle), "--reviewed"],
                        env=env, check=True)
         assert VALUE not in (folder/"masked.txt").read_text(encoding="utf-8")
@@ -67,6 +73,10 @@ def main():
         other = pw.request.new_context(base_url=BASE)
         assert admin.post("/api/auth/dev-login", data={"user_id": "admin"}).ok
         assert other.post("/api/auth/dev-login", data={"user_id": "user2"}).ok
+        deadline = time.monotonic() + 90
+        while not admin.get("/api/image-masking/ready").ok:
+            assert time.monotonic() < deadline, "OCR did not become ready"
+            time.sleep(1)
         approved = get_data(admin.post("/api/masking-policies", data={
             "scope":"corporate_mandatory", "title":"Phase 3C synthetic admin rule " + uuid4().hex[:6],
             "rules_v2":[{"id":RULE_ID,"type":"keyword","category":"rc_fixture","values":[CORPORATE]}],
@@ -92,6 +102,11 @@ def main():
             with page.expect_response(lambda r: r.url.endswith("/api/text-masking/mask")) as text:
                 page.get_by_test_id("run-text-masking-btn").click()
             assert any(RULE_ID in hit["rule_ids"] and hit["mandatory"] for hit in get_data(text.value)["detections"])
+            page.get_by_test_id("human-review-checkbox").check()
+            with page.expect_download() as masked_text_download:
+                page.get_by_test_id("download-masked-btn").click()
+            masked_path = Path(masked_text_download.value.path())
+            assert CORPORATE not in masked_path.read_text(encoding="utf-8")
             page.screenshot(path=str(OUT/"text.png"))
             page.get_by_test_id("open-save-recipe-btn").click()
             page.get_by_test_id("recipe-title-input").fill("Phase3C test recipe")
@@ -159,7 +174,7 @@ def main():
             assert not any(rule_id in hit["rule_ids"] for hit in reverted["regions"])
             assert any(RULE_ID in hit["rule_ids"] and hit["mandatory"] for hit in reverted["regions"])
             summary = {"same_user_session":True,"shared_candidate_approved_and_rolled_back":True,
-                "mandatory_text_image":True,"empty_required_plan_rejected":422,
+                "mandatory_text_image":True,"server_checked_text_download":True,"empty_required_plan_rejected":422,
                 "stale_receipt_rejected":409,"other_user_policy_rejected":403,
                 "other_user_receipt_rejected":422,"signed_bundle_and_cli":True,
                 "screenshots":["text","image","policy-manager","rule-builder","learning","recipe"]}

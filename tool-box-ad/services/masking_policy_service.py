@@ -1057,6 +1057,8 @@ def export_approved_policy_bundle(
     return build_policy_bundle(
         resolved["policy_v2"],
         private_key=key,
+        issuer=os.getenv("MASKING_BUNDLE_ISSUER", "toolbox"),
+        subject=user["id"],
         bundle_id=f"bnd-{uuid.uuid4().hex[:12]}",
         sources=resolved["sources"],
         operator_settings=op_cfg,
@@ -1179,6 +1181,8 @@ def resolve_policy_json_for_upstream(
         policy_ids=policy_ids,
         inline_policy=inline_arg,
     )
+    if any(rule.mandatory for rule in resolved["policy_v2"].rules):
+        raise HTTPException(422, "필수 정책은 v2 파이프라인으로 전달해야 합니다.")
     return resolved["policy_json"]
 
 

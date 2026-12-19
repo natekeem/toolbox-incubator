@@ -6,6 +6,7 @@ const PAGE_SIZE = 20;
 
 export default function TabularMaskingPane({
   rawText,
+  includeUserDefaults,
   presetIds,
   policyIds,
   defaultOperator,
@@ -32,6 +33,7 @@ export default function TabularMaskingPane({
         const res = await textMaskingApi.inspectTable({
           text: rawText,
           max_preview_rows: 100,
+          include_user_defaults: includeUserDefaults,
           preset_ids: presetIds,
           policy_ids: policyIds,
         });
@@ -59,7 +61,7 @@ export default function TabularMaskingPane({
     return () => {
       active = false;
     };
-  }, [rawText, presetIds, policyIds, defaultOperator]);
+  }, [rawText, includeUserDefaults, presetIds, policyIds, defaultOperator]);
 
   const toggleCell = (rIdx, cIdx) => {
     const key = `${rIdx}:${cIdx}`;
@@ -82,6 +84,7 @@ export default function TabularMaskingPane({
       const res = await textMaskingApi.applyTable({
         text: rawText,
         delimiter: tableInfo.delimiter,
+        include_user_defaults: includeUserDefaults,
         preset_ids: presetIds,
         policy_ids: policyIds,
         drop_columns: dropList,
@@ -92,7 +95,10 @@ export default function TabularMaskingPane({
         sensitivity,
         neutralize_formulas: true,
       });
-      onApplyMaskedCsv(res);
+      onApplyMaskedCsv(res, {
+        text: rawText, include_user_defaults: includeUserDefaults, preset_ids: presetIds,
+        policy_ids: policyIds, sensitivity, operator: defaultOperator,
+      });
     } catch (err) {
       setErrorMsg(err.message || '표 마스킹 실행에 실패했습니다.');
     } finally {

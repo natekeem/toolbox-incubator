@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 from pathlib import Path
 import time
 from urllib.parse import urlsplit
@@ -132,6 +133,7 @@ def main():
     parser.add_argument("--input-file", action="append", type=Path, default=[], help="add another input file")
     parser.add_argument("--policy", action="append", default=[], help="add another shared policy")
     parser.add_argument("--policy-version", help="pin the effective policy digest")
+    parser.add_argument("--bundle", type=Path, help="use an approved bundle to pin the authenticated server policy")
     parser.add_argument("--mode", choices=["legacy", "fast", "balanced", "semantic"], default="legacy")
     parser.add_argument("--recursive", action="store_true")
     parser.add_argument("--codes", action="store_true", help="include QR and barcode geometry")
@@ -181,7 +183,19 @@ def main():
     manifest = {"policies": options, "files": [], "input_count": len(files)}
     checkpoint_key = {"stage": stage, "mode": args.mode, "codes": args.codes}
     completed = []
+    bundle_subject = None
     try:
+        if args.bundle:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+            from services.masking_core.bundle_keys import verify_approved_bundle
+
+            bundle = json.loads(args.bundle.read_text(encoding="utf-8"))
+            bundle_subject = verify_approved_bundle(bundle)
+            shared_wire = {k: v for k, v in bundle["policy_v2"].items() if k not in {"scope", "enable_ner"}}
+            bundle_version = digest(json.dumps(shared_wire, sort_keys=True).encode())
+            if args.policy_version and args.policy_version != bundle_version:
+                raise ValueError("requested policy version differs from the approved bundle")
+            args.policy_version = bundle_version
         if args.resume and (not args.checkpoint or args.retry):
             raise ValueError("--resume requires --checkpoint and uses the checkpoint instead of --retry")
         if args.checkpoint and args.manifest and args.checkpoint.resolve() == args.manifest.resolve():
@@ -220,6 +234,10 @@ def main():
     version = args.policy_version or (previous or reviews or {}).get("policy_version")
     with httpx.Client(timeout=180, follow_redirects=False, trust_env=False,
                       headers={"Authorization": f"Bearer {token}"}) as client:
+        if bundle_subject:
+            auth = client.get(url.removesuffix("/api/image-masking/mask") + "/api/auth/me")
+            if not auth.is_success or (auth.json().get("user") or {}).get("id") != bundle_subject:
+                parser.error("authenticated ToolBox user differs from the approved bundle")
         max_bytes = int(os.environ.get("MASKING_MAX_BYTES", str(20 * 1024 * 1024)))
         for index, source in enumerate(files, 1):
             if retry_indices is not None and index not in retry_indices:

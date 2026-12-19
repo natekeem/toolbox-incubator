@@ -134,9 +134,9 @@ class MaskingEngine:
             warnings.append('no_ocr_blocks')
         if any(b.confidence < .75 for b in blocks):
             warnings.append('low_ocr_confidence')
-        if settings.mode == 'legacy' and semantic and not policy.enable_text_llm:
+        if not shared and settings.mode == 'legacy' and semantic and not policy.enable_text_llm:
             warnings.append('semantic_detection_disabled')
-        if settings.mode in ('fast', 'balanced') and any(r.type == 'semantic' for r in policy.rules):
+        if not shared and settings.mode in ('fast', 'balanced') and any(r.type == 'semantic' for r in policy.rules):
             warnings.append('semantic_detection_disabled')
         text = not shared and (settings.mode == 'semantic' or (settings.mode == 'legacy' and policy.enable_text_llm))
         vision = settings.vision or (settings.mode == 'legacy' and policy.enable_vision_llm)

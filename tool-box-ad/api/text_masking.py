@@ -9,16 +9,21 @@ Security invariants:
 """
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from typing import Dict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from core.auth_dev import get_current_user
 from core.rate_limit import rate_limit
 from core.stats import record_api_run
-from models.text_masking import TabularApplyRequest, TabularInspectRequest, TextMaskRequest
+from models.text_masking import TabularApplyRequest, TabularInspectRequest, TextExportRequest, TextMaskRequest
 from models.toolbox import CommonResponse
 from services import large_file_runtime, masking_policy_service, text_masking_service
+from services.masking_core.verifier import verify_masked_output
+from services.text_masking_review import reviewed_text, text_policy_snapshot, text_review
 from services.tool_registry_service import is_tool_active
 
 router = APIRouter(prefix="/api/text-masking", tags=["Text Masking"])
@@ -36,20 +41,12 @@ def get_capabilities(
     return CommonResponse(success=True, data=caps, message=None)
 
 
-async def _execute_text_masking(
-    request: Request,
-    response: Response,
-    payload: TextMaskRequest,
-    user: Dict[str, str],
-    *,
-    include_masked_text: bool,
-) -> CommonResponse:
-    response.headers["Cache-Control"] = "no-store"
+def _resolve_text_policy(payload, user):
     masking_policy_service.ensure_masking_policy_schema()
     if not is_tool_active("text-masking"):
         raise HTTPException(status_code=503, detail="현재 관리자에 의해 비활성화된 도구입니다.")
 
-    resolved = masking_policy_service.resolve_effective_policy(
+    return masking_policy_service.resolve_effective_policy(
         user,
         include_user_defaults=payload.include_user_defaults,
         preset_ids=payload.preset_ids,
@@ -61,6 +58,17 @@ async def _execute_text_masking(
         sensitivity=payload.sensitivity,
     )
 
+
+async def _execute_text_masking(
+    request: Request,
+    response: Response,
+    payload: TextMaskRequest,
+    user: Dict[str, str],
+    *,
+    include_masked_text: bool,
+) -> CommonResponse:
+    response.headers["Cache-Control"] = "no-store"
+    resolved = _resolve_text_policy(payload, user)
     injected_provider = getattr(request.app.state, "text_semantic_provider", None)
 
     try:
@@ -97,8 +105,36 @@ async def _execute_text_masking(
             detail="텍스트 마스킹 처리 중 오류가 발생했습니다.",
         ) from None
 
+    if include_masked_text:
+        result["review_receipt"] = text_review(user["id"], payload, resolved, result)
     record_api_run(user, "text-masking")
     return CommonResponse(success=True, data=result, message=None)
+
+
+@router.post("/export", response_model=CommonResponse)
+@rate_limit("30/minute")
+async def export_reviewed_text(
+    response: Response,
+    payload: TextExportRequest,
+    user: Dict[str, str] = Depends(get_current_user),
+):
+    response.headers["Cache-Control"] = "no-store"
+    resolved = _resolve_text_policy(payload.analysis, user)
+    content = reviewed_text(user["id"], payload, resolved, os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
+    policy = resolved["policy_v2"]
+    mandatory_policy = replace(policy, rules=[rule for rule in policy.rules if rule.mandatory])
+    try:
+        verification = await run_in_threadpool(
+            verify_masked_output, content, mandatory_policy, applied_operator=payload.analysis.operator or "category_label",
+        )
+    except (ValueError, TimeoutError):
+        raise HTTPException(422, "저장할 결과를 검증할 수 없습니다.") from None
+    if not verification["verified_clean"]:
+        raise HTTPException(422, "저장할 결과에 필수 마스킹 대상이 남아 있습니다.")
+    latest = await run_in_threadpool(_resolve_text_policy, payload.analysis, user)
+    if text_policy_snapshot(latest) != text_policy_snapshot(resolved):
+        raise HTTPException(409, "정책이 변경되었습니다. 다시 탐지하고 검토해 주세요.")
+    return CommonResponse(success=True, data={"masked_text": content}, message=None)
 
 
 @router.post("/mask", response_model=CommonResponse)
@@ -191,5 +227,11 @@ def apply_table(
         sensitivity=payload.sensitivity,
         neutralize_formulas=payload.neutralize_formulas,
     )
+    analysis = TextMaskRequest(
+        text=payload.text, preset_ids=payload.preset_ids, policy_ids=payload.policy_ids,
+        include_user_defaults=payload.include_user_defaults, sensitivity=payload.sensitivity,
+        operator=payload.default_operator,
+    )
+    res["review_receipt"] = text_review(user["id"], analysis, resolved, res, table=True)
     record_api_run(user, "text-masking")
     return CommonResponse(success=True, data=res, message=None)

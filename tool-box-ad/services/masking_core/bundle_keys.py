@@ -34,3 +34,23 @@ def verification_key():
     if not raw:
         raise ValueError("Policy bundle verification key is not configured")
     return Ed25519PublicKey.from_public_bytes(decode_key(raw))
+
+
+def verify_approved_bundle(bundle, *, require_current_pin=False):
+    from services.masking_core.compiler import verify_policy_bundle_integrity
+
+    subject = os.getenv("MASKING_BUNDLE_SUBJECT", "").strip()
+    if not subject:
+        raise ValueError("MASKING_BUNDLE_SUBJECT must be provisioned for approved bundles")
+    ok, reason = verify_policy_bundle_integrity(
+        bundle, public_key=verification_key(), require_signature=True,
+        expected_issuer=os.getenv("MASKING_BUNDLE_ISSUER", "toolbox"),
+        expected_subject=subject,
+    )
+    if not ok:
+        raise ValueError(f"Policy bundle verification failed: {reason}")
+    if require_current_pin:
+        expected = os.getenv("MASKING_BUNDLE_POLICY_SHA256", "").strip()
+        if expected != bundle["approval"]["policy_sha256"]:
+            raise ValueError("The approved bundle does not match the provisioned current policy hash")
+    return subject

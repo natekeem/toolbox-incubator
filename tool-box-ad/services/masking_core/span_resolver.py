@@ -168,7 +168,7 @@ def fuse_and_resolve_spans(
         replacement, applied_op = compute_operator_replacement(
             raw_slice,
             c["primary_category"],
-            forbid_partial_or_reversible=c["forbid_partial_or_reversible"],
+            forbid_partial_or_reversible=c["mandatory"] or c["forbid_partial_or_reversible"],
             settings=op_cfg,
             pseudo_session=pseudo_session,
         )
@@ -197,7 +197,7 @@ def fuse_and_resolve_spans(
                 confidence_type=c["primary_conf_type"],
                 confidence_score=fused_score,
                 mandatory=c["mandatory"],
-                forbid_partial_or_reversible=c["forbid_partial_or_reversible"],
+                forbid_partial_or_reversible=c["mandatory"] or c["forbid_partial_or_reversible"],
                 requires_review=True,
                 policy_version=policy_version,
                 detector_version=detector_version,

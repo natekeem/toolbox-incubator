@@ -45,9 +45,16 @@ def test_approved_bundle_requires_the_trusted_public_key():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     authority = Ed25519PrivateKey.generate()
-    bundle = build_policy_bundle(PolicySpecV2(), bundle_id="rc-test", sources=["builtin"], private_key=authority)
+    bundle = build_policy_bundle(PolicySpecV2(), bundle_id="rc-test", sources=["builtin"],
+                                 private_key=authority, subject="user1")
     public = authority.public_key()
     assert verify_policy_bundle_integrity(bundle, public_key=public, require_signature=True) == (True, "ok")
+    assert verify_policy_bundle_integrity(
+        bundle, public_key=public, require_signature=True, expected_subject="user2",
+    ) == (False, "bundle_subject_mismatch")
+    assert verify_policy_bundle_integrity(
+        bundle, public_key=public, require_signature=True, expected_issuer="different",
+    ) == (False, "bundle_issuer_mismatch")
     assert not verify_policy_bundle_integrity(bundle, require_signature=True)[0]
     assert not verify_policy_bundle_integrity({**bundle, "sources": ["different"]}, public_key=public,
                                                require_signature=True)[0]
@@ -90,6 +97,12 @@ def test_feedback_consent_and_expiry(client, monkeypatch):
     purge_expired_examples("2099-01-01T00:00:00Z")
     assert execute_query("SELECT encrypted_example_blob FROM toolbox_masking_feedback WHERE id = ?",
                          (payload["id"],))[0]["encrypted_example_blob"] is None
+    delete_url = "/api/masking-policies/learning/feedback/" + payload["id"]
+    client.post("/api/auth/dev-login", json={"user_id": "user2"})
+    assert client.delete(delete_url).status_code == 404
+    client.post("/api/auth/dev-login", json={"user_id": "user1"})
+    assert client.delete(delete_url).status_code == 204
+    assert not execute_query("SELECT id FROM toolbox_masking_feedback WHERE id = ?", (payload["id"],))
 
 
 def test_local_runtime_protects_existing_output_and_original(tmp_path):
@@ -101,3 +114,72 @@ def test_local_runtime_protects_existing_output_and_original(tmp_path):
             execute_and_verify_local_file(source, destination, PolicySpecV2(), {"detected_format":"txt"})
     assert "qa@example.test" in source.read_text(encoding="utf-8")
     assert output.read_text(encoding="utf-8") == "Reviewed output"
+
+
+def test_text_export_is_bound_to_required_spans_user_and_policy(client):
+    client.post("/api/auth/dev-login", json={"user_id": "admin"})
+    policy = client.post("/api/masking-policies", json={
+        "scope": "corporate_mandatory", "title": "Synthetic mandatory field",
+        "rules_v2": [{"id": "fixture.mandatory", "type": "keyword", "category": "reference",
+                      "values": ["SYNTH-REF-4821"]}],
+    }).json()["data"]
+    client.post("/api/auth/dev-login", json={"user_id": "user1"})
+    analysis = {"text": "🚀 SYNTH-REF-4821", "detection_mode": "fast",
+                "enable_default_pii": False, "sensitivity": 0, "operator": "partial_mask"}
+    preview = client.post("/api/text-masking/mask", json=analysis).json()["data"]
+    required, = [hit for hit in preview["detections"] if hit["mandatory"]]
+    assert required["applied_operator"] != "partial_mask"
+    edit = {key: required[key] for key in ("utf16_start", "utf16_end", "replacement")}
+    request = {"analysis": analysis, "checked": True, "review_receipt": preview["review_receipt"], "edits": [edit]}
+    url = "/api/text-masking/export"
+    saved = client.post(url, json=request)
+    assert saved.status_code == 200
+    assert saved.headers["Cache-Control"] == "no-store"
+    assert saved.json()["data"]["masked_text"] == preview["masked_text"]
+    assert client.post(url, json={**request, "edits": []}).status_code == 422
+    assert client.post(url, json={**request, "edits": [{**edit, "utf16_start": edit["utf16_start"] + 1}]}).status_code == 422
+    assert client.post(url, json={**request, "analysis": {**analysis, "text": "Changed"}}).status_code == 409
+    client.post("/api/auth/dev-login", json={"user_id": "user2"})
+    assert client.post(url, json=request).status_code == 422
+    client.post("/api/auth/dev-login", json={"user_id": "admin"})
+    assert client.delete("/api/masking-policies/" + policy["id"]).status_code == 200
+    client.post("/api/auth/dev-login", json={"user_id": "user1"})
+    assert client.post(url, json=request).status_code == 409
+
+
+def test_table_export_is_bound_to_server_rendered_result(client):
+    client.post("/api/auth/dev-login", json={"user_id": "user1"})
+    analysis = {"text": "email,amount\nqa@example.test,5\n"}
+    preview = client.post("/api/text-masking/apply-table", json=analysis).json()["data"]
+    request = {
+        "analysis": {**analysis, "operator": "category_label"}, "checked": True,
+        "review_receipt": preview["review_receipt"], "edited_text": preview["masked_text"],
+    }
+    url = "/api/text-masking/export"
+    assert client.post(url, json=request).status_code == 200
+    assert client.post(url, json={**request, "edited_text": analysis["text"]}).status_code == 422
+
+
+def test_json_array_streams_escaped_and_nested_records_and_rejects_corrupt_tail(tmp_path, monkeypatch):
+    from services import large_file_runtime
+
+    source, output = tmp_path / "source.json", tmp_path / "masked.json"
+    plan = {"detected_format": "json"}
+    records = [{"note": 'escaped " bracket [ ] comma , and slash \\', "email": "qa@example.test"},
+               [12.5, {"check": "public continuation"}], "안전", True, None]
+    payload = json.dumps(records, ensure_ascii=False, indent=2)
+    monkeypatch.setattr(large_file_runtime, "STREAM_CHUNK_CHARS", 17)
+    source.write_text(payload, encoding="utf-8")
+    manifest = execute_and_verify_local_file(source, output, PolicySpecV2(), plan)
+    masked = json.loads(output.read_text(encoding="utf-8"))
+    assert manifest["records_processed"] == len(records)
+    assert masked[0]["note"] == records[0]["note"]
+    assert masked[0]["email"] != records[0]["email"]
+    assert masked[1:] == records[1:]
+    assert source.read_text(encoding="utf-8") == payload
+    for index, invalid in enumerate((payload + " true", payload[:-1] + ",]")):
+        source.write_text(invalid, encoding="utf-8")
+        damaged = tmp_path / f"invalid-{index}.json"
+        with pytest.raises(ValueError):
+            execute_and_verify_local_file(source, damaged, PolicySpecV2(), plan)
+        assert not damaged.exists()

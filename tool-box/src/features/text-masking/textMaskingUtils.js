@@ -239,7 +239,7 @@ export function formatMaskReplacement(category, spanLength, maskStyle = 'categor
  * (preserving consistent pseudonyms, HMAC tokens, numeric buckets, and generalized dates!),
  * falling back cleanly to local operator formatting for client-side manual edits.
  */
-export function recomputeMaskedTextFromEnd(
+export function collectMaskingEdits(
   originalText,
   detections,
   activeIdSet,
@@ -248,13 +248,13 @@ export function recomputeMaskedTextFromEnd(
 ) {
   const src = String(originalText || '');
   if (!src || !Array.isArray(detections) || detections.length === 0) {
-    return src;
+    return [];
   }
 
   const active = detections
     .filter(
       (d) =>
-        activeIdSet.has(d.id) &&
+        (d.mandatory || activeIdSet.has(d.id)) &&
         typeof d.utf16_start === 'number' &&
         typeof d.utf16_end === 'number' &&
         d.utf16_start >= 0 &&
@@ -263,15 +263,13 @@ export function recomputeMaskedTextFromEnd(
     )
     .sort((a, b) => a.utf16_start - b.utf16_start || b.utf16_end - a.utf16_end);
 
-  if (active.length === 0) return src;
-
   const merged = [];
   for (const item of active) {
     const catOp = (operatorOpts.categoryOperators && operatorOpts.categoryOperators[item.category]) || operator;
     const rawSl = src.slice(item.utf16_start, item.utf16_end);
     const useServerRep =
       typeof item.replacement === 'string' &&
-      (!item.applied_operator || item.applied_operator === catOp);
+      (item.mandatory || !item.applied_operator || item.applied_operator === catOp);
     const rep = useServerRep
       ? item.replacement
       : formatLocalOperatorFallback(rawSl, item.category, catOp, operatorOpts);
@@ -293,9 +291,13 @@ export function recomputeMaskedTextFromEnd(
     }
   }
 
-  let out = src;
-  for (let i = merged.length - 1; i >= 0; i -= 1) {
-    const span = merged[i];
+  return merged.map(({ utf16_start, utf16_end, replacement }) => ({ utf16_start, utf16_end, replacement }));
+}
+
+export function applyMaskingEdits(originalText, edits) {
+  let out = originalText;
+  for (let i = edits.length - 1; i >= 0; i -= 1) {
+    const span = edits[i];
     out = out.slice(0, span.utf16_start) + span.replacement + out.slice(span.utf16_end);
   }
   return out;

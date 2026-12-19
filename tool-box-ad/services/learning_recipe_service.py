@@ -5,8 +5,8 @@ Security & Privacy Guarantees (Sections 13 & 14):
 2. Clearly separates deterministic/rule-based policy improvement from model fine-tuning (no silent LLM retraining).
 3. Zero raw documents, raw images, or raw PII persisted by default: stores only generalized token shapes
    (`[UPPER:3]-[DIGIT:4]`) and minimized structural context features.
-4. Optional encrypted example storage requires `explicit_consent=True`, uses authenticated HMAC-SHA256-CTR
-   encryption keyed by server secret, and enforces strict retention expiry (`expires_at`).
+4. Optional example storage requires explicit consent and an independent AES-GCM key.
+   The example is removed when its retention period expires.
 5. Strict tenant & governance isolation:
    - Personal feedback NEVER auto-modifies global/corporate policies.
    - `corporate_mandatory` approval requires `role == 'admin'`.
@@ -63,6 +63,17 @@ def purge_expired_examples(now=None):
         "WHERE encrypted_example_blob IS NOT NULL AND expires_at IS NOT NULL AND expires_at <= ?",
         (now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),),
     )
+
+
+def delete_owned_feedback(feedback_id, user):
+    from services import masking_policy_service
+
+    masking_policy_service.ensure_masking_policy_schema()
+    removed = execute_update(
+        "DELETE FROM toolbox_masking_feedback WHERE id = ? AND owner_id = ?", (feedback_id, user["id"]),
+    )
+    if not removed:
+        raise HTTPException(404, "삭제할 피드백을 찾을 수 없습니다.")
 
 
 def _sanitize_minimized_context(raw_ctx: Optional[Dict[str, Any]]) -> Dict[str, Any]:

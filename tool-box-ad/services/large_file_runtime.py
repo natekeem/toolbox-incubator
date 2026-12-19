@@ -80,6 +80,7 @@ FORMULA_DANGEROUS_PREFIXES = ("=", "+", "-", "@", "\t=", "\r=")
 
 STREAM_CHUNK_CHARS = 65_536
 STREAM_OVERLAP_CHARS = 512
+MAX_JSON_VALUE_CHARS = 64 * 1024 * 1024
 
 
 def detect_file_encoding(raw_bytes: bytes) -> Tuple[str, bool]:
@@ -425,6 +426,7 @@ def apply_tabular_masking_plan(
     )
     return {
         "masked_text": masked_csv,
+        "delimiter": delim,
         "headers": out_headers,
         "rows_processed": rows_processed,
         "masked_cell_count": masked_cells,
@@ -610,6 +612,128 @@ def _mask_json_node(
     return node
 
 
+def _json_array_values(source):
+    """Decode one array element at a time from just after the opening bracket."""
+    parts = []
+    count = depth = 0
+    quoted = escaped = expecting_value = False
+    while chunk := source.read(STREAM_CHUNK_CHARS):
+        start = 0
+        for index, character in enumerate(chunk):
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif character == "\\":
+                    escaped = True
+                elif character == '"':
+                    quoted = False
+                continue
+            if character == '"':
+                quoted = True
+            elif character in "{[":
+                depth += 1
+            elif depth and character in "}]":
+                depth -= 1
+            elif depth == 0 and character in ",]":
+                count += index - start
+                if count > MAX_JSON_VALUE_CHARS:
+                    raise ValueError("A JSON array value exceeds the supported size")
+                parts.append(chunk[start:index])
+                item = "".join(parts).strip(" \t\r\n")
+                if item:
+                    yield json.loads(item)
+                elif character != "]" or expecting_value:
+                    raise ValueError("JSON array element is missing")
+                if character == "]":
+                    if chunk[index + 1:].strip(" \t\r\n") or any(
+                        tail.strip(" \t\r\n") for tail in iter(lambda: source.read(STREAM_CHUNK_CHARS), "")
+                    ):
+                        raise ValueError("Unexpected content after the JSON array")
+                    return
+                expecting_value = True
+                parts.clear()
+                count = 0
+                start = index + 1
+        parts.append(chunk[start:])
+        count += len(chunk) - start
+        if count > MAX_JSON_VALUE_CHARS:
+            raise ValueError("A JSON array value exceeds the supported size")
+    raise ValueError("JSON array is unfinished")
+
+
+def _mask_json_document(source, destination, mask_value, cancel_check):
+    while opening := source.read(1):
+        if opening not in " \t\r\n":
+            break
+    if opening != "[":
+        content = source.read(MAX_JSON_VALUE_CHARS + 1)
+        if len(content) >= MAX_JSON_VALUE_CHARS:
+            raise ValueError("Standalone JSON value exceeds the supported size")
+        json.dump(mask_value(json.loads(opening + content)), destination, ensure_ascii=False, allow_nan=False)
+        return 1
+    destination.write("[")
+    records = 0
+    for value in _json_array_values(source):
+        if cancel_check and cancel_check():
+            raise InterruptedError("cancelled_by_caller")
+        if records:
+            destination.write(",")
+        destination.write("\n")
+        json.dump(mask_value(value), destination, ensure_ascii=False, allow_nan=False)
+        records += 1
+    destination.write("\n]" if records else "]")
+    return records
+
+
+def verify_local_file(
+    path: Path,
+    policy_v2: PolicySpecV2,
+    *,
+    applied_operator: str = "category_label",
+    dropped_columns: Sequence[str] = (),
+    present_headers: Sequence[str] = (),
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> Dict[str, Any]:
+    """Verify overlapping windows of the full UTF-8 result using bounded memory."""
+    if any(rule.type == "semantic" and rule.mandatory for rule in policy_v2.rules):
+        raise ValueError("The offline runtime cannot verify a mandatory semantic rule")
+    digest = hashlib.sha256()
+    residual_count = 0
+    categories, rule_ids, leaked_columns = set(), set(), set()
+    if dropped_columns and not present_headers and path.suffix.lower() in {".csv", ".tsv"}:
+        with path.open("r", encoding="utf-8", newline="") as table:
+            delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
+            present_headers = next(csv.reader(table, delimiter=delimiter, strict=True), [])
+    carry = ""
+    with path.open("r", encoding="utf-8", newline="") as source:
+        while True:
+            if cancel_check and cancel_check():
+                raise InterruptedError("cancelled_by_caller")
+            piece = source.read(STREAM_CHUNK_CHARS)
+            window = carry + piece
+            if not window:
+                break
+            digest.update(piece.encode("utf-8"))
+            report = verify_masked_output(
+                window, policy_v2, applied_operator=applied_operator,
+                dropped_columns=dropped_columns, present_headers=present_headers,
+            )
+            residual_count += report["residual_detection_count"]
+            categories.update(report["residual_categories"])
+            rule_ids.update(report["residual_rule_ids"])
+            leaked_columns.update(report["leaked_dropped_columns"])
+            if not piece:
+                break
+            carry = window[-STREAM_OVERLAP_CHARS:]
+    clean = residual_count == 0 and not leaked_columns
+    return {
+        "verified_clean": clean, "release_allowed_after_human_review": clean,
+        "residual_detection_count": residual_count, "residual_categories": sorted(categories),
+        "residual_rule_ids": sorted(rule_ids), "leaked_dropped_columns": sorted(leaked_columns),
+        "output_sha256": digest.hexdigest(), "policy_version": policy_v2.policy_version,
+    }
+
+
 def execute_and_verify_local_file(
     input_path: Path,
     output_path: Path,
@@ -623,13 +747,13 @@ def execute_and_verify_local_file(
     started = time.perf_counter()
     if input_path.resolve() == output_path.resolve() or output_path.exists() or output_path.is_symlink():
         raise ValueError("Use a new output path for masked files")
+    if input_path.suffix.lower() in UNSUPPORTED_BINARY_CONTAINERS:
+        raise ValueError("Direct masking is not supported for this binary format")
     if any(rule.type == "semantic" and rule.mandatory for rule in policy_v2.rules):
         raise ValueError("The offline runtime cannot verify a mandatory semantic rule")
     total_bytes = input_path.stat().st_size
     encoding = str(plan.get("encoding") or "utf-8")
     fmt = str(plan.get("detected_format") or "txt")
-    if fmt == "json" and total_bytes > 64 * 1024 * 1024:
-        raise ValueError("Standalone JSON exceeds the 64 MiB in-memory limit; use JSONL")
     sensitivity = int(plan.get("sensitivity", 65))
     default_op = str(plan.get("default_operator") or "category_label")
     cat_ops = plan.get("category_operators") or {}
@@ -666,10 +790,10 @@ def execute_and_verify_local_file(
         if fmt in ("csv", "tsv"):
             delim = "\t" if fmt == "tsv" else ","
             drop_set = {c.strip().lower() for c in drop_cols if c.strip()}
-            with input_path.open("r", encoding=encoding, errors="replace", newline="") as r_fh, tmp_path.open(
+            with input_path.open("r", encoding=encoding, newline="") as r_fh, tmp_path.open(
                 "w", encoding="utf-8", newline=""
             ) as w_fh:
-                reader = csv.reader(r_fh, delimiter=delim)
+                reader = csv.reader(r_fh, delimiter=delim, strict=True)
                 writer = csv.writer(w_fh, delimiter=delim, lineterminator="\n")
                 headers = next(reader, None)
                 if headers is not None:
@@ -723,7 +847,7 @@ def execute_and_verify_local_file(
         elif fmt == "jsonl":
             drop_set = {c.strip().lower() for c in drop_cols if c.strip()}
             stats: Dict[str, int] = {"detections": 0}
-            with input_path.open("r", encoding=encoding, errors="replace") as r_fh, tmp_path.open(
+            with input_path.open("r", encoding=encoding) as r_fh, tmp_path.open(
                 "w", encoding="utf-8"
             ) as w_fh:
                 for line in r_fh:
@@ -739,7 +863,7 @@ def execute_and_verify_local_file(
                         masked_obj = _mask_json_node(
                             obj, policy_v2, op_cfg, sensitivity, drop_set, col_ops, pseudo_session, stats
                         )
-                        w_fh.write(json.dumps(masked_obj, ensure_ascii=False) + "\n")
+                        w_fh.write(json.dumps(masked_obj, ensure_ascii=False, allow_nan=False) + "\n")
                     except json.JSONDecodeError:
                         raise ValueError("JSONL record is invalid") from None
             total_detections = stats["detections"]
@@ -747,11 +871,11 @@ def execute_and_verify_local_file(
         elif fmt == "json":
             drop_set = {c.strip().lower() for c in drop_cols if c.strip()}
             stats = {"detections": 0}
-            raw_json_str = input_path.read_text(encoding=encoding, errors="replace")
-            obj = json.loads(raw_json_str)
-            masked_obj = _mask_json_node(obj, policy_v2, op_cfg, sensitivity, drop_set, col_ops, pseudo_session, stats)
-            tmp_path.write_text(json.dumps(masked_obj, ensure_ascii=False, indent=2), encoding="utf-8")
-            records_processed = len(obj) if isinstance(obj, list) else 1
+            def mask_json_value(value):
+                return _mask_json_node(value, policy_v2, op_cfg, sensitivity, drop_set, col_ops, pseudo_session, stats)
+
+            with input_path.open("r", encoding=encoding) as source, tmp_path.open("w", encoding="utf-8") as dest:
+                records_processed = _mask_json_document(source, dest, mask_json_value, cancel_check)
             total_detections = stats["detections"]
 
         else:
@@ -760,7 +884,7 @@ def execute_and_verify_local_file(
             # are detected intact without loading multi-hundred-MB logs into memory!
             carry = ""
             bytes_seen = 0
-            with input_path.open("r", encoding=encoding, errors="replace") as r_fh, tmp_path.open(
+            with input_path.open("r", encoding=encoding) as r_fh, tmp_path.open(
                 "w", encoding="utf-8"
             ) as w_fh:
                 while True:
@@ -840,43 +964,18 @@ def execute_and_verify_local_file(
                         break
 
         verify_started = time.perf_counter()
-        # ---- VERIFY STAGE (Streaming deterministic rescan across ENTIRE output file) ----
-        out_hasher = hashlib.sha256()
-        residual_total = 0
-        residual_cats: Set[str] = set()
-        verify_carry = ""
-        with tmp_path.open("r", encoding="utf-8") as v_fh:
-            while True:
-                if cancel_check and cancel_check():
-                    raise InterruptedError("cancelled_by_caller")
-                v_piece = v_fh.read(STREAM_CHUNK_CHARS)
-                v_eof = v_piece == ""
-                if v_piece:
-                    out_hasher.update(v_piece.encode("utf-8"))
-                v_win = verify_carry + v_piece
-                if not v_win:
-                    break
-                v_cut = len(v_win) if v_eof else max(1, len(v_win) - STREAM_OVERLAP_CHARS)
-                v_rep = verify_masked_output(
-                    v_win[:v_cut] if v_eof else v_win,
-                    policy_v2,
-                    applied_operator=default_op,
-                    dropped_columns=drop_cols if records_processed > 0 else None,
-                    present_headers=out_headers if out_headers else None,
-                )
-                if not v_rep["verified_clean"]:
-                    residual_total += int(v_rep["residual_detection_count"])
-                    residual_cats.update(v_rep["residual_categories"])
-                verify_carry = "" if v_eof else v_win[v_cut:]
-                if v_eof:
-                    break
-
-        verified_clean = residual_total == 0
-        if not verified_clean:
-            # Fail closed: do NOT publish unverified output to `output_path`!
+        verification = verify_local_file(
+            tmp_path, policy_v2, applied_operator=default_op,
+            dropped_columns=drop_cols, present_headers=out_headers, cancel_check=cancel_check,
+        )
+        if not verification["verified_clean"]:
             raise RuntimeError(
-                f"verification_failed_residual_sensitive_data:{','.join(sorted(residual_cats)) or 'columns'}"
+                f"verification_failed_residual_sensitive_data:{','.join(verification['residual_categories']) or 'columns'}"
             )
+        verification_ms = round((time.perf_counter()-verify_started)*1000, 2)
+        with input_path.open("rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != input_sha256:
+                raise ValueError("Input changed during processing")
 
         if os.name == "nt":
             os.rename(tmp_path, output_path)
@@ -896,14 +995,14 @@ def execute_and_verify_local_file(
             "input_bytes": total_bytes,
             "output_bytes": output_path.stat().st_size,
             "input_sha256": input_sha256,
-            "output_sha256": out_hasher.hexdigest(),
+            "output_sha256": verification["output_sha256"],
             "records_processed": records_processed,
             "detection_count": total_detections,
             "formula_sanitized_count": formula_sanitized,
             "policy_version": policy_v2.policy_version,
             "detector_version": DETECTOR_VERSION,
             "elapsed_ms": elapsed_ms,
-            "verification_ms": round((time.perf_counter()-verify_started)*1000, 2),
+            "verification_ms": verification_ms,
         }
     finally:
         if tmp_path.exists():

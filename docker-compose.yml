@@ -13,7 +13,7 @@ services:
       dockerfile: Dockerfile
     environment:
       TOOLBOX_ENV: ${TOOLBOX_ENV:-development}
-      TOOLBOX_DEV_AUTH: ${TOOLBOX_DEV_AUTH:-1}
+      TOOLBOX_DEV_AUTH: ${TOOLBOX_DEV_AUTH:-0}
       TOOLBOX_AUTH_SECRET: ${TOOLBOX_AUTH_SECRET:?TOOLBOX_AUTH_SECRET (>=32 chars) must be set}
       PAIRDROP_ASSERTION_SECRET: ${PAIRDROP_ASSERTION_SECRET:?PAIRDROP_ASSERTION_SECRET (>=32 chars) must be set}
       PAIRDROP_INTERNAL_URL: http://pairdrop:3009

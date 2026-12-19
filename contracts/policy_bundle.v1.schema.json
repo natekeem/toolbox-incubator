@@ -25,6 +25,16 @@
     "expires_at": { "type": "string" },
     "refresh_interval_seconds": { "type": "integer", "minimum": 60 },
     "sources": { "type": "array", "items": { "type": "string" } },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer", "subject", "policy_sha256"],
+      "properties": {
+        "issuer": { "type": "string", "minLength": 1 },
+        "subject": { "type": ["string", "null"] },
+        "policy_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
     "mandatory_rule_ids": { "type": "array", "items": { "type": "string" } },
     "operator_defaults": {
       "type": "object",

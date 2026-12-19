@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import maskingPolicyApi from '../../api/maskingPolicyApi';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import { useAuth } from '../../auth/AuthContext';
@@ -34,6 +35,7 @@ function ImageEditor({ policies, onRefreshPolicies }) {
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [recipes, setRecipes] = useState([]);
   const dialog = useRef(null);
   const input = useRef(null);
   const snapshots = useRef([]);
@@ -46,6 +48,13 @@ function ImageEditor({ policies, onRefreshPolicies }) {
   const options = policies.filter(option => (option.name + ' ' + option.id).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   snapshots.current = items;
   useEffect(() => () => { snapshots.current = []; }, []);
+  useEffect(() => {
+    let active = true;
+    maskingPolicyApi.listMaskingRecipes().then(data => {
+      if (active) setRecipes(data?.recipes || []);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   function updateSettings(changes) {
     batch.resetResults();
@@ -58,6 +67,25 @@ function ImageEditor({ policies, onRefreshPolicies }) {
     }
     batch.resetResults();
     setPolicyIds(ids => ids.includes(id) ? ids.filter(option => option !== id) : [...ids, id]);
+  }
+  function applyRecipe(recipeId) {
+    const recipe = recipes.find(entry => entry.id === recipeId);
+    if (!recipe) return;
+    const mode = recipe.processing_mode === 'ai_precision' ? 'semantic' : recipe.processing_mode;
+    const ids = [...new Set([...(recipe.preset_ids || []), ...(recipe.policy_id ? [recipe.policy_id] : [])])];
+    if (ids.length > 8 || ids.some(id => !policies.some(option => option.id === id))) {
+      batch.setError('이 레시피의 정책을 이미지 도구에서 사용할 수 없습니다.');
+      return;
+    }
+    if (mode === 'semantic' && !caps.text_llm) {
+      batch.setError('이 레시피는 연결된 문자 AI 모델이 필요합니다.');
+      return;
+    }
+    setPolicyIds(ids.length ? ids : ['policy.default']);
+    updateSettings({
+      mode,
+      sensitivity: recipe.sensitivity >= 80 ? 'low' : recipe.sensitivity <= 45 ? 'high' : 'normal',
+    });
   }
   async function download(all) {
     const selected = all ? items : [item];
@@ -92,6 +120,7 @@ function ImageEditor({ policies, onRefreshPolicies }) {
         <p>정책을 선택하고 이미지를 추가한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
         <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
         <p>탐지와 편집을 검토한 이미지는 파일명과 메타데이터를 제거한 PNG로 저장됩니다.</p>
+        <p>탐지 점수는 검토 순서를 정하는 데 쓰입니다. 필수 영역은 민감도 설정과 관계없이 적용됩니다.</p>
         <form method="dialog"><button className="im-primary">닫기</button></form>
       </dialog>
       <div className={'im-body' + (panel ? ' im-show-policy' : '')}>
@@ -99,6 +128,10 @@ function ImageEditor({ policies, onRefreshPolicies }) {
           <button aria-expanded={panel} onClick={() => setPanel(v => !v)}>{panel ? '정책 접기' : '정책 펼치기'}</button>
           {panel && <>
             <h2>탐지 정책</h2>
+            {recipes.length > 0 && <label className="im-field">레시피 <select value="" onChange={e => applyRecipe(e.target.value)}>
+              <option value="">불러오기</option>
+              {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
+            </select></label>}
             <input type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
             <div className="im-policy-options">
               {options.map(option => <label key={option.id}>

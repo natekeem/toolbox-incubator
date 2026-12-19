@@ -47,7 +47,8 @@ def main():
     try:
         gateway_env = os.environ.copy()
         if gateway_env.get("TOOLBOX_ENV", "development") in {"development", "test"}:
-            configure(gateway_env, ROOT / ".local-runtime/phase3c/bundle-public-key.txt")
+            configure(gateway_env, gateway_env.get("MASKING_BUNDLE_PUBLIC_KEY_OUT",
+                                                  ROOT / ".local-runtime/phase3c/bundle-public-key.txt"))
         gateway_env.setdefault("TOOLBOX_PORT", "8121")
         gateway_env.setdefault("PAIRDROP_PORT", "3121")
         gateway_env["PORT"] = gateway_env["PAIRDROP_PORT"]

@@ -30,12 +30,17 @@ export async function applyTable(payload) {
   return unwrap(await post('/api/text-masking/apply-table', payload));
 }
 
+export async function exportText(payload) {
+  return unwrap(await post('/api/text-masking/export', payload));
+}
+
 const textMaskingApi = {
   getCapabilities,
   maskText,
   detectText,
   inspectTable,
   applyTable,
+  exportText,
 };
 
 export default textMaskingApi;

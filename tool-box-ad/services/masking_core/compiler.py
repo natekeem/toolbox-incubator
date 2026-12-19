@@ -187,7 +187,9 @@ def compile_policy_v2_to_v1_dict(policy_v2: PolicySpecV2, *, allow_compaction: b
                 else:
                     existing = set(bucket["values"])
                     for val in d["values"]:
-                        if val not in existing and len(bucket["values"]) < 100:
+                        if val not in existing:
+                            if len(bucket["values"]) >= 100:
+                                raise ValueError("Too many v1 keyword or context values")
                             bucket["values"].append(val)
                             existing.add(val)
             else:
@@ -341,6 +343,8 @@ def build_policy_bundle(
     ttl_hours: int = 24,
     signing_secret: Optional[bytes] = None,
     private_key=None,
+    issuer: str = "toolbox",
+    subject: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Create a credential-free, integrity-verified `MaskingPolicyBundleV1` for offline Agent CLI execution."""
     now = datetime.now(timezone.utc)
@@ -370,6 +374,13 @@ def build_policy_bundle(
         "category_operators": dict(op_cfg.category_operators),
         "date_granularity": op_cfg.date_granularity,
     }
+    approval = None
+    if private_key:
+        approval = {
+            "issuer": issuer,
+            "subject": subject,
+            "policy_sha256": hashlib.sha256(_canonical_json(v2_dict)).hexdigest(),
+        }
 
     canonical_payload = json.dumps(
         {
@@ -382,7 +393,7 @@ def build_policy_bundle(
             "operator_defaults": op_defaults,
             "policy_v1": v1_dict,
             "policy_v2": v2_dict,
-            **({"sources": list(sources), "refresh_interval_seconds": 3600} if private_key else {}),
+            **({"sources": list(sources), "refresh_interval_seconds": 3600, "approval": approval} if private_key else {}),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -412,7 +423,12 @@ def build_policy_bundle(
         "policy_v1": v1_dict,
         "policy_v2": v2_dict,
         "integrity": integrity,
+        **({"approval": approval} if private_key else {}),
     }
+
+
+def _canonical_json(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def verify_policy_bundle_integrity(
@@ -422,6 +438,8 @@ def verify_policy_bundle_integrity(
     check_expiry: bool = True,
     public_key=None,
     require_signature: bool = False,
+    expected_issuer: str = "toolbox",
+    expected_subject: Optional[str] = None,
 ) -> Tuple[bool, str]:
     """Verify SHA-256 / HMAC-SHA256 integrity and expiry of a `MaskingPolicyBundleV1`."""
     if not isinstance(bundle, dict) or bundle.get("schema_version") != "policy-bundle/1.0":
@@ -444,7 +462,8 @@ def verify_policy_bundle_integrity(
             "operator_defaults": bundle.get("operator_defaults"),
             "policy_v1": bundle.get("policy_v1"),
             "policy_v2": bundle.get("policy_v2"),
-            **({"sources": bundle.get("sources"), "refresh_interval_seconds": bundle.get("refresh_interval_seconds")} if signed else {}),
+            **({"sources": bundle.get("sources"), "refresh_interval_seconds": bundle.get("refresh_interval_seconds"),
+                "approval": bundle.get("approval")} if signed else {}),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -463,6 +482,15 @@ def verify_policy_bundle_integrity(
             public_key.verify(bytes.fromhex(integ.get("signature") or ""), canonical_payload)
         except (InvalidSignature, ValueError, TypeError):
             return False, "bundle_signature_invalid"
+        approval = bundle.get("approval")
+        if not isinstance(approval, dict) or approval.get("issuer") != expected_issuer:
+            return False, "bundle_issuer_mismatch"
+        if expected_subject is not None and approval.get("subject") != expected_subject:
+            return False, "bundle_subject_mismatch"
+        policy = bundle.get("policy_v2")
+        if (not isinstance(policy, dict) or policy.get("policy_version") != bundle.get("policy_version")
+                or approval.get("policy_sha256") != hashlib.sha256(_canonical_json(policy)).hexdigest()):
+            return False, "bundle_policy_mismatch"
     elif signing_secret:
         sig = str(integ.get("signature") or "")
         expected_sig = hmac.new(signing_secret, canonical_payload, hashlib.sha256).hexdigest()

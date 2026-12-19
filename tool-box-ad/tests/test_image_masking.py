@@ -77,7 +77,7 @@ def test_server_requires_full_mandatory_coverage_and_same_user():
 
     raw = b"synthetic"
     result = {"image": {"sha256": hashlib.sha256(raw).hexdigest(), "width": 20, "height": 20},
-              "policy_version": "test", "policy_ids": ["policy.default"], "status": "completed",
+              "policy_version": "test", "policy_ids": ["policy.default"], "status": "completed", "exportable": True,
               "regions": [{"bbox": [1, 1, 10, 10], "mandatory": True}]}
     token = sign_review("owner", result, None)
     review = ExportReview(checked=True, receipts=[token], regions=[{"bbox": [0, 0, 12, 12]}])

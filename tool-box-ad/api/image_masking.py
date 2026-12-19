@@ -263,11 +263,18 @@ async def process_image(request, user, raw, media_type, options, settings, polic
         if v2 is not None and payload.get("effective_policy_digest") != policy_digest(policy, v2):
             raise ValueError("Shared Core policy application not confirmed")
         result = checked_result(payload, raw, False, digest)
-        result.update(policy_version=version, policy_ids=options, queue_ms=wait_ms,
-                      partial_export_allowed=os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
+        crop = json.loads(settings).get("crop")
+        mandatory_semantic = v2 is not None and any(rule.get("mandatory") and rule["type"] == "semantic" for rule in v2["rules"])
+        warnings = set(result["warnings"])
+        unavailable = (crop is None and "no_ocr_blocks" in warnings) or (mandatory_semantic and any(
+            warning.startswith(("text_llm_", "semantic_detection_")) for warning in warnings
+        ))
+        exportable = v2 is not None and not unavailable
+        result.update(policy_version=version, policy_ids=options, queue_ms=wait_ms, exportable=exportable,
+                      partial_export_allowed=exportable and os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
         if legacy_mask and result["status"] == "partial":
             raise HTTPException(409, "Partial detection requires manual review")
-        result["review_receipt"] = sign_review(user["id"], result, json.loads(settings).get("crop"))
+        result["review_receipt"] = sign_review(user["id"], result, crop)
     except httpx.RequestError:
         raise HTTPException(503, "LiteIDP에 연결할 수 없습니다.", headers={"Retry-After": "2"}) from None
     except (httpx.HTTPStatusError, ValueError, KeyError):
@@ -322,6 +329,9 @@ async def export_image(request: Request, user: Dict[str, str] = Depends(get_curr
                 raise ValueError("invalid PNG")
         except (httpx.HTTPError, ValueError):
             raise HTTPException(502, "마스킹 PNG를 저장하지 못했습니다.") from None
+        latest_policy, latest_v2 = await run_in_threadpool(resolve_option, user, policy_ids)
+        if policy_digest(latest_policy, latest_v2) != version:
+            raise HTTPException(409, "정책이 변경되었습니다. 이미지를 다시 탐지하세요.")
         return Response(response.content, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 

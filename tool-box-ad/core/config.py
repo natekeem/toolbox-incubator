@@ -27,4 +27,4 @@ def is_dev_auth_enabled() -> bool:
     env = os.environ.get("TOOLBOX_ENV", "development").lower()
     if env not in {"development", "test"}:
         return False
-    return os.environ.get("TOOLBOX_DEV_AUTH", "1") == "1"
+    return os.environ.get("TOOLBOX_DEV_AUTH", "0") == "1"

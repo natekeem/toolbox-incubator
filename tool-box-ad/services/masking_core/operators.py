@@ -100,7 +100,7 @@ _FAKE_PROJECTS = (
 )
 
 # Operators prohibited when `forbid_partial_or_reversible=True` on mandatory high-risk categories
-RESTRICTED_OPERATORS_ON_STRICT_MANDATORY: Set[str] = {"partial_mask"}
+RESTRICTED_OPERATORS_ON_STRICT_MANDATORY: Set[str] = {"partial_mask", "numeric_bucket", "date_generalize"}
 
 _EPHEMERAL_RUNTIME_HMAC_KEY: bytes = secrets.token_bytes(32)
 
