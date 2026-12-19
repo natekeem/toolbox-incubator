@@ -161,16 +161,105 @@ def ensure_db_initialized() -> None:
                   owner_id TEXT NOT NULL,
                   owner_name TEXT NOT NULL,
                   owner_dept TEXT NOT NULL DEFAULT '',
+                  scope TEXT NOT NULL DEFAULT 'personal',
+                  enabled INTEGER NOT NULL DEFAULT 1,
                   title TEXT NOT NULL,
                   description TEXT NULL,
                   preset_ids_json TEXT NOT NULL DEFAULT '[]',
                   policy_json TEXT NOT NULL,
+                  policy_v2_json TEXT NULL,
                   is_default INTEGER NOT NULL DEFAULT 0,
                   version INTEGER NOT NULL DEFAULT 1,
                   created_at TEXT NOT NULL,
                   updated_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_masking_policies_owner ON toolbox_masking_policies(owner_id);
+
+                CREATE TABLE IF NOT EXISTS toolbox_masking_policy_versions (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  policy_id TEXT NOT NULL,
+                  version INTEGER NOT NULL,
+                  owner_id TEXT NOT NULL,
+                  editor_id TEXT NOT NULL,
+                  editor_name TEXT NOT NULL,
+                  scope TEXT NOT NULL DEFAULT 'personal',
+                  title TEXT NOT NULL,
+                  description TEXT NULL,
+                  preset_ids_json TEXT NOT NULL DEFAULT '[]',
+                  policy_json TEXT NOT NULL,
+                  policy_v2_json TEXT NULL,
+                  change_note TEXT NOT NULL DEFAULT '',
+                  created_at TEXT NOT NULL,
+                  UNIQUE(policy_id, version)
+                );
+
+                CREATE TABLE IF NOT EXISTS toolbox_masking_feedback (
+                  id TEXT PRIMARY KEY,
+                  owner_id TEXT NOT NULL,
+                  owner_name TEXT NOT NULL,
+                  owner_dept TEXT NOT NULL DEFAULT '',
+                  scope TEXT NOT NULL DEFAULT 'personal',
+                  feedback_type TEXT NOT NULL,
+                  category TEXT NOT NULL,
+                  related_rule_id TEXT NOT NULL DEFAULT '',
+                  policy_id TEXT NOT NULL DEFAULT '',
+                  policy_version TEXT NOT NULL DEFAULT '2.0.0',
+                  detector_engine TEXT NOT NULL DEFAULT 'balanced',
+                  generalized_shape TEXT NOT NULL DEFAULT '',
+                  minimized_context_json TEXT NOT NULL DEFAULT '{}',
+                  encrypted_example_blob TEXT NULL,
+                  status TEXT NOT NULL DEFAULT 'recorded',
+                  candidate_id TEXT NOT NULL DEFAULT '',
+                  created_at TEXT NOT NULL,
+                  expires_at TEXT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS toolbox_masking_rule_candidates (
+                  id TEXT PRIMARY KEY,
+                  owner_id TEXT NOT NULL,
+                  owner_name TEXT NOT NULL,
+                  target_scope TEXT NOT NULL DEFAULT 'personal',
+                  target_policy_id TEXT NOT NULL DEFAULT '',
+                  feedback_id TEXT NOT NULL DEFAULT '',
+                  origin TEXT NOT NULL DEFAULT 'pattern_inference',
+                  rule_v2_json TEXT NOT NULL,
+                  rule_v1_json TEXT NULL,
+                  test_report_json TEXT NOT NULL,
+                  status TEXT NOT NULL DEFAULT 'pending',
+                  applied_policy_version INTEGER NULL,
+                  pre_apply_policy_version INTEGER NULL,
+                  reviewer_id TEXT NOT NULL DEFAULT '',
+                  review_note TEXT NOT NULL DEFAULT '',
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS toolbox_masking_recipes (
+                  id TEXT PRIMARY KEY,
+                  owner_id TEXT NOT NULL,
+                  owner_name TEXT NOT NULL,
+                  owner_dept TEXT NOT NULL DEFAULT '',
+                  visibility TEXT NOT NULL DEFAULT 'owner',
+                  title TEXT NOT NULL,
+                  description TEXT NULL,
+                  policy_id TEXT NOT NULL DEFAULT '',
+                  policy_version TEXT NOT NULL DEFAULT '2.0.0',
+                  preset_ids_json TEXT NOT NULL DEFAULT '[]',
+                  input_format TEXT NOT NULL DEFAULT 'auto',
+                  output_format TEXT NOT NULL DEFAULT 'same',
+                  processing_mode TEXT NOT NULL DEFAULT 'balanced',
+                  sensitivity INTEGER NOT NULL DEFAULT 65,
+                  default_operator TEXT NOT NULL DEFAULT 'category_label',
+                  category_operators_json TEXT NOT NULL DEFAULT '{}',
+                  column_mapping_json TEXT NOT NULL DEFAULT '{}',
+                  column_operators_json TEXT NOT NULL DEFAULT '{}',
+                  drop_columns_json TEXT NOT NULL DEFAULT '[]',
+                  pseudonym_scope TEXT NOT NULL DEFAULT 'document',
+                  verify_conditions_json TEXT NOT NULL DEFAULT '{}',
+                  version INTEGER NOT NULL DEFAULT 1,
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL
+                );
                 """
             )
             now = utc_now_iso()
