@@ -3,6 +3,9 @@ import asyncio
 import base64
 import json
 import os
+from pathlib import Path
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -68,6 +71,22 @@ def test_approved_bundle_requires_the_trusted_public_key():
 
     with patch("services.masking_core.compiler.datetime", Later):
         assert verify_policy_bundle_integrity(bundle, public_key=public, require_signature=True) == (False, "bundle_expired")
+
+
+def test_bundle_issuance_and_managed_agent_fail_closed(client, tmp_path, monkeypatch):
+    monkeypatch.delenv("MASKING_BUNDLE_SIGNING_KEY", raising=False)
+    client.post("/api/auth/dev-login", json={"user_id": "user1"})
+    assert client.post("/api/masking-policies/bundle", json={}).status_code == 503
+    cli = Path(__file__).resolve().parents[1] / "tool-box-ad/skills/text-masking/mask_text.py"
+    source, destination = tmp_path / "source.txt", tmp_path / "masked.txt"
+    source.write_text("synthetic fixture", encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(cli), "mask", str(source), str(destination), "--reviewed", "--allow-unsigned-local"],
+        env={**os.environ, "MASKING_AGENT_REQUIRE_APPROVED_BUNDLE": "1"}, capture_output=True,
+    )
+    assert proc.returncode == 2
+    assert b"requires an approved policy bundle" in proc.stderr
+    assert not destination.exists()
 
 
 def test_production_does_not_offer_development_login(client, monkeypatch):
@@ -136,6 +155,7 @@ def test_text_export_is_bound_to_required_spans_user_and_policy(client):
     assert saved.status_code == 200
     assert saved.headers["Cache-Control"] == "no-store"
     assert saved.json()["data"]["masked_text"] == preview["masked_text"]
+    assert client.post(url, json={**request, "checked": False}).status_code == 422
     assert client.post(url, json={**request, "edits": []}).status_code == 422
     assert client.post(url, json={**request, "edits": [{**edit, "utf16_start": edit["utf16_start"] + 1}]}).status_code == 422
     assert client.post(url, json={**request, "analysis": {**analysis, "text": "Changed"}}).status_code == 409
@@ -158,6 +178,29 @@ def test_table_export_is_bound_to_server_rendered_result(client):
     url = "/api/text-masking/export"
     assert client.post(url, json=request).status_code == 200
     assert client.post(url, json={**request, "edited_text": analysis["text"]}).status_code == 422
+    malformed = {"text": "contact,name\nqa@example.test,Fixture,extra\n"}
+    assert client.post("/api/text-masking/apply-table", json=malformed).status_code == 422
+
+
+def test_batch_text_manifest_omits_source_paths(tmp_path):
+    cli = Path(__file__).resolve().parents[1] / "tool-box-ad/skills/text-masking/mask_text.py"
+    source, output, manifest = tmp_path / "input", tmp_path / "output", tmp_path / "manifest.json"
+    private = source / "SYNTH-PROJECT" / "sensitive@example.test.txt"
+    private.parent.mkdir(parents=True)
+    private.write_text("qa@example.test", encoding="utf-8")
+    env = {**os.environ, "MASKING_AGENT_REQUIRE_APPROVED_BUNDLE": "0"}
+    args = [sys.executable, str(cli), "mask", str(source), str(output),
+            "--recursive", "--manifest", str(manifest), "--reviewed"]
+    run = subprocess.run(args, env=env, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    report = manifest.read_text(encoding="utf-8")
+    assert "SYNTH-PROJECT" not in report and "sensitive@example.test" not in report
+    entry, = json.loads(report)["files"]
+    assert entry["relative_path"] == "masked-0001.txt"
+    assert "qa@example.test" not in (output / entry["relative_path"]).read_text(encoding="utf-8")
+    before = manifest.read_bytes()
+    assert subprocess.run(args, env=env, capture_output=True).returncode == 2
+    assert private.read_text(encoding="utf-8") == "qa@example.test" and manifest.read_bytes() == before
 
 
 def test_json_array_streams_escaped_and_nested_records_and_rejects_corrupt_tail(tmp_path, monkeypatch):

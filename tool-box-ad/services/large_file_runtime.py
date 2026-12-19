@@ -11,8 +11,8 @@ Explicitly unsupported complex binary containers (`.xlsx`, `.pdf`, `.docx`):
 
 Streaming & Memory Guarantees:
 - Processes arbitrarily large `.txt`/`.log`/`.csv`/`.tsv`/`.jsonl` files record-by-record or with an
-  overlapping chunk boundary buffer (`CHUNK_CHARS = 65_536`, `OVERLAP_CHARS = 512`) so spans straddling
-  chunk boundaries are NEVER split or leaked while keeping Peak RAM bounded.
+  overlapping chunk boundary buffer (`CHUNK_CHARS = 65_536`, `OVERLAP_CHARS = 512`) to preserve
+  local context for boundary-spanning detections. JSON arrays are decoded one value at a time.
 - Always runs a full-output deterministic `ResultVerifier` pass and blocks automated release on residual leak.
 """
 from __future__ import annotations
@@ -291,8 +291,7 @@ def inspect_tabular_text(
 
     for row in reader:
         total_rows += 1
-        padded = list(row) + [""] * max(0, len(headers) - len(row))
-        padded = padded[: len(headers)]
+        padded = (list(row) + [""] * max(0, len(headers) - len(row)))[:len(headers)]
         if len(preview_rows) < max_preview_rows:
             preview_rows.append(padded)
         if total_rows <= 40:
@@ -336,7 +335,7 @@ def apply_tabular_masking_plan(
     delim = delimiter or ("\t" if first_line.count("\t") > first_line.count(",") else ",")
     line_terminator = "\r\n" if "\r\n" in raw_text else "\n"
 
-    reader = csv.reader(io.StringIO(raw_text), delimiter=delim)
+    reader = csv.reader(io.StringIO(raw_text), delimiter=delim, strict=True)
     try:
         headers = next(reader)
     except StopIteration:
@@ -377,13 +376,14 @@ def apply_tabular_masking_plan(
 
     for r_idx, row in enumerate(reader):
         rows_processed += 1
-        padded = list(row) + [""] * max(0, len(headers) - len(row))
+        if len(row) != len(headers):
+            raise ValueError("CSV row width differs from the header")
         out_row: List[str] = []
 
         for c_idx in keep_indices:
             h_name = headers[c_idx].strip()
             h_key = h_name.lower()
-            cell_val = padded[c_idx]
+            cell_val = row[c_idx]
             col_op: OperatorName = col_op_map.get(h_key, default_operator)  # type: ignore[assignment]
             op_cfg = OperatorSettings.from_legacy_mask_style(operator=col_op)
 

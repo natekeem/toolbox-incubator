@@ -43,6 +43,8 @@ ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev
 
 ## Bundle 키 및 Agent
 
+운영 Agent에는 `MASKING_AGENT_REQUIRE_APPROVED_BUNDLE=1`을 지정해 로컬 무서명 정책 실행을 차단한다.
+
 - 서버 발급 시 전용 Ed25519 개인 키를 `MASKING_BUNDLE_SIGNING_KEY`로 로드한다. Agent에 공개 키를 `MASKING_BUNDLE_VERIFY_KEY_FILE`로, 발급자와 허용 사용자를 `MASKING_BUNDLE_ISSUER`, `MASKING_BUNDLE_SUBJECT`로 배포한다. 기본 발급자 식별자는 `toolbox`다. 키 환경값은 32바이트 원시 키의 URL-safe Base64 표현이다.
 - 오프라인 Text 실행에는 현재 승인 정책의 `approval.policy_sha256`을 별도로 관리하는 `MASKING_BUNDLE_POLICY_SHA256` 설정으로 배포한다. 승인·롤백 후 Agent 핀과 번들을 함께 갱신한다. 폐쇄망 Agent는 마지막으로 배포된 핀과 만료 시각을 기준으로 판정한다. Image Agent는 동일 번들과 인증 사용자 및 현재 서버 스냅샷을 대조한다.
 - 서명 키, 토큰화 키 `MASKING_HMAC_SECRET`, 피드백 암호화 키 `MASKING_FEEDBACK_KEY`, 검토 키 `MASKING_REVIEW_SECRET`을 별도로 관리한다. 동의 예제는 AES-GCM 전용 키로 암호화한다. 만료·사용자 삭제 후에는 운영 백업과 감사 로그의 보존 정책도 적용한다. 이전 버전 피드백 필드와 후보 이력은 운영 이식 전 별도 검토가 필요하다.

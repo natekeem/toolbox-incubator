@@ -9,6 +9,7 @@ Security invariants:
 """
 from __future__ import annotations
 
+import csv
 import os
 from dataclasses import replace
 from typing import Dict
@@ -215,18 +216,21 @@ def apply_table(
         policy_ids=payload.policy_ids,
         sensitivity=payload.sensitivity,
     )
-    res = large_file_runtime.apply_tabular_masking_plan(
-        payload.text,
-        resolved["policy_v2"],
-        delimiter=payload.delimiter,
-        drop_columns=payload.drop_columns,
-        column_operators=payload.column_operators,
-        mask_all_in_columns=payload.mask_all_in_columns,
-        selected_cells=payload.selected_cells,
-        default_operator=payload.default_operator,
-        sensitivity=payload.sensitivity,
-        neutralize_formulas=payload.neutralize_formulas,
-    )
+    try:
+        res = large_file_runtime.apply_tabular_masking_plan(
+            payload.text,
+            resolved["policy_v2"],
+            delimiter=payload.delimiter,
+            drop_columns=payload.drop_columns,
+            column_operators=payload.column_operators,
+            mask_all_in_columns=payload.mask_all_in_columns,
+            selected_cells=payload.selected_cells,
+            default_operator=payload.default_operator,
+            sensitivity=payload.sensitivity,
+            neutralize_formulas=payload.neutralize_formulas,
+        )
+    except (csv.Error, ValueError, TimeoutError):
+        raise HTTPException(422, "표 구조 또는 마스킹 규칙을 확인해 주세요.") from None
     analysis = TextMaskRequest(
         text=payload.text, preset_ids=payload.preset_ids, policy_ids=payload.policy_ids,
         include_user_defaults=payload.include_user_defaults, sensitivity=payload.sensitivity,

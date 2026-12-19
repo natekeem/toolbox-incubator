@@ -171,6 +171,8 @@ def main():
         print(json.dumps({"planned_files": len(files), "policies": [args.policy_id, *args.policy]}))
         return
 
+    if os.getenv("MASKING_AGENT_REQUIRE_APPROVED_BUNDLE") == "1" and not args.bundle:
+        parser.error("this Agent requires an approved policy bundle")
     url = os.environ.get("TOOLBOX_IMAGE_MASKING_URL", "").rstrip("/")
     token = os.environ.get("TOOLBOX_API_TOKEN")
     endpoint = urlsplit(url)

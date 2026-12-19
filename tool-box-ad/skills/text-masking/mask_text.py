@@ -133,12 +133,15 @@ def _load_local_policy_v2(
 ) -> Tuple[PolicySpecV2, Dict[str, Any]]:
     """Load `PolicySpecV2` locally from a verified Policy Bundle, Policy JSON, or built-in Preset IDs."""
     op_defaults: Dict[str, Any] = {"default_operator": "category_label", "category_operators": {}}
+    approved_only = os.getenv("MASKING_AGENT_REQUIRE_APPROVED_BUNDLE") == "1"
+    if approved_only and not bundle_path:
+        raise ValueError("This Agent requires an approved policy bundle")
 
     if bundle_path is not None:
         if not bundle_path.is_file():
             raise ValueError(f"Policy bundle file not found: {bundle_path}")
         bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
-        local = allow_unsigned_local and bundle.get("integrity", {}).get("algorithm") == "sha256"
+        local = not approved_only and allow_unsigned_local and bundle.get("integrity", {}).get("algorithm") == "sha256"
         if local:
             ok, reason = verify_policy_bundle_integrity(bundle)
             if not ok:
@@ -188,7 +191,8 @@ def _collect_target_files(target: Path, recursive: bool) -> List[Path]:
     files = [
         p
         for p in sorted(target.glob(pattern))
-        if p.is_file() and (p.suffix.lower() in SUPPORTED_EXTENSIONS or p.name.lower().startswith(".env"))
+        if p.is_file() and not p.is_symlink()
+        and (p.suffix.lower() in SUPPORTED_EXTENSIONS or p.name.lower().startswith(".env"))
     ]
     return files
 
@@ -284,6 +288,11 @@ def _run_subcommand(argv: List[str]) -> int:
     args = parser.parse_args(argv)
 
     try:
+        manifest_path = getattr(args, "manifest", None)
+        if manifest_path is not None and (
+            manifest_path.exists() or manifest_path.is_symlink() or manifest_path.resolve() == args.output.resolve()
+        ):
+            raise ValueError("Use a new manifest path distinct from the output")
         if args.cmd == "policy-export":
             if args.offline_local:
                 pol_v2, _ = _load_local_policy_v2(policy_path=args.policy, presets=args.presets)
@@ -400,7 +409,13 @@ def _run_subcommand(argv: List[str]) -> int:
                 sensitivity=args.sensitivity,
             )
             files = _collect_target_files(args.input, args.recursive)
-            reports = [inspect_local_file(f, pol_v2) for f in files]
+            reports = []
+            for index, source in enumerate(files, 1):
+                info = inspect_local_file(source, pol_v2)
+                reports.append({
+                    "index": index, "detected_format": info["detected_format"], "encoding": info["encoding"],
+                    "sample_category_counts": info["sample_category_counts"],
+                })
             summary = {
                 "stage": "scan_manifest",
                 "file_count": len(reports),
@@ -447,11 +462,19 @@ def _run_subcommand(argv: List[str]) -> int:
 
             if args.input.is_dir():
                 files = _collect_target_files(args.input, args.recursive)
+                if args.output.resolve().is_relative_to(args.input.resolve()):
+                    raise ValueError("Choose an output directory outside the input tree")
+                destinations = [
+                    args.output / f"masked-{index:04d}{'.env' if source.name.lower().startswith('.env') else source.suffix.lower()}"
+                    for index, source in enumerate(files, 1)
+                ]
+                if any(path.exists() or path.is_symlink() for path in destinations):
+                    raise ValueError("A planned output already exists")
+                if args.manifest and args.manifest.resolve() in {path.resolve() for path in destinations}:
+                    raise ValueError("The manifest conflicts with a planned output")
                 args.output.mkdir(parents=True, exist_ok=True)
                 file_manifests: List[Dict[str, Any]] = []
-                for f_in in files:
-                    rel = f_in.relative_to(args.input)
-                    f_out = args.output / rel
+                for f_in, f_out in zip(files, destinations):
                     ins = inspect_local_file(f_in, pol_v2, explicit_format=in_fmt)
                     plan = build_execution_plan(
                         ins,
@@ -463,7 +486,7 @@ def _run_subcommand(argv: List[str]) -> int:
                         sensitivity=sens,
                     )
                     m_res = execute_and_verify_local_file(f_in, f_out, pol_v2, plan)
-                    m_res["relative_path"] = str(rel).replace("\\", "/")
+                    m_res["relative_path"] = f_out.name
                     file_manifests.append(m_res)
                 manifest_out: Dict[str, Any] = {
                     "mode": "directory_batch",

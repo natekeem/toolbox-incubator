@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -882,7 +883,7 @@ def resolve_effective_policy(
 
     # Layer 0) Corporate Mandatory Policies (always active when enabled=1; cannot be disabled by users)
     corp_rows = execute_query(
-        "SELECT * FROM toolbox_masking_policies WHERE scope = 'corporate_mandatory' AND enabled = 1 ORDER BY updated_at ASC"
+        "SELECT * FROM toolbox_masking_policies WHERE scope = 'corporate_mandatory' AND enabled = 1 ORDER BY updated_at ASC, id ASC"
     )
     for crow in corp_rows:
         csaved = _row_to_saved_policy(crow)
@@ -978,7 +979,8 @@ def resolve_effective_policy(
 
     # Filter out any attempt to disable mandatory PII IDs
     safe_disabled_pii = sorted(set(disabled_optional_pii_ids or []) - MANDATORY_PII_RULE_IDS)
-    policy_version_tag = "+".join(sources)[-40:] if len(sources) > 1 else "2.0.0"
+    source_versions = json.dumps(sources, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    policy_version_tag = "v2-" + hashlib.sha256(source_versions).hexdigest()[:32]
 
     policy_v2 = PolicySpecV2(
         version="2.0",

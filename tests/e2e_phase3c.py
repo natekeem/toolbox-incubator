@@ -45,6 +45,7 @@ def run_agents(token, policy, raw):
         env = dict(os.environ, TOOLBOX_BASE_URL=BASE, TOOLBOX_API_TOKEN=token,
                    TOOLBOX_IMAGE_MASKING_URL=BASE+"/api/image-masking/mask",
                    MASKING_BUNDLE_SUBJECT="user1",
+                   MASKING_AGENT_REQUIRE_APPROVED_BUNDLE="1",
                    MASKING_BUNDLE_VERIFY_KEY_FILE=os.getenv(
                        "MASKING_BUNDLE_VERIFY_KEY_FILE", str(ROOT/".local-runtime/phase3c/bundle-public-key.txt")))
         text_cli = [sys.executable, str(ROOT/"tool-box-ad/skills/text-masking/mask_text.py")]
@@ -58,6 +59,12 @@ def run_agents(token, policy, raw):
                      "--policy", "policy.default", "--bundle", str(bundle)]
         review = json.loads(subprocess.check_output(image_cli, env=env))
         subprocess.run(image_cli + ["--reviewed", review["review_id"]], env=env, check=True)
+        stale = dict(env, MASKING_BUNDLE_POLICY_SHA256="0" * 64)
+        blocked = subprocess.run(
+            text_cli + ["mask", str(text_path), str(folder/"stale.txt"), "--bundle", str(bundle), "--reviewed"],
+            env=stale, capture_output=True,
+        )
+        assert blocked.returncode == 2 and not (folder/"stale.txt").exists()
         subprocess.run(text_cli + ["mask", str(text_path), str(folder/"masked.txt"), "--bundle", str(bundle), "--reviewed"],
                        env=env, check=True)
         assert VALUE not in (folder/"masked.txt").read_text(encoding="utf-8")
@@ -115,6 +122,9 @@ def main():
             expect(page.get_by_test_id("save-recipe-modal")).not_to_be_visible()
 
             page.locator("nav").get_by_role("link", name="AI Image Masking", exact=False).click()
+            required_checkbox = page.locator(f'.im-policy input[value="{approved}"]')
+            expect(required_checkbox).to_be_checked()
+            expect(required_checkbox).to_be_disabled()
             page.locator('.im-policy input[value="policy.default"]').uncheck()
             page.locator(f'.im-policy input[value="{personal}"]').check()
             raw = make_image()
@@ -122,7 +132,7 @@ def main():
             with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")) as detected:
                 page.get_by_role("button", name="자동 마스킹").click()
             before = get_data(detected.value)
-            assert any(RULE_ID in hit["rule_ids"] and hit["mandatory"] for hit in before["regions"])
+            required = next(hit for hit in before["regions"] if RULE_ID in hit["rule_ids"] and hit["mandatory"])
             expected = [{"bbox":r["bbox"]} for r in before["regions"]]
 
             def export(session, receipt, masks):
@@ -132,7 +142,19 @@ def main():
                 })
 
             assert export(page.request, before["review_receipt"], []).status == 422
+            left, top, right, bottom = required["bbox"]
+            assert export(page.request, before["review_receipt"],
+                          [{"bbox": [left + 1, top, right, bottom]}]).status == 422
+            assert export(page.request, before["review_receipt"],
+                          [{"bbox": [left + 1, top, right + 1, bottom]}]).status == 422
             assert export(other, before["review_receipt"], expected).status == 422
+            source_upload = {"name": "upload", "mimeType": "image/png", "buffer": raw}
+            without_policy = page.request.post(BASE + "/api/image-masking/detect", multipart={"file": source_upload})
+            assert without_policy.status == 422
+            low_sensitivity = get_data(page.request.post(BASE + "/api/image-masking/detect", multipart={
+                "file": source_upload, "policy_id": personal, "settings": '{"mode":"fast","sensitivity":"low"}',
+            }))
+            assert any(RULE_ID in hit["rule_ids"] and hit["mandatory"] for hit in low_sensitivity["regions"])
             page.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
             page.screenshot(path=str(OUT/"image.png"))
             with page.expect_download():
@@ -175,8 +197,10 @@ def main():
             assert any(RULE_ID in hit["rule_ids"] and hit["mandatory"] for hit in reverted["regions"])
             summary = {"same_user_session":True,"shared_candidate_approved_and_rolled_back":True,
                 "mandatory_text_image":True,"server_checked_text_download":True,"empty_required_plan_rejected":422,
+                "mandatory_move_and_shrink_rejected":422,"omitted_policy_rejected":422,
+                "mandatory_at_low_sensitivity":True,
                 "stale_receipt_rejected":409,"other_user_policy_rejected":403,
-                "other_user_receipt_rejected":422,"signed_bundle_and_cli":True,
+                "other_user_receipt_rejected":422,"signed_bundle_and_cli":True,"old_agent_policy_pin_rejected":True,
                 "screenshots":["text","image","policy-manager","rule-builder","learning","recipe"]}
             (OUT/"report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
             print(json.dumps(summary, indent=2))

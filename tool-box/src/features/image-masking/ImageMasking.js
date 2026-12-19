@@ -55,6 +55,13 @@ function ImageEditor({ policies, onRefreshPolicies }) {
     }).catch(() => {});
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    function refreshPolicies() {
+      if (document.visibilityState === 'visible') onRefreshPolicies();
+    }
+    document.addEventListener('visibilitychange', refreshPolicies);
+    return () => document.removeEventListener('visibilitychange', refreshPolicies);
+  }, [onRefreshPolicies]);
 
   function updateSettings(changes) {
     batch.resetResults();
@@ -112,7 +119,7 @@ function ImageEditor({ policies, onRefreshPolicies }) {
     <section className="im-tool">
       <header className="im-top">
         <h1 className="tool-layout-title">AI Image Masking</h1>
-        <nav aria-label="마스킹 도구"><Link to="/tools/text-masking?tab=policies">정책 관리</Link></nav>
+        <nav aria-label="마스킹 도구"><Link to="/tools/text-masking?tab=policies" target="_blank" rel="noopener">정책 관리</Link></nav>
         <button onClick={() => dialog.current.showModal()}>가이드</button>
       </header>
       <dialog ref={dialog} className="im-guide">
@@ -134,10 +141,14 @@ function ImageEditor({ policies, onRefreshPolicies }) {
             </select></label>}
             <input type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
             <div className="im-policy-options">
-              {options.map(option => <label key={option.id}>
-                <input type="checkbox" value={option.id} checked={policyIds.includes(option.id)} onChange={() => selectPolicy(option.id)}/>
-                {option.name}
-              </label>)}
+              {options.map(option => {
+                const mandatory = option.source === 'corporate_mandatory';
+                return <label key={option.id}>
+                  <input type="checkbox" value={option.id} disabled={mandatory}
+                    checked={mandatory || policyIds.includes(option.id)} onChange={() => selectPolicy(option.id)}/>
+                  {option.name}
+                </label>;
+              })}
               {!policies.length && <button onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
               {policies.length > 0 && !options.length && <small>검색 결과 없음</small>}
             </div>
