@@ -1,18 +1,22 @@
-"""Real Browser Playwright E2E Verification for AI Text Masking & Shared Security Policy.
+"""Comprehensive Real-Browser Playwright E2E Verification for ToolBox Phase 3 (Section 21).
 
-Verifies against a live running ToolBox Backend + built React SPA + SQLite DB + local Semantic HTTP server:
-1. ToolBox SSO login (`User 1`), Home catalog card (`AI Text Masking` / `Security`), and `/tools/text-masking` routing
-2. Shared Security Policy full lifecycle in browser & SQLite DB:
-   - Preset multi-selection (`project_equipment`, `process_parameter`, `yield_defect`, `roadmap_customer`)
-   - Custom rule creation across all 4 rule types (`keyword`, `regex`, `context`, `semantic`)
-   - Save personal policy (`v1`, `is_default=True`) -> Edit & Update (`v2`) -> Create & Delete temporary policy
-   - Effective additive composition JSON validation (`contracts/policy.schema.json` v1.0)
-3. Hybrid Text Masking execution & human review workflow:
-   - Verifies Regex, Keyword, Context, and Semantic rules each detect synthetic semiconductor data
-   - Verifies negative generic textbook definitions remain unmasked
-   - Verifies emoji/Korean UTF-16 highlight rendering, detection toggle, manual phrase addition, and human review gate
-4. Multi-user tenant isolation in browser (`User 1` -> `User 2` SSO switch)
-5. Live CLI Agent Skill (`mask_text.py`) execution against the exact same running server & user token
+Verifies all 21 Phase 3 UI/UX, Security, Policy, Rule Builder, Learning, Recipe, CLI, and Regression items
+against a live running ToolBox FastAPI server + built React SPA + SQLite DB:
+1. ToolBox light-theme tone & manner + Full-Width layout (`superWide` >= 92% of 1440px viewport)
+2. Collapsible Left Sidebar, Policy Search, Multi-select Presets (Default PII + Business + Semiconductor)
+3. 2-Pane Original / Result split layout + Synchronized Scroll
+4. Direct Highlight Click in Right Result Editor (toggle ON/OFF + Same-Value bulk masking)
+5. Operators: Asterisk (`별표`), Category Label (`라벨`), Consistent Pseudonym (`가명` — same entity -> same alias)
+6. Detection Sensitivity (`0..100`) & Mandatory PII non-disablement even at sensitivity = 0
+7. Undo / Redo history + Automatic Human Review Gate invalidation on any edit/setting change
+8. Tabular (CSV) Mode: sensitive column recommendation, column drop, full-column mask, formula neutralization
+9. Shared Policy Manager + 7-Mode Rule Builder (Example-based deterministic Regex inference + ReDoS/FP test + Approve)
+10. Policy Create (v1) -> Update (v2) -> Version Diff (`v1 -> v2`) -> Version Restore (`v3`) + v1.0 Schema Preview
+11. Adaptive Learning: Explicit Feedback -> SQLite DB verification (ZERO raw PII stored!) -> Candidate Approve -> Rollback
+12. Masking Recipe Save & Reload in UI
+13. Multi-user Tenant Isolation (`User 1` -> `User 2` SSO switch)
+14. Agent Skill CLI (`mask_text.py` `policy-export` signed bundle + `inspect`/`plan`/`execute`/`verify` + `recipe` + legacy `--reviewed`)
+15. Image Masking v1.0 Contract Regression (`/api/masking-policies/options` & frozen v1.0 schema) + Existing ToolBox Tools Regression (`pdf-write`, `cyberchef`, `floating-drop`)
 """
 from __future__ import annotations
 
@@ -28,9 +32,14 @@ import time
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "tool-box-ad") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tool-box-ad"))
+
+from models.masking_policy import Policy  # noqa: E402
+from playwright.sync_api import sync_playwright  # noqa: E402
+from services.masking_core.compiler import verify_policy_bundle_integrity  # noqa: E402
+
 ARTIFACTS_DIR = ROOT / "tests" / "artifacts" / "text-masking"
 
 
@@ -52,7 +61,7 @@ def pick_free_port() -> int:
         return s.getsockname()[1]
 
 
-def wait_http_ready(url: str, timeout_s: float = 20.0) -> None:
+def wait_http_ready(url: str, timeout_s: float = 25.0) -> None:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         try:
@@ -64,32 +73,15 @@ def wait_http_ready(url: str, timeout_s: float = 20.0) -> None:
     raise RuntimeError(f"Server did not become ready at {url}")
 
 
-def add_custom_rule_in_ui(page, *, rule_id: str, rule_type: str, category: str, values: str = "", pattern: str = "", instruction: str = "", pos: str = "", neg: str = "") -> None:
-    page.get_by_test_id("rule-id-input").fill(rule_id)
-    page.get_by_test_id("rule-type-select").select_option(rule_type)
-    page.get_by_test_id("rule-category-input").fill(category)
-    if rule_type in ("keyword", "context"):
-        page.get_by_test_id("rule-values-input").fill(values)
-    elif rule_type == "regex":
-        page.get_by_test_id("rule-pattern-input").fill(pattern)
-    elif rule_type == "semantic":
-        page.get_by_test_id("rule-instruction-input").fill(instruction)
-        if pos:
-            page.get_by_test_id("rule-positive-input").fill(pos)
-        if neg:
-            page.get_by_test_id("rule-negative-input").fill(neg)
-    page.get_by_test_id("add-or-update-rule-btn").click()
-    page.get_by_test_id(f"custom-rule-item-{rule_id}").wait_for(state="visible", timeout=5000)
-
-
 def main() -> int:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     api_port = pick_free_port()
     llm_port = pick_free_port()
     base_url = f"http://127.0.0.1:{api_port}"
 
-    with tempfile.TemporaryDirectory(prefix="tb_text_masking_e2e_") as tmp_dir:
-        db_path = Path(tmp_dir) / "e2e_toolbox.sqlite"
+    with tempfile.TemporaryDirectory(prefix="tb_phase3_e2e_") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        db_path = tmp_root / "e2e_phase3.sqlite"
         env = os.environ.copy()
         env["TOOLBOX_AUTH_SECRET"] = secrets.token_hex(32)
         env["PAIRDROP_ASSERTION_SECRET"] = secrets.token_hex(32)
@@ -112,7 +104,7 @@ def main() -> int:
             env=env,
         )
 
-        report: dict = {"base_url": base_url, "checks": {}}
+        report: dict = {"base_url": base_url, "screenshots": [], "checks": {}}
         try:
             wait_http_ready(f"{base_url}/api/health")
             wait_http_ready(f"http://127.0.0.1:{llm_port}/v1/health")
@@ -122,230 +114,516 @@ def main() -> int:
                     executable_path=find_browser_executable(),
                     headless=True,
                 )
-                context = browser.new_context(viewport={"width": 1440, "height": 1020})
+                context = browser.new_context(viewport={"width": 1440, "height": 960})
                 page = context.new_page()
 
-                # 1) Login as User 1 via real SSO dev-login UI
+                def snap(filename: str) -> None:
+                    out = ARTIFACTS_DIR / filename
+                    page.screenshot(path=str(out), full_page=False)
+                    report["screenshots"].append(str(out.relative_to(ROOT)).replace("\\", "/"))
+
+                # =============================================================
+                # 1. Login & ToolBox Home + Full-Width Tone & Manner Check
+                # =============================================================
                 page.goto(f"{base_url}/login", wait_until="networkidle")
                 page.get_by_role("button", name="User 1").click()
                 page.wait_for_url(f"{base_url}/")
 
-                # Verify AI Text Masking appears on ToolBox Home & navigate into `/tools/text-masking`
-                card_heading = page.get_by_role("heading", name="AI Text Masking")
-                card_heading.wait_for(state="visible", timeout=5000)
-                page.screenshot(path=str(ARTIFACTS_DIR / "01_home_with_text_masking.png"), full_page=True)
-                report["checks"]["home_catalog_card"] = True
+                page.get_by_role("heading", name="AI Text Masking").wait_for(state="visible", timeout=5000)
+                snap("01_toolbox_home_phase3.png")
 
                 page.locator("header nav").get_by_role("link", name="AI Text Masking").click()
                 page.wait_for_url(f"{base_url}/tools/text-masking")
+                shell = page.get_by_test_id("text-masking-shell")
+                shell.wait_for(state="visible", timeout=5000)
 
-                # 2) Select all 4 synthetic semiconductor presets & open Policy Editor
-                page.get_by_test_id("select-all-presets-btn").click()
-                page.get_by_test_id("toggle-policy-editor-btn").click()
-                page.get_by_test_id("policy-rule-editor").wait_for(state="visible")
+                shell_box = shell.bounding_box()
+                assert shell_box is not None and shell_box["width"] >= 1320, f"Expected full-width >=1320px, got {shell_box}"
+                report["checks"]["full_width_and_tone"] = {"shell_width_px": round(shell_box["width"], 1)}
 
-                # Add 1 custom rule of EACH of the 4 rule types (`keyword`, `regex`, `context`, `semantic`)
-                add_custom_rule_in_ui(
-                    page,
-                    rule_id="custom.semi.fabline",
-                    rule_type="keyword",
-                    category="equipment_id",
-                    values="FAB-DEMO-LINE7, CHM-ETCH-77",
-                )
-                add_custom_rule_in_ui(
-                    page,
-                    rule_id="custom.semi.waferlot",
-                    rule_type="regex",
-                    category="project_id",
-                    pattern=r"\bWFR-LOT-[0-9]{4}\b",
-                )
-                add_custom_rule_in_ui(
-                    page,
-                    rule_id="custom.semi.chamber_ctx",
-                    rule_type="context",
-                    category="process_parameter",
-                    values="챔버압력조건:",
-                )
-                add_custom_rule_in_ui(
-                    page,
-                    rule_id="custom.semi.excursion_sem",
-                    rule_type="semantic",
-                    category="yield_metric",
-                    instruction="Select nonpublic lot yield percentage excursions; do not select textbook definitions.",
-                    pos="데모 라인 수율이 84.7%로 하락",
-                    neg="수율이란 양품 비율을 의미합니다.",
-                )
+                # Test collapsible left sidebar toggle
+                page.get_by_test_id("toggle-sidebar-btn").click()
+                assert page.locator(".tm-workspace.sidebar-collapsed").count() == 1
+                page.get_by_test_id("toggle-sidebar-btn").click()
+                assert page.locator(".tm-workspace.sidebar-collapsed").count() == 0
 
-                # Save as Personal Default Policy (v1)
-                page.get_by_test_id("save-policy-title-input").fill("내 반도체 가상 공정 보안 정책")
-                page.get_by_test_id("save-policy-desc-input").fill("가상 장비·레시피·수율·로드맵 4종 규칙 통합")
-                page.get_by_test_id("save-policy-default-checkbox").check()
-                page.get_by_test_id("save-new-policy-btn").click()
-                page.get_by_test_id("policy-status-alert").wait_for(state="visible")
-                assert "v1" in page.get_by_test_id("saved-policies-list").inner_text()
+                # Test policy search & multi-selection
+                page.get_by_test_id("sidebar-policy-search").fill("금융")
+                page.get_by_test_id("preset-checkbox-preset.biz-finance-proof").check()
+                page.get_by_test_id("sidebar-policy-search").fill("")
+                page.get_by_test_id("select-all-semi-presets-btn").click()
+                # Ensure all semiconductor presets are checked (if toggle unchecked some, ensure checked)
+                if not page.get_by_test_id("preset-checkbox-preset.semi-project-equip").is_checked():
+                    page.get_by_test_id("select-all-semi-presets-btn").click()
+                report["checks"]["sidebar_collapse_search_multiselect"] = True
 
-                # Update the saved policy -> verify version increments to v2
-                page.get_by_test_id("save-policy-title-input").fill("내 반도체 가상 공정 보안 정책 (v2)")
-                page.get_by_test_id("update-existing-policy-btn").click()
-                page.wait_for_timeout(300)
-                saved_list_text = page.get_by_test_id("saved-policies-list").inner_text()
-                assert "내 반도체 가상 공정 보안 정책 (v2)" in saved_list_text
-                assert "v2" in saved_list_text
-
-                # Create a temporary 2nd policy and test Delete
-                page.get_by_test_id("save-policy-title-input").fill("임시 삭제 검증용 정책")
-                page.get_by_test_id("save-policy-default-checkbox").uncheck()
-                page.get_by_test_id("save-new-policy-btn").click()
-                page.wait_for_timeout(300)
-                assert "임시 삭제 검증용 정책" in page.get_by_test_id("saved-policies-list").inner_text()
-
-                # Click delete on the temporary policy card
-                temp_card = page.locator('[data-testid^="saved-policy-card-"]', has_text="임시 삭제 검증용 정책")
-                temp_card.get_by_role("button", name="삭제").click()
-                page.wait_for_timeout(300)
-                assert "임시 삭제 검증용 정책" not in page.get_by_test_id("saved-policies-list").inner_text()
-
-                # Reload the v2 policy back into active composition & preview resolved frozen schema JSON
-                v2_card = page.locator('[data-testid^="saved-policy-card-"]', has_text="내 반도체 가상 공정 보안 정책 (v2)")
-                v2_card.get_by_role("button", name="편집 불러오기").click()
-                page.get_by_test_id("preview-resolved-policy-btn").click()
-                preview_el = page.get_by_test_id("resolved-policy-preview")
-                preview_el.wait_for(state="visible")
-                assert '"version": "1.0"' in preview_el.locator("textarea").input_value()
-                page.evaluate("window.scrollTo(0, 0)")
-                page.screenshot(path=str(ARTIFACTS_DIR / "02_policy_crud_and_composition.png"), full_page=True)
-                report["checks"]["policy_crud_and_schema_preview"] = True
-
-                # Verify SQLite DB persistence directly on disk!
-                conn = sqlite3.connect(str(db_path))
-                db_rows = conn.execute(
-                    "SELECT id, owner_id, title, is_default, version FROM toolbox_masking_policies"
-                ).fetchall()
-                conn.close()
-                assert len(db_rows) == 1
-                saved_policy_id = db_rows[0][0]
-                assert db_rows[0][1] == "user1"
-                assert db_rows[0][2] == "내 반도체 가상 공정 보안 정책 (v2)"
-                assert db_rows[0][3] == 1
-                assert db_rows[0][4] == 2
-                report["checks"]["sqlite_policy_persistence"] = {
-                    "count": 1,
-                    "policy_id": saved_policy_id,
-                    "version": 2,
-                }
-
-                # 3) Run Hybrid Text Masking exercising Keyword, Regex, Context, and Semantic rules simultaneously
-                synthetic_input = "\n".join(
+                # =============================================================
+                # 2. 2-Pane Split, Direct Highlight Click, Operators, Sensitivity, Undo/Redo
+                # =============================================================
+                synthetic_doc = "\n".join(
                     [
-                        "🚀 [가상 반도체 엔지니어링 리포트 — Synthetic Verification]",
-                        "작성자: 홍길동 수석연구원 (사번 EMP-2026-0412 / 이메일 user1@example.com / 010-1234-5678)",
-                        "라인 및 LOT: FAB-DEMO-LINE7 / WFR-LOT-7721 / PROJECT-ALPHA / 설비 EQP-EUV-09-CH2",
-                        "챔버압력조건: Ar/CF4 140/30 sccm, 38 mTorr, RF 450W (RCP-ET24-905A)",
-                        "데모 라인 수율이 84.7%로 하락 (결함 코드 DEF-BRIDGE-04 분석 중)",
-                        "로드맵 메모: CUST-ORION-LABS 차세대 샘플 2027-Q4 검증 일정",
-                        "일반 정의: 수율(Yield)이란 웨이퍼 상 전체 다이 중 정상 동작 다이의 비율을 뜻합니다.",
-                        "수동검증토큰: MANUAL-CHECK-TOKEN-01 🧪",
+                        "[가상 반도체 공정·보안 통합 점검 보고서]",
+                        "작성자: 김도윤 수석연구원 / 공동검토: 김도윤 수석연구원",
+                        "주민등록번호: 880412-1428312 / 사번: EMP-204819",
+                        "연락처: 010-3842-7195 / 이메일: doyun.kim@synthcorp.example",
+                        "대상 과제: PROJECT-ALPHA / 투입 Lot: LOT-2611-A048 / 재확인: PROJECT-ALPHA",
+                        "챔버 공정조건 Recipe: 485C, 15mTorr, CF4/Ar 45/120 sccm (RCP-EUV4-402A)",
+                        "Prime Yield: 91.8% (결함 코드 DEF-BRIDGE-04)",
+                        "일반 교과서 문장: 수율이란 전체 웨이퍼 다이 중 정상 다이 비율이며 release version 2.4.10.1 환경에서 집계함.",
+                        "수동마스킹대상: CUSTOM-INTERNAL-NOTE-77",
                     ]
                 )
-                page.get_by_test_id("text-masking-input").fill(synthetic_input)
+                input_ta = page.get_by_test_id("text-masking-input")
+                input_ta.fill(synthetic_doc)
+
+                # Run masking with Category Label operator first
+                page.get_by_test_id("operator-btn-category_label").click()
                 page.get_by_test_id("run-text-masking-btn").click()
 
                 status_badge = page.get_by_test_id("masking-result-status")
                 status_badge.wait_for(state="visible", timeout=10000)
-                assert "completed" in status_badge.inner_text()
+                hl_box_el = page.get_by_test_id("highlight-preview-box")
+                hl_box_el.wait_for(state="visible")
 
-                output_val = page.get_by_test_id("text-masking-output").input_value()
-                for must_be_masked in (
-                    "user1@example.com",
-                    "010-1234-5678",
-                    "FAB-DEMO-LINE7",
-                    "WFR-LOT-7721",
-                    "PROJECT-ALPHA",
-                    "EQP-EUV-09-CH2",
-                    "140/30 sccm",
-                    "홍길동",
-                    "EMP-2026-0412",
-                    "84.7%",
-                    "DEF-BRIDGE-04",
-                    "CUST-ORION-LABS",
-                    "2027-Q4",
-                ):
-                    assert must_be_masked not in output_val, f"Expected {must_be_masked} to be masked!"
+                # Verify 2-pane horizontal split geometry
+                in_rect = input_ta.bounding_box()
+                out_rect = hl_box_el.bounding_box()
+                assert in_rect is not None and out_rect is not None
+                assert in_rect["x"] < out_rect["x"], f"Expected 2-pane horizontal split, got {in_rect} vs {out_rect}"
+                snap("02_fullwidth_workspace_highlight_review.png")
 
-                # Generic textbook definition must NOT be masked
-                assert "수율(Yield)이란 웨이퍼 상 전체 다이 중 정상 동작 다이의 비율을 뜻합니다." in output_val
+                # Verify highlighted tokens exist and benign version `2.4.10.1` was NOT falsely masked
+                hl_text_initial = hl_box_el.inner_text()
+                assert "880412-1428312" not in hl_text_initial
+                assert "010-3842-7195" not in hl_text_initial
+                assert "PROJECT-ALPHA" not in hl_text_initial
+                assert "release version 2.4.10.1" in hl_text_initial
 
-                # Verify both deterministic Rule and Semantic LLM badges appear in the review table
-                det_list_text = page.get_by_test_id("detections-list").inner_text()
-                assert "결정론 Rule" in det_list_text
-                assert "Semantic LLM" in det_list_text
+                # Click first hit token directly in Right Result Editor to toggle OFF -> Undo -> Redo!
+                first_hit = page.locator('[data-testid^="hit-span-"]').first
+                first_hit_id = first_hit.get_attribute("data-testid")
+                assert "masked" in (first_hit.get_attribute("class") or "")
+                first_hit.click()
+                assert "unmasked" in (page.get_by_test_id(first_hit_id).get_attribute("class") or "")
 
-                # Verify Copy button is disabled BEFORE checking human review confirmation
+                # Undo restores `masked`, Redo returns `unmasked`, Undo again keeps `masked`!
+                page.get_by_test_id("undo-masking-btn").click()
+                assert "masked" in (page.get_by_test_id(first_hit_id).get_attribute("class") or "")
+                page.get_by_test_id("redo-masking-btn").click()
+                assert "unmasked" in (page.get_by_test_id(first_hit_id).get_attribute("class") or "")
+                page.get_by_test_id("undo-masking-btn").click()
+                assert "masked" in (page.get_by_test_id(first_hit_id).get_attribute("class") or "")
+
+                # Add manual phrase ("동일 값 전체 마스킹")
+                page.get_by_test_id("manual-phrase-input").fill("CUSTOM-INTERNAL-NOTE-77")
+                page.get_by_test_id("add-manual-phrase-btn").click()
+                assert "CUSTOM-INTERNAL-NOTE-77" not in hl_box_el.inner_text()
+
+                # Switch Operators: Asterisk (`별표`) & Pseudonym (`가명`)
+                page.get_by_test_id("operator-btn-asterisk").click()
+                page.get_by_test_id("right-mode-direct").click()
+                asterisk_out = page.get_by_test_id("text-masking-output").input_value()
+                assert "******" in asterisk_out and "880412-1428312" not in asterisk_out
+
+                # Run Pseudonym mode via backend to verify consistent entity pseudonymization (`김도윤` x2, `PROJECT-ALPHA` x2)
+                page.get_by_test_id("operator-btn-pseudonym").click()
+                page.get_by_test_id("run-text-masking-btn").click()
+                page.wait_for_timeout(400)
+                page.get_by_test_id("right-mode-direct").click()
+                pseudo_out = page.get_by_test_id("text-masking-output").input_value()
+                assert "김도윤" not in pseudo_out and "PROJECT-ALPHA" not in pseudo_out
+                # Verify consistent pseudonym on line 2 (`작성자: X 수석연구원 / 공동검토: X 수석연구원`)
+                line2 = pseudo_out.splitlines()[1]
+                left_part, right_part = line2.split(" / ")
+                alias_left = left_part.replace("작성자:", "").replace("수석연구원", "").strip()
+                alias_right = right_part.replace("공동검토:", "").replace("수석연구원", "").strip()
+                assert alias_left and alias_left == alias_right, f"Expected consistent pseudonym, got {line2}"
+
+                # Verify Human Review Gate & Automatic Invalidation on Setting Change
                 copy_btn = page.get_by_test_id("copy-masked-btn")
                 assert copy_btn.is_disabled()
-
-                # Add a manual redaction phrase & verify output updates immediately
-                page.get_by_test_id("manual-phrase-input").fill("MANUAL-CHECK-TOKEN-01")
-                page.get_by_test_id("add-manual-phrase-btn").click()
-                updated_output = page.get_by_test_id("text-masking-output").input_value()
-                assert "MANUAL-CHECK-TOKEN-01" not in updated_output
-                assert "[MASKED:MANUAL_REDACTION]" in updated_output
-
-                # Complete Human Review gate -> Copy button becomes enabled
                 page.get_by_test_id("human-review-checkbox").check()
                 assert copy_btn.is_enabled()
-                assert "🚀 [가상 반도체 엔지니어링 리포트 — Synthetic Verification]" in updated_output
-                page.evaluate("window.scrollTo(0, 0)")
-                page.screenshot(path=str(ARTIFACTS_DIR / "03_hybrid_masking_completed_review.png"), full_page=True)
-                report["checks"]["hybrid_masking_all_4_rules_and_review_gate"] = True
 
-                # Extract User 1's auth token from browser localStorage to verify live Agent Skill CLI against same server!
-                u1_token = page.evaluate("() => window.localStorage.getItem('tb.token')")
-                assert u1_token
+                # Lower sensitivity slider to 0 via real browser Home key -> review checkbox MUST auto-invalidate & mandatory RRN/Phone MUST still be masked!
+                slider = page.get_by_test_id("sensitivity-slider")
+                slider.focus()
+                page.keyboard.press("Home")
+                assert "기준 0" in page.get_by_test_id("sensitivity-value-badge").inner_text()
+                assert not page.get_by_test_id("human-review-checkbox").is_checked()
+                assert copy_btn.is_disabled()
+                page.get_by_test_id("run-text-masking-btn").click()
+                page.wait_for_timeout(400)
+                page.get_by_test_id("right-mode-direct").click()
+                low_sens_out = page.get_by_test_id("text-masking-output").input_value()
+                assert "880412-1428312" not in low_sens_out, "Mandatory RRN must NEVER be disabled at sensitivity=0!"
+                assert "010-3842-7195" not in low_sens_out, "Mandatory Mobile Phone must NEVER be disabled at sensitivity=0!"
+                # Restore sensitivity to 65 & Category Label
+                slider.evaluate(
+                    """el => {
+                        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                        setter.call(el, '65');
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                    }"""
+                )
+                assert "기준 65" in page.get_by_test_id("sensitivity-value-badge").inner_text()
+                page.get_by_test_id("operator-btn-category_label").click()
+                report["checks"]["highlight_click_operators_sensitivity_undo_redo"] = True
 
-                # 4) Switch SSO persona in header to `User 2` -> verify per-user policy isolation in browser!
-                page.get_by_label("SSO 테스트 계정 전환").select_option("user2")
-                page.get_by_test_id("empty-saved-policies").wait_for(state="visible", timeout=5000)
-                assert "내 반도체 가상 공정 보안 정책" not in page.content()
-                page.evaluate("window.scrollTo(0, 0)")
-                page.screenshot(path=str(ARTIFACTS_DIR / "04_user2_tenant_isolation.png"), full_page=True)
-                report["checks"]["browser_user2_tenant_isolation"] = True
+                # =============================================================
+                # 3. Tabular (CSV) UX: Sensitive Column Recommendation, Column Drop & Formula Sanitization
+                # =============================================================
+                csv_sample = "\n".join(
+                    [
+                        "emp_id,full_name,rrn,lot_id,note",
+                        "EMP-204819,Kim Doyun,880412-1428312,LOT-2611-A048,=HYPERLINK(\"http://evil.example\")",
+                        "EMP-319042,Lee Seojun,931125-2184710,LOT-2611-B192,Normal wafer inspection ok",
+                    ]
+                )
+                page.get_by_test_id("center-mode-text").click()
+                page.get_by_test_id("text-masking-input").fill(csv_sample)
+                page.get_by_test_id("center-mode-table").click()
+
+                tbl_pane = page.get_by_test_id("tabular-masking-pane")
+                tbl_pane.wait_for(state="visible", timeout=6000)
+                assert "추천:" in tbl_pane.inner_text()
+
+                # Drop `rrn` column completely and full-mask `full_name`
+                page.get_by_test_id("table-col-drop-rrn").check()
+                page.get_by_test_id("table-col-maskall-full_name").check()
+                snap("03_tabular_csv_masking_mode.png")
+                with page.expect_response("**/api/text-masking/apply-table"):
+                    page.get_by_test_id("table-apply-masking-btn").click()
+                page.wait_for_timeout(150)
+
+                out_csv = page.get_by_test_id("text-masking-output").input_value()
+                assert "rrn" not in out_csv.splitlines()[0]
+                assert "880412-1428312" not in out_csv
+                assert "Kim Doyun" not in out_csv
+                assert "'=HYPERLINK" in out_csv, f"Expected formula neutralization in CSV: {out_csv}"
+                report["checks"]["tabular_csv_column_drop_and_formula_guard"] = True
+
+                # =============================================================
+                # 4. Masking Recipe Save & Reuse in UI
+                # =============================================================
+                page.get_by_test_id("open-save-recipe-btn").click()
+                page.get_by_test_id("save-recipe-modal").wait_for(state="visible")
+                page.get_by_test_id("recipe-title-input").fill("MES 일일 CSV 비식별화 Recipe")
+                page.get_by_test_id("recipe-desc-input").fill("주민번호 컬럼 삭제 및 기본 라벨 치환")
+                with page.expect_response("**/api/masking-policies/recipes"):
+                    page.get_by_test_id("confirm-save-recipe-btn").click()
+                page.get_by_test_id("save-recipe-modal").wait_for(state="hidden", timeout=5000)
+
+                # Change operator to asterisk, then re-select saved recipe and verify operator restores to category_label!
+                page.get_by_test_id("operator-btn-asterisk").click()
+                rec_options = page.get_by_test_id("recipe-select").locator("option").all_inner_texts()
+                assert any("MES 일일 CSV 비식별화 Recipe" in t for t in rec_options)
+                rec_val = (
+                    page.get_by_test_id("recipe-select")
+                    .locator("option", has_text="MES 일일 CSV 비식별화 Recipe")
+                    .get_attribute("value")
+                )
+                page.get_by_test_id("recipe-select").select_option("")
+                page.get_by_test_id("recipe-select").select_option(rec_val)
+                assert "active" in (page.get_by_test_id("operator-btn-category_label").get_attribute("class") or "")
+                report["checks"]["recipe_save_and_reuse"] = {"recipe_id": rec_val}
+
+                # =============================================================
+                # 5. Shared Policy Manager + 7-Mode Rule Builder + Version Diff & Restore
+                # =============================================================
+                page.get_by_test_id("tab-policies").click()
+                page.get_by_test_id("policy-manager-view").wait_for(state="visible")
+
+                # Open 7-Mode Rule Builder & infer deterministic Regex from positive/negative examples
+                page.get_by_test_id("pm-open-rule-builder-btn").click()
+                rb_modal = page.get_by_test_id("rule-builder-modal")
+                rb_modal.wait_for(state="visible")
+                page.get_by_test_id("rb-mode-examples").click()
+                page.get_by_test_id("rb-category-input").fill("wafer_lot_custom")
+                page.get_by_test_id("rb-positive-examples").fill("WFR-LOT-7721\nWFR-LOT-8840\nWFR-LOT-9102")
+                page.get_by_test_id("rb-negative-examples").fill("일반 문서 번호\nWFR-SAMPLE")
+                page.get_by_test_id("rb-infer-btn").click()
+
+                page.get_by_test_id("rb-eval-summary").wait_for(state="visible", timeout=5000)
+                assert "ReDoS 안전" in page.get_by_test_id("rb-eval-summary").inner_text()
+                assert "부정 오탐 0건" in page.get_by_test_id("rb-eval-summary").inner_text()
+                page.get_by_test_id("rb-candidate-regex").click()
+                snap("04_rule_builder_example_regex_inference.png")
+                page.get_by_test_id("rb-approve-rule-btn").click()
+
+                # Save Policy v1 (marked as Personal Default)
+                page.get_by_test_id("pm-title-input").fill("반도체 웨이퍼 커스텀 정책")
+                page.get_by_test_id("pm-desc-input").fill("Rule Builder 예시 추론 정규식 포함")
+                page.get_by_test_id("pm-default-checkbox").check()
+                page.get_by_test_id("pm-save-policy-btn").click()
+                page.get_by_test_id("pm-status-alert").wait_for(state="visible")
+
+                # Add a 2nd rule via Keyword mode & save as Policy v2
+                page.get_by_test_id("pm-open-rule-builder-btn").click()
+                page.get_by_test_id("rb-mode-keyword").click()
+                page.get_by_test_id("rb-category-input").fill("secret_codename")
+                page.get_by_test_id("rb-keyword-values-input").fill("CODENAME-ZEUS-X9, CODENAME-HERA-V2")
+                page.get_by_test_id("rb-test-direct-btn").click()
+                page.get_by_test_id("rb-eval-summary").wait_for(state="visible")
+                page.get_by_test_id("rb-approve-rule-btn").click()
+
+                page.get_by_test_id("pm-change-note-input").fill("프로젝트 코드네임 사전 규칙 추가")
+                with page.expect_response("**/versions"):
+                    page.get_by_test_id("pm-save-policy-btn").click()
+                page.wait_for_timeout(150)
+                ver_hist = page.get_by_test_id("pm-version-history")
+                ver_hist.wait_for(state="visible")
+                assert "v2" in ver_hist.inner_text() and "v1" in ver_hist.inner_text()
+
+                # Compare v1 -> v2 Diff & Preview v1.0 Frozen Wire Schema Composition
+                page.get_by_test_id("pm-diff-version-1").click()
+                diff_box = page.get_by_test_id("pm-version-diff-box")
+                diff_box.wait_for(state="visible")
+                assert "추가된 규칙 1개" in diff_box.inner_text()
+
+                page.get_by_test_id("pm-preview-composition-btn").click()
+                prev_panel = page.get_by_test_id("pm-resolved-preview")
+                prev_panel.wait_for(state="visible")
+                resolved_json_str = prev_panel.locator("textarea").input_value()
+                validated_v1 = Policy.model_validate(json.loads(resolved_json_str))
+                assert validated_v1.version == "1.0" and len(validated_v1.rules) <= 50
+                snap("05_policy_manager_versions_and_diff.png")
+
+                # Restore v1 -> creates v3 with 1 rule!
+                with page.expect_response("**/restore"):
+                    page.get_by_test_id("pm-restore-version-1").click()
+                page.wait_for_timeout(250)
+                assert "v3" in page.get_by_test_id("pm-version-history").inner_text()
+                assert "사용자 정의 규칙 (1개)" in page.get_by_test_id("policy-manager-view").inner_text()
+                report["checks"]["policy_manager_rule_builder_version_diff_restore"] = True
+
+                # =============================================================
+                # 6. Adaptive Learning: Explicit Feedback (Zero Raw PII in DB) -> Approve -> Rollback
+                # =============================================================
+                page.get_by_test_id("tab-learning").click()
+                learn_view = page.get_by_test_id("learning-manager-view")
+                learn_view.wait_for(state="visible")
+
+                raw_secret_probe = "CHIP-QUANTUM-7391"
+                page.get_by_test_id("lf-type-select").select_option("false_negative")
+                page.get_by_test_id("lf-category-input").fill("project_id")
+                page.get_by_test_id("lf-token-input").fill(raw_secret_probe)
+                page.get_by_test_id("lf-prefix-input").fill("차세대칩코드")
+                page.get_by_test_id("lf-submit-feedback-btn").click()
+
+                page.get_by_test_id("learning-status-alert").wait_for(state="visible", timeout=5000)
+
+                # CRITICAL PRIVACY CHECK: Inspect SQLite database directly on disk to prove `CHIP-QUANTUM-7391` is NEVER stored!
+                conn = sqlite3.connect(str(db_path))
+                fb_dump = json.dumps(conn.execute("SELECT * FROM toolbox_masking_feedback").fetchall(), ensure_ascii=False)
+                cand_dump = json.dumps(
+                    conn.execute("SELECT * FROM toolbox_masking_rule_candidates").fetchall(), ensure_ascii=False
+                )
+                pol_row = conn.execute("SELECT id, version FROM toolbox_masking_policies WHERE owner_id = 'user1'").fetchone()
+                conn.close()
+                assert raw_secret_probe not in fb_dump, "PRIVACY VIOLATION: Raw token leaked into feedback table!"
+                assert raw_secret_probe not in cand_dump, "PRIVACY VIOLATION: Raw token leaked into candidate table!"
+                assert "[UPPER:4]-[UPPER:7]-[DIGIT:4]" in fb_dump
+                assert pol_row is not None
+                saved_policy_id = pol_row[0]
+
+                # Approve candidate -> Policy increments to v4 -> Rollback candidate -> Policy restores to v5!
+                approve_btn = page.locator('[data-testid^="lf-approve-"]').first
+                with page.expect_response("**/learning/candidates/**/review"):
+                    approve_btn.click()
+                page.wait_for_timeout(250)
+                assert "적용됨 (v4)" in page.get_by_test_id("lf-candidates-list").inner_text()
+                snap("06_adaptive_learning_approved.png")
+
+                rollback_btn = page.locator('[data-testid^="lf-rollback-"]').first
+                with page.expect_response("**/rollback"):
+                    rollback_btn.click()
+                page.wait_for_timeout(250)
+                assert "롤백됨" in page.get_by_test_id("lf-candidates-list").inner_text()
+                report["checks"]["adaptive_learning_zero_raw_pii_approve_rollback"] = True
+
+                # =============================================================
+                # 7. Live Agent Skill CLI (`mask_text.py`): Signed Bundle + Inspect/Plan/Execute/Verify + Legacy Mode
+                # =============================================================
+                cookies = context.cookies()
+                user1_token = next(c["value"] for c in cookies if c["name"] == "tb_session")
+                cli_env = env.copy()
+                cli_env["TOOLBOX_BASE_URL"] = base_url
+                cli_env["TOOLBOX_API_TOKEN"] = user1_token
+                cli_script = str(ROOT / "tool-box-ad" / "skills" / "text-masking" / "mask_text.py")
+
+                # 7a) Export signed Policy Bundle via CLI & validate integrity
+                bundle_path = tmp_root / "approved_bundle.json"
+                p_exp = subprocess.run(
+                    [sys.executable, cli_script, "policy-export", str(bundle_path), "--policy-id", saved_policy_id],
+                    cwd=str(ROOT),
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
+                )
+                bundle_json = json.loads(bundle_path.read_text(encoding="utf-8"))
+                assert bundle_json["schema_version"] == "policy-bundle/1.0"
+                ok_bundle, bundle_reason = verify_policy_bundle_integrity(bundle_json)
+                assert ok_bundle is True, bundle_reason
+                assert "POLICY_BUNDLE_EXPORTED" in p_exp.stdout
+
+                # 7b) Local Streaming `inspect` -> `plan` -> `execute` (with offline `--bundle` & `--manifest`) -> `verify`
+                cli_in = tmp_root / "local_mes_batch.csv"
+                cli_out = tmp_root / "local_mes_batch.masked.csv"
+                cli_plan = tmp_root / "plan.json"
+                cli_manifest = tmp_root / "manifest.json"
+                cli_in.write_text(
+                    "emp_id,operator_name,phone,email,lot_id\n"
+                    "EMP-204819,홍길동,010-3842-7195,doyun.kim@synthcorp.example,WFR-LOT-7721\n",
+                    encoding="utf-8",
+                )
+                subprocess.run(
+                    [sys.executable, cli_script, "inspect", str(cli_in), "--bundle", str(bundle_path)],
+                    cwd=str(ROOT),
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
+                )
+                subprocess.run(
+                    [
+                        sys.executable,
+                        cli_script,
+                        "plan",
+                        str(cli_in),
+                        str(cli_plan),
+                        "--bundle",
+                        str(bundle_path),
+                        "--drop-column",
+                        "phone",
+                    ],
+                    cwd=str(ROOT),
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
+                )
+                subprocess.run(
+                    [
+                        sys.executable,
+                        cli_script,
+                        "execute",
+                        str(cli_in),
+                        str(cli_out),
+                        "--plan",
+                        str(cli_plan),
+                        "--bundle",
+                        str(bundle_path),
+                        "--manifest",
+                        str(cli_manifest),
+                        "--reviewed",
+                    ],
+                    cwd=str(ROOT),
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
+                )
+                subprocess.run(
+                    [
+                        sys.executable,
+                        cli_script,
+                        "verify",
+                        str(cli_out),
+                        "--bundle",
+                        str(bundle_path),
+                        "--drop-column",
+                        "phone",
+                    ],
+                    cwd=str(ROOT),
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
+                )
+                manifest_data = json.loads(cli_manifest.read_text(encoding="utf-8"))
+                assert manifest_data["verified_clean"] is True
+                masked_csv_disk = cli_out.read_text(encoding="utf-8")
+                assert "010-3842-7195" not in masked_csv_disk
+                assert "doyun.kim@synthcorp.example" not in masked_csv_disk
+                assert "WFR-LOT-7721" not in masked_csv_disk  # Caught by User 1's Rule Builder inferred regex!
+
+                # 7c) Legacy positional CLI compatibility (`mask_text.py <in> <out> --reviewed`)
+                leg_in = tmp_root / "legacy.txt"
+                leg_out = tmp_root / "legacy_out.txt"
+                leg_in.write_text("담당자 연락처 010-1234-5678 / 웨이퍼 WFR-LOT-8840", encoding="utf-8")
+                subprocess.run(
+                    [sys.executable, cli_script, str(leg_in), str(leg_out), "--policy-id", saved_policy_id, "--reviewed"],
+                    cwd=str(ROOT),
+                    env=cli_env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=True,
+                )
+                assert "010-1234-5678" not in leg_out.read_text(encoding="utf-8")
+                assert "WFR-LOT-8840" not in leg_out.read_text(encoding="utf-8")
+                report["checks"]["agent_cli_bundle_streaming_and_legacy"] = True
+
+                # =============================================================
+                # 8. Image Masking v1.0 Contract Regression & Existing ToolBox Tools Regression
+                # =============================================================
+                opt_check = page.evaluate(
+                    """async () => {
+                        const r1 = await fetch('/api/masking-policies/options', { credentials: 'include' });
+                        const d1 = await r1.json();
+                        const r2 = await fetch('/api/tools', { credentials: 'include' });
+                        const d2 = await r2.json();
+                        const opts = (d1.data && (d1.data.policies || d1.data.options)) || d1.policies || [];
+                        const tools = Array.isArray(d2.data) ? d2.data : ((d2.data && d2.data.tools) || d2.tools || []);
+                        return { optStatus: r1.status, options: opts, toolIds: tools.map(t => t.tool_id || t.id) };
+                    }"""
+                )
+                assert opt_check["optStatus"] == 200
+                assert any(saved_policy_id in o["id"] for o in opt_check["options"])
+                for opt_item in opt_check["options"]:
+                    v1_pol = Policy.model_validate(opt_item["value"])
+                    assert v1_pol.version == "1.0" and len(v1_pol.rules) <= 50
+                for expected_tool in ("pdf-write", "cyberchef", "floating-drop", "text-masking"):
+                    assert expected_tool in opt_check["toolIds"], f"Missing tool {expected_tool}"
+
+                # Visit CyberChef Studio & PDF Write briefly to confirm zero routing/shell regression
+                page.goto(f"{base_url}/tools/cyberchef", wait_until="domcontentloaded")
+                page.locator('iframe[title*="CyberChef"]').wait_for(state="visible", timeout=8000)
+                page.goto(f"{base_url}/tools/pdf-write", wait_until="domcontentloaded")
+                page.locator('iframe[title="PDF Write (Folio Editor)"]').wait_for(state="visible", timeout=8000)
+                report["checks"]["image_masking_options_and_three_tools_regression"] = True
+
+                # =============================================================
+                # 9. Multi-User Tenant Isolation (`User 1` -> `User 2` SSO Switch)
+                # =============================================================
+                page.goto(f"{base_url}/tools/text-masking", wait_until="networkidle")
+                page.get_by_role("button", name="로그아웃").click()
+                page.wait_for_url("**/login**")
+                page.get_by_role("button", name="User 2").click()
+                page.get_by_test_id("text-masking-shell").wait_for(state="visible", timeout=8000)
+
+                # User 2 must see 0 recipes, 0 personal policies, and HTTP 404 when probing User 1's policy ID!
+                assert "Recipe 선택 (0)" in page.get_by_test_id("recipe-select").inner_text()
+                page.get_by_test_id("tab-policies").click()
+                page.get_by_test_id("pm-empty-personal").wait_for(state="visible")
+                cross_status = page.evaluate(
+                    f"async () => (await fetch('/api/masking-policies/{saved_policy_id}', {{ credentials: 'include' }})).status"
+                )
+                assert cross_status in (403, 404), f"Expected 403/404 cross-tenant isolation, got {cross_status}"
+                snap("07_user2_tenant_isolation.png")
+                report["checks"]["multi_user_tenant_isolation"] = True
 
                 browser.close()
 
-            # 5) Run Agent Skill CLI (`mask_text.py`) against the live server using User 1's saved policy ID!
-            cli_in = Path(tmp_dir) / "cli_sample.txt"
-            cli_out = Path(tmp_dir) / "cli_masked.txt"
-            cli_in.write_text(
-                "과제 WFR-LOT-9912 / FAB-DEMO-LINE7 / 담당 홍길동 수석연구원 (user1@example.com)\n"
-                "챔버압력조건: N2 900 sccm, 25 Torr\n",
-                encoding="utf-8",
-            )
-            cli_env = os.environ.copy()
-            cli_env["TOOLBOX_BASE_URL"] = base_url
-            cli_env["TOOLBOX_API_TOKEN"] = u1_token
-            cli_res = subprocess.run(
-                [
-                    sys.executable,
-                    str(ROOT / "tool-box-ad" / "skills" / "text-masking" / "mask_text.py"),
-                    str(cli_in),
-                    str(cli_out),
-                    "--reviewed",
-                    "--policy-id",
-                    saved_policy_id,
-                ],
-                env=cli_env,
-                capture_output=True,
-                text=True,
-            )
-            assert cli_res.returncode == 0, cli_res.stderr
-            cli_masked = cli_out.read_text(encoding="utf-8")
-            for tok in ("WFR-LOT-9912", "FAB-DEMO-LINE7", "홍길동", "user1@example.com", "900 sccm"):
-                assert tok not in cli_masked
-            report["checks"]["agent_skill_cli_with_saved_db_policy"] = True
-
-            report_path = ARTIFACTS_DIR / "e2e_text_masking_report.json"
-            report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            report_out = ARTIFACTS_DIR / "e2e_text_masking_report.json"
+            report_out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
         finally:

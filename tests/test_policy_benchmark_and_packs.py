@@ -57,6 +57,8 @@ REQUIRED_10_DOMAINS = {
 
 def _load_kit_policy_model():
     kit_root = ROOT / "liteidp" / "masking-kit"
+    if not (kit_root / "app" / "models" / "image_masking.py").is_file():
+        kit_root = ROOT.parent.parent / "liteidp" / "masking-kit"
     saved = {k: v for k, v in sys.modules.items() if k == "app" or k.startswith("app.")}
     for k in list(saved.keys()):
         sys.modules.pop(k, None)

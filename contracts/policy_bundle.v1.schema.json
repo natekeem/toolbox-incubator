@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MaskingPolicyBundleV1",
+  "description": "Portable, credential-free, integrity-verified Policy Bundle exported by ToolBox Server for offline Agent CLI / Local Runtime execution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "bundle_id",
+    "policy_version",
+    "issued_at",
+    "expires_at",
+    "refresh_interval_seconds",
+    "policy_v1",
+    "policy_v2",
+    "mandatory_rule_ids",
+    "operator_defaults",
+    "integrity"
+  ],
+  "properties": {
+    "schema_version": { "const": "policy-bundle/1.0", "type": "string" },
+    "bundle_id": { "type": "string" },
+    "policy_version": { "type": "string" },
+    "issued_at": { "type": "string" },
+    "expires_at": { "type": "string" },
+    "refresh_interval_seconds": { "type": "integer", "minimum": 60 },
+    "sources": { "type": "array", "items": { "type": "string" } },
+    "mandatory_rule_ids": { "type": "array", "items": { "type": "string" } },
+    "operator_defaults": {
+      "type": "object",
+      "properties": {
+        "default_operator": { "type": "string" },
+        "category_operators": { "type": "object" }
+      }
+    },
+    "policy_v1": { "type": "object" },
+    "policy_v2": { "type": "object" },
+    "integrity": {
+      "type": "object",
+      "required": ["algorithm", "payload_sha256"],
+      "properties": {
+        "algorithm": { "type": "string", "enum": ["sha256", "hmac-sha256"] },
+        "payload_sha256": { "type": "string" },
+        "signature": { "type": "string" }
+      }
+    }
+  }
+}

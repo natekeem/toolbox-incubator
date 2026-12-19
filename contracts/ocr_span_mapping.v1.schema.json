@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OcrSpanReverseMappingContractV1",
+  "description": "Stable OCR text-to-bounding-box reverse mapping contract for Image Masking / LiteIDP.",
+  "type": "object",
+  "required": ["coordinate_system", "ocr_blocks", "regions"],
+  "properties": {
+    "coordinate_system": {
+      "const": "pixel_xyxy_exclusive",
+      "type": "string"
+    },
+    "ocr_blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["block_id", "text", "bbox"],
+        "properties": {
+          "block_id": { "type": "string" },
+          "text": { "type": "string" },
+          "bbox": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "char_boxes": {
+            "type": "array",
+            "description": "Optional per-codepoint [x1, y1, x2, y2] boxes. When omitted, proportional horizontal interpolation inside block bbox is used with padding_px.",
+            "items": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 0 },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        }
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "detection_id",
+          "category",
+          "bbox",
+          "block_ids",
+          "sources",
+          "rule_ids",
+          "mandatory"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "detection_id": { "type": "string" },
+          "category": { "type": "string" },
+          "bbox": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "block_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "block_local_spans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["block_id", "codepoint_start", "codepoint_end"],
+              "properties": {
+                "block_id": { "type": "string" },
+                "codepoint_start": { "type": "integer", "minimum": 0 },
+                "codepoint_end": { "type": "integer", "minimum": 0 }
+              }
+            }
+          },
+          "sources": { "type": "array", "items": { "type": "string" } },
+          "rule_ids": { "type": "array", "items": { "type": "string" } },
+          "confidence_type": { "type": "string" },
+          "confidence_score": { "type": ["number", "null"] },
+          "mandatory": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

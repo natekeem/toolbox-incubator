@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SharedMaskingDetectionResultV2",
+  "description": "Raw-text-free Shared Masking Core detection & verification contract shared by Text Masking, Image OCR Span Mapper, and Local Agent Runtime.",
+  "type": "object",
+  "required": [
+    "status",
+    "requires_review",
+    "automated_release_allowed",
+    "detector_version",
+    "policy_version",
+    "detection_count",
+    "detections",
+    "warnings"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["completed", "partial"]
+    },
+    "requires_review": {
+      "type": "boolean",
+      "const": true
+    },
+    "automated_release_allowed": {
+      "type": "boolean",
+      "const": false
+    },
+    "detector_version": {
+      "type": "string"
+    },
+    "policy_version": {
+      "type": "string"
+    },
+    "detection_mode": {
+      "type": "string",
+      "enum": ["fast", "balanced", "ai_precision"]
+    },
+    "engine_capabilities": {
+      "type": "object",
+      "properties": {
+        "deterministic_ready": { "type": "boolean" },
+        "ner_ready": { "type": "boolean" },
+        "ner_provider_kind": { "type": "string" },
+        "semantic_llm_ready": { "type": "boolean" },
+        "semantic_provider_kind": { "type": "string" }
+      }
+    },
+    "detection_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "detections": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/DetectionSpan" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "DetectionSpan": {
+      "type": "object",
+      "description": "Never contains the raw original sensitive substring.",
+      "required": [
+        "id",
+        "detection_id",
+        "rule_id",
+        "rule_ids",
+        "category",
+        "categories",
+        "source",
+        "sources",
+        "start",
+        "end",
+        "codepoint_start",
+        "codepoint_end",
+        "utf16_start",
+        "utf16_end",
+        "confidence_type",
+        "mandatory",
+        "requires_review",
+        "policy_version",
+        "detector_version",
+        "replacement"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "detection_id": { "type": "string" },
+        "rule_id": { "type": "string" },
+        "rule_ids": { "type": "array", "items": { "type": "string" } },
+        "category": { "type": "string" },
+        "categories": { "type": "array", "items": { "type": "string" } },
+        "source": { "type": "string" },
+        "sources": { "type": "array", "items": { "type": "string" } },
+        "start": { "type": "integer", "minimum": 0 },
+        "end": { "type": "integer", "minimum": 0 },
+        "codepoint_start": { "type": "integer", "minimum": 0 },
+        "codepoint_end": { "type": "integer", "minimum": 0 },
+        "utf16_start": { "type": "integer", "minimum": 0 },
+        "utf16_end": { "type": "integer", "minimum": 0 },
+        "length": { "type": "integer", "minimum": 1 },
+        "confidence_type": {
+          "type": "string",
+          "enum": [
+            "verified_checksum",
+            "deterministic_pattern",
+            "contextual_rule",
+            "fuzzy_match",
+            "ner_model",
+            "semantic_llm",
+            "manual"
+          ]
+        },
+        "confidence_score": {
+          "type": ["number", "null"],
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "mandatory": { "type": "boolean" },
+        "forbid_partial_or_reversible": { "type": "boolean" },
+        "requires_review": { "type": "boolean" },
+        "policy_version": { "type": "string" },
+        "detector_version": { "type": "string" },
+        "whole_segment_fallback": { "type": "boolean" },
+        "replacement": { "type": "string" }
+      }
+    }
+  }
+}

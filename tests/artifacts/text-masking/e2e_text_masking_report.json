@@ -1,15 +1,28 @@
 {
-  "base_url": "http://127.0.0.1:49297",
+  "base_url": "http://127.0.0.1:62420",
+  "screenshots": [
+    "tests/artifacts/text-masking/01_toolbox_home_phase3.png",
+    "tests/artifacts/text-masking/02_fullwidth_workspace_highlight_review.png",
+    "tests/artifacts/text-masking/03_tabular_csv_masking_mode.png",
+    "tests/artifacts/text-masking/04_rule_builder_example_regex_inference.png",
+    "tests/artifacts/text-masking/05_policy_manager_versions_and_diff.png",
+    "tests/artifacts/text-masking/06_adaptive_learning_approved.png",
+    "tests/artifacts/text-masking/07_user2_tenant_isolation.png"
+  ],
   "checks": {
-    "home_catalog_card": true,
-    "policy_crud_and_schema_preview": true,
-    "sqlite_policy_persistence": {
-      "count": 1,
-      "policy_id": "pol-52796b02a7b6",
-      "version": 2
+    "full_width_and_tone": {
+      "shell_width_px": 1440
     },
-    "hybrid_masking_all_4_rules_and_review_gate": true,
-    "browser_user2_tenant_isolation": true,
-    "agent_skill_cli_with_saved_db_policy": true
+    "sidebar_collapse_search_multiselect": true,
+    "highlight_click_operators_sensitivity_undo_redo": true,
+    "tabular_csv_column_drop_and_formula_guard": true,
+    "recipe_save_and_reuse": {
+      "recipe_id": "mrec-eb64f83d3e6b"
+    },
+    "policy_manager_rule_builder_version_diff_restore": true,
+    "adaptive_learning_zero_raw_pii_approve_rollback": true,
+    "agent_cli_bundle_streaming_and_legacy": true,
+    "image_masking_options_and_three_tools_regression": true,
+    "multi_user_tenant_isolation": true
   }
 }

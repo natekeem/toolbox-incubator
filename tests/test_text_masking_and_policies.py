@@ -28,9 +28,16 @@ from models.text_masking import SemanticSelection, TextSegment  # noqa: E402
 from services import masking_policy_service, masking_rules, text_masking_service  # noqa: E402
 
 
+def _resolve_kit_root() -> Path:
+    for cand in (ROOT / "liteidp" / "masking-kit", ROOT.parent.parent / "liteidp" / "masking-kit"):
+        if (cand / "contracts" / "policy.schema.json").is_file():
+            return cand
+    raise FileNotFoundError("liteidp/masking-kit not found")
+
+
 def _load_kit_modules():
     """Dynamically load reference `liteidp/masking-kit` modules without polluting `sys.modules['app']`."""
-    kit_root = ROOT / "liteidp" / "masking-kit"
+    kit_root = _resolve_kit_root()
     saved_app_mods = {k: v for k, v in sys.modules.items() if k == "app" or k.startswith("app.")}
     for k in list(saved_app_mods.keys()):
         sys.modules.pop(k, None)
@@ -101,8 +108,9 @@ def login_as(client: TestClient, user_id: str) -> str:
 
 def test_frozen_policy_schema_and_masking_kit_parity():
     kit_models, kit_rules = _load_kit_modules()
-    schema_path = ROOT / "liteidp" / "masking-kit" / "contracts" / "policy.schema.json"
-    example_path = ROOT / "liteidp" / "masking-kit" / "contracts" / "example-policy.json"
+    kit_root = _resolve_kit_root()
+    schema_path = kit_root / "contracts" / "policy.schema.json"
+    example_path = kit_root / "contracts" / "example-policy.json"
 
     frozen_schema = json.loads(schema_path.read_text(encoding="utf-8"))
     example_json = example_path.read_text(encoding="utf-8")

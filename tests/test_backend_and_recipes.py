@@ -59,12 +59,14 @@ def test_authenticated_static_assets_and_feature_flag_rollback(client: TestClien
     tools_body = tools_resp.json()
     assert tools_body["success"] is True
     tool_ids = [t["tool_id"] for t in tools_body["data"]["tools"]]
-    expected = ["pdf-write", "cyberchef", "floating-drop", "image-masking"]
-    assert [tool for tool in tool_ids if tool in expected] == expected
+    primary = ["pdf-write", "cyberchef", "floating-drop"]
+    for masking in ("image-masking", "text-masking"):
+        expected = [*primary, masking]
+        assert [tool for tool in tool_ids if tool in expected] == expected
     cats = {t["tool_id"]: t["category"] for t in tools_body["data"]["tools"]}
-    assert {tool: cats[tool] for tool in expected} == {
-        "pdf-write": "utility", "cyberchef": "encoding",
-        "floating-drop": "utility", "image-masking": "security",
+    assert {tool: cats[tool] for tool in (*primary, "image-masking", "text-masking")} == {
+        "pdf-write": "utility", "cyberchef": "encoding", "floating-drop": "utility",
+        "image-masking": "security", "text-masking": "security",
     }
 
     r_pdf = client.get("/tool-integrations/pdf-write/index.html")

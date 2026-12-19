@@ -1,43 +1,57 @@
 ---
 name: text-masking
-description: Mask sensitive personal and technical information in UTF-8 text files via the ToolBox AI Text Masking & Shared Security Policy API. Use only with user-approved policies and an explicit human review gate; never claim masked output is automatically safe for external release.
+description: Local streaming & server-policy-backed PII and enterprise secret de-identification runtime for TXT, LOG, CSV, TSV, JSON, JSONL, Markdown, and source code files. Supports Agent Zero-Read path passing (`inspect`, `plan`, `execute`, `verify`, `scan`, `mask`, `policy-export`, `recipe`).
 ---
 
-# AI Text Masking Skill
+# ToolBox AI Text Masking & Shared Policy Bundle Skill
 
-Use this skill to detect and mask sensitive personal data (PII/credentials) and technical information (project/equipment IDs, process recipes, yield/defect metrics, product roadmaps) through the ToolBox Backend `/api/text-masking` service.
+## 1. Security Principle: Agent Zero-Read Pattern
 
-## Security & Review Invariants
+**Agents MUST NOT read raw sensitive files directly into LLM context before masking.**
+Instead, pass the **file path** to `mask_text.py`, verify `verified_clean=true` in the Result Manifest, and read only the verified masked artifact after human review approval.
 
-1. **Zero Raw Content Exposure**: Do not print, echo, or log unmasked input text in terminal output or agent transcripts.
-2. **Mandatory Human Review Gate**:
-   - Step 1 (`--detect-only`): Run detection first to inspect detection counts, categories, matched rule IDs, offsets, and warnings without writing raw text.
-   - Step 2 (`--reviewed`): Write the masked text artifact ONLY after a human confirms review of detections and warnings.
-3. **Fail-Closed on Partial or Error**:
-   - If the API returns `status="partial"`, any `warnings` (such as `text_llm_unavailable`, `text_llm_timeout`, `semantic_detection_disabled`), a SHA-256 mismatch, or an HTTP error (`4xx`/`5xx`), the CLI halts immediately with a non-zero exit code and writes nothing.
-   - Automated masking is assistive (`requires_review=true`) and never constitutes an automatic safe-to-share clearance.
-4. **Environment Credentials Only**:
-   - `TOOLBOX_BASE_URL` (e.g., `https://toolbox.example.internal`, or `http://127.0.0.1:8000` for local loopback testing) — or full endpoint `TOOLBOX_TEXT_MASKING_URL`
-   - `TOOLBOX_API_TOKEN` (Bearer token / ToolBox API credential; never pass tokens on the command line)
-   - Optional `TOOLBOX_API_KEY_HEADER` (defaults to `Authorization` with `Bearer <token>`; set to e.g. `X-API-Key` if target environment requires raw key header)
+> **Important Security Limitation**: This CLI / Skill (or a thin MCP wrapper over it) provides local pre-processing and verification, NOT mandatory network egress DLP enforcement. Corporate egress proxies, OS controls, and human review remain required before external sharing.
 
-## Usage
+---
 
-### 1) Pre-Review Detection Summary (No Raw Text Written)
+## 2. Subcommands (Local Streaming Runtime — Large Files Never Sent to Server/LLM)
 
-```bash
-python tool-box-ad/skills/text-masking/mask_text.py input.txt report.json \
-  --detect-only \
-  --preset preset.semi-project-equip \
-  --preset preset.semi-process-recipe
+```powershell
+# 1) Export approved Policy Bundle from ToolBox Server (zero secrets included, SHA-256 verified)
+$env:TOOLBOX_BASE_URL = "http://127.0.0.1:8015"
+$env:TOOLBOX_API_TOKEN = "<USER_TOKEN>"
+python tool-box-ad/skills/text-masking/mask_text.py policy-export approved_bundle.json `
+  --preset preset.semi-project-equip --preset preset.biz-mes-equip-log
+
+# 2) Inspect format, encoding (UTF-8/BOM/CP949), headers, and sensitive column candidates
+python tool-box-ad/skills/text-masking/mask_text.py inspect raw_mes.csv `
+  --bundle approved_bundle.json --output inspect_report.json
+
+# 3) Plan local transformation (drop columns, per-column operators, formula neutralization)
+python tool-box-ad/skills/text-masking/mask_text.py plan raw_mes.csv exec_plan.json `
+  --bundle approved_bundle.json --operator pseudonym --drop-column 사번
+
+# 4) Execute streaming masking + full-output deterministic Verify + Result Manifest
+python tool-box-ad/skills/text-masking/mask_text.py execute raw_mes.csv masked_mes.csv `
+  --bundle approved_bundle.json --plan exec_plan.json --manifest manifest.json --reviewed
+
+# 5) Directory batch processing (--recursive) or Masking Recipe execution
+python tool-box-ad/skills/text-masking/mask_text.py mask ./raw_logs ./masked_logs `
+  --bundle approved_bundle.json --recursive --manifest batch_manifest.json --reviewed
+
+python tool-box-ad/skills/text-masking/mask_text.py recipe raw_mes.csv masked_mes.csv `
+  --recipe-file mes_recipe.json --bundle approved_bundle.json --manifest recipe_manifest.json --reviewed
 ```
 
-### 2) Write Masked Artifact After Human Review Confirmation
+---
 
-```bash
-python tool-box-ad/skills/text-masking/mask_text.py input.txt masked_output.txt \
-  --reviewed \
-  --preset preset.semi-project-equip \
-  --preset preset.semi-process-recipe \
-  --policy approved_policy.json
+## 3. Server API Mode (Small Interactive Notes <= 1,000,000 chars)
+
+```powershell
+python tool-box-ad/skills/text-masking/mask_text.py input.txt detect_report.json --detect-only
+python tool-box-ad/skills/text-masking/mask_text.py input.txt masked_out.txt --reviewed --operator pseudonym
 ```
+
+## 4. MCP Thin Adapter Compatibility
+
+Because `mask_text.py` exposes deterministic JSON outputs across `inspect`, `plan`, `execute`, `verify`, and `scan` taking only file paths (never raw file contents in tool arguments), an internal MCP server can wrap these exact subcommands as thin file-path tools once corporate endpoint governance is approved.

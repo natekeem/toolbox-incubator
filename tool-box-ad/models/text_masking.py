@@ -1,4 +1,4 @@
-"""Pydantic models for AI Text Masking requests, segments, and semantic detections."""
+"""Pydantic models for AI Text Masking requests, tabular processing, segments, and semantic detections."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
@@ -6,6 +6,29 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import Field
 
 from models.masking_policy import StrictPolicyModel
+
+MaskStyleLiteral = Literal[
+    "category_tag",
+    "redact_blocks",
+    "fixed_redacted",
+    "asterisk",
+    "pseudonym",
+]
+
+OperatorLiteral = Literal[
+    "asterisk",
+    "custom_char",
+    "category_label",
+    "custom_label",
+    "redact_delete",
+    "partial_mask",
+    "pseudonym",
+    "synthetic_random",
+    "hmac_token",
+    "numeric_bucket",
+    "date_generalize",
+    "column_drop",
+]
 
 
 class TextSegment(StrictPolicyModel):
@@ -26,9 +49,43 @@ class SemanticSelections(StrictPolicyModel):
 
 
 class TextMaskRequest(StrictPolicyModel):
-    text: str = Field(..., max_length=200_000)
+    text: str = Field(..., max_length=1_000_000)
     include_user_defaults: bool = True
-    preset_ids: List[str] = Field(default_factory=list, max_length=20)
-    policy_ids: List[str] = Field(default_factory=list, max_length=20)
+    preset_ids: List[str] = Field(default_factory=list, max_length=30)
+    policy_ids: List[str] = Field(default_factory=list, max_length=30)
     policy: Optional[Dict[str, Any]] = None
-    mask_style: Literal["category_tag", "redact_blocks", "fixed_redacted"] = "category_tag"
+    rules_v2: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=200)
+    enable_default_pii: bool = True
+    disabled_optional_pii_ids: List[str] = Field(default_factory=list, max_length=60)
+    detection_mode: Optional[Literal["fast", "balanced", "ai_precision"]] = None
+    sensitivity: int = Field(default=65, ge=0, le=100)
+    mask_style: MaskStyleLiteral = "category_tag"
+    operator: Optional[OperatorLiteral] = None
+    custom_char: str = Field(default="█", max_length=4)
+    custom_label: str = Field(default="REDACTED", max_length=40)
+    date_granularity: Literal["month", "quarter", "year", "decade"] = "month"
+    category_operators: Dict[str, OperatorLiteral] = Field(default_factory=dict)
+
+
+class TabularInspectRequest(StrictPolicyModel):
+    text: str = Field(..., max_length=1_000_000)
+    delimiter: Optional[Literal[",", "\t"]] = None
+    max_preview_rows: int = Field(default=50, ge=1, le=200)
+    include_user_defaults: bool = True
+    preset_ids: List[str] = Field(default_factory=list, max_length=30)
+    policy_ids: List[str] = Field(default_factory=list, max_length=30)
+
+
+class TabularApplyRequest(StrictPolicyModel):
+    text: str = Field(..., max_length=1_000_000)
+    delimiter: Optional[Literal[",", "\t"]] = None
+    include_user_defaults: bool = True
+    preset_ids: List[str] = Field(default_factory=list, max_length=30)
+    policy_ids: List[str] = Field(default_factory=list, max_length=30)
+    drop_columns: List[str] = Field(default_factory=list, max_length=100)
+    mask_all_in_columns: List[str] = Field(default_factory=list, max_length=100)
+    column_operators: Dict[str, str] = Field(default_factory=dict)
+    selected_cells: List[Dict[str, int]] = Field(default_factory=list, max_length=5000)
+    default_operator: OperatorLiteral = "category_label"
+    sensitivity: int = Field(default=65, ge=0, le=100)
+    neutralize_formulas: bool = True

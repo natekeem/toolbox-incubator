@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PolicyV2",
+  "description": "Extended Shared Security Policy v2.0 contract. Compiles losslessly/conservatively down to frozen Policy v1.0 for LiteIDP Image Masking.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "2.0",
+      "default": "2.0",
+      "type": "string"
+    },
+    "policy_version": {
+      "default": "2.0.0",
+      "maxLength": 40,
+      "type": "string"
+    },
+    "scope": {
+      "enum": ["builtin", "corporate_mandatory", "team", "preset", "personal", "inline"],
+      "default": "personal",
+      "type": "string"
+    },
+    "enable_default_pii": {
+      "default": true,
+      "type": "boolean"
+    },
+    "disabled_optional_pii_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "maxItems": 60,
+      "default": []
+    },
+    "enable_text_llm": {
+      "default": true,
+      "type": "boolean"
+    },
+    "enable_vision_llm": {
+      "default": false,
+      "type": "boolean"
+    },
+    "enable_ner": {
+      "default": true,
+      "type": "boolean"
+    },
+    "padding_px": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50,
+      "default": 4
+    },
+    "sensitivity": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 65,
+      "description": "UI threshold knob (0-100). Never disables mandatory rules and is NOT displayed as detection probability."
+    },
+    "normalization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "normalize_fullwidth_and_dashes": { "type": "boolean", "default": true },
+        "strip_zero_width": { "type": "boolean", "default": true },
+        "compose_hangul_jamo": { "type": "boolean", "default": true },
+        "hyphenate_digit_dots": { "type": "boolean", "default": true }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/RuleV2" }
+    }
+  },
+  "$defs": {
+    "RuleV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "category"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "keyword",
+            "regex",
+            "context",
+            "label_value",
+            "schema",
+            "fuzzy",
+            "semantic"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "values": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 200,
+          "default": []
+        },
+        "pattern": {
+          "type": "string",
+          "maxLength": 512,
+          "default": ""
+        },
+        "instruction": {
+          "type": "string",
+          "maxLength": 2000,
+          "default": ""
+        },
+        "positive_examples": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 10,
+          "default": []
+        },
+        "negative_examples": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 10,
+          "default": []
+        },
+        "mandatory": {
+          "type": "boolean",
+          "default": false
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "high", "medium", "advisory"],
+          "default": "high"
+        },
+        "min_confidence": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.6
+        },
+        "context_follow_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 2
+        },
+        "required_proximity_terms": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 30,
+          "default": []
+        },
+        "negative_context_terms": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 30,
+          "default": []
+        },
+        "exclude_values": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 50,
+          "default": []
+        },
+        "exclude_pattern": {
+          "type": "string",
+          "maxLength": 256,
+          "default": ""
+        },
+        "fuzzy_max_distance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 1
+        },
+        "column_names": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 50,
+          "default": []
+        },
+        "forbid_partial_or_reversible": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}
