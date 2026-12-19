@@ -1,12 +1,12 @@
 # Phase 3 통합 진행
 
 - 브랜치 `integration/masking-phase3`, 작업 트리 `.local-runtime/masking-phase3-rc`.
-- 복구 체크포인트 `8a3d0a4`, 반출·번들 통합 체크포인트 `49f49b6`. 복구 직후 ToolBox 테스트 44개와 LiteIDP 키트 테스트 16개가 통과했다.
+- 복구 `8a3d0a4`, 반출·번들 통합 `49f49b6`, Agent 정책·회귀 `d1a72d4`, 최종 검증 제품 코드 `c78c2ab`. 별도 검토 worktree에서 ToolBox 테스트 49개, LiteIDP 키트 16개가 통과했다. 이 검토는 같은 모델의 별도 작업 트리에서 수행했다.
 - 복구본에는 OCR 공통 탐지 브리지, 이미지 필수 검토, Ed25519 번들, Image 학습 후보 연결, 피드백 저장 제한, CLI 기존 출력 보호가 포함된다. 각 경로의 출시 검증은 계속 진행 중이다.
 - Text 복사·다운로드와 서버 연결 CLI에 원본, 유효 정책, 필수 범위를 검증하는 경로를 연결했다. 필수 범위는 하이라이트로 수정하고 표 편집은 표 작업 영역에서 적용한다.
-- Edge와 PaddleOCR로 공통 정책과 필수 표시, Image 후보 승인·양쪽 적용·롤백, 서버 검토 Text 다운로드, PNG 저장, 두 Agent의 동일 서명 번들을 확인했다. 다른 사용자의 정책·검토 기록, 오래된 Image 검토 기록, 오래된 Agent 정책 핀은 거부됐다. 화면과 결과는 `.local-runtime/phase3c/final-e2e`에 있다.
+- Edge와 PaddleOCR로 공통 정책과 필수 표시, Image 후보 승인·양쪽 적용·롤백, 서버 검토 Text 다운로드, PNG 저장, 두 Agent의 동일 서명 번들을 확인했다. 필수 마스크 누락·축소·이동, 정책 ID 누락, 다른 사용자의 정책·검토 기록, 오래된 Image 검토 기록과 Agent 정책 핀은 거부됐다. 화면과 결과는 `.local-runtime/phase3c/handoff-e2e`에 있다.
 - Image 5장 브라우저 시험에서 편집·취소·재시도·부분 재탐지·PNG·ZIP이 통과했다. Image Agent 20장 시험은 4장 후 재개, 1건 재시도, 입력 20개 보존과 기존 출력 보호를 확인했다. 기존 Text 브라우저 10그룹, PDF 한글 편집과 OCR, CyberChef Worker, PairDrop WebRTC 1·50MB 전송을 확인했다.
-- 재개 시 `.local-runtime/phase3c/runtime-current-1024.json`의 완료 여부와 별도 검토 worktree의 최신 커밋을 먼저 확인한다. 실제 사내 환경 검증은 운영 가이드의 절차에 따른다.
+- 최종 로컬 주소는 `http://127.0.0.1:8331/`이다. Health 및 인증된 OCR 준비 확인 통과, SQLite `quick_check` 정상, 9개 테이블과 정책 마이그레이션 확인. 회사에서 재개할 때는 [이식 가이드](PORTING_GUIDE.md)의 운영 DB·SSO·서비스 인증 단계부터 별도 시험 환경에서 실행한다.
 - 기존 명령은 `python -m pytest -q tests/test_phase3_features.py tests/test_phase3c_security.py`, `npm.cmd run build --prefix tool-box`, `python scripts/image_masking_stack.py`, `python tests/e2e_phase3c.py`다. 런타임과 환경 설정은 [Image Phase 3A 실행 문서](../IMAGE_MASKING_PHASE3A.md)를 참고한다.
 - 남은 검증 범위는 [출시 체크리스트](RELEASE_CHECKLIST.md)에 기록한다.
 
@@ -23,6 +23,7 @@
 | Image 동시 요청 | 1·2·5·10개 모두 완료. 10개 두 차례의 최장 응답 17.44초와 19.34초 |
 | TXT 20 MiB | 38.45초, 0.520 MiB/s, 검증 11.59초, 피크 RSS 38.62 MiB |
 | TXT 100 MiB | 204.95초, 0.488 MiB/s, 검증 76.64초, 피크 RSS 38.73 MiB |
+| TXT 1 GiB | 1,394.12초, 0.735 MiB/s, 검증 456.54초, 피크 RSS 38.91 MiB |
 | 약 20 MiB CLI 형식 회귀 | TXT 24.33초 / 50.50 MiB, CSV 24.06초 / 51.28 MiB, JSON 배열 25.09초 / 50.65 MiB. 원본 해시, 구조 또는 청크 경계 확인 |
 
-20·100 MiB TXT의 실행은 다른 로컬 통합 시험과 겹쳤다. 같은 측정에서 샘플링한 Python Heap 피크는 각 0.38 MiB다. 탐지 재실행 외에 합성 정답, CSV·JSON 구조, 이미지 민감 픽셀과 원본 보존을 확인했다.
+대용량 TXT 측정 중 일부 구간은 다른 로컬 통합 시험과 겹쳤다. 세 TXT 입력의 샘플링 Python Heap 피크는 각 0.38 MiB다. 탐지 재실행 외에 합성 정답, CSV·JSON 구조, 이미지 민감 픽셀과 원본 보존을 확인했다. 약 1 GiB TXT의 결과 및 측정 원본은 `.local-runtime/phase3c/runtime-current-1024.json`에 있다.

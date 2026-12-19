@@ -12,6 +12,8 @@
 | Shared Core | 배포 이름 `toolbox-masking-core==3.0.0`, import 경로 `services.masking_core`. ToolBox와 LiteIDP에서 동일한 wheel SHA-256을 사용한다. 소스 checkout 실행에서도 동일한 디렉터리를 참조한다. |
 | Agent | `tool-box-ad/skills/{image-masking,text-masking}`의 CLI와 Skill 파일. Text 로컬 Agent에는 `large_file_runtime.py`, 규칙 빌더, 프리셋 카탈로그 및 해당 의존 파일을 함께 배치한다. |
 
+이전 ToolBox Image `/mask`에서 `masked_image_base64`를 읽던 클라이언트는 탐지 결과의 검토 영수증과 편집 계획을 `/api/image-masking/export`에 제출하도록 이식한다. v1 정책 JSON 형식은 유지하며 필수 정책의 실행은 v2 연결이 필요하다.
+
 ## SQLite 검증 환경
 
 기존 서버와 DB에 영향을 주지 않도록 새 디렉터리와 사용하지 않는 포트를 선택한다. 저장하는 데이터는 합성 샘플을 사용한다. 아래 Windows 예시는 통합 worktree에 있고 두 가상환경에 해당 requirements를 설치한 경우다.
