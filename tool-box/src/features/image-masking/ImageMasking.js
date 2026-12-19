@@ -84,7 +84,7 @@ function ImageEditor({ policies, onRefreshPolicies }) {
     <section className="im-tool">
       <header className="im-top">
         <h1 className="tool-layout-title">AI Image Masking</h1>
-        <nav aria-label="마스킹 도구"><Link to="/tools/text-masking">정책 관리</Link></nav>
+        <nav aria-label="마스킹 도구"><Link to="/tools/text-masking?tab=policies">정책 관리</Link></nav>
         <button onClick={() => dialog.current.showModal()}>가이드</button>
       </header>
       <dialog ref={dialog} className="im-guide">

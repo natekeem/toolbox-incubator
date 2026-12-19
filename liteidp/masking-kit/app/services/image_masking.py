@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import json
 import math
 import os
 import time
@@ -79,10 +80,11 @@ def restore_ocr_boxes(blocks, working_size, output_size):
     return mapped
 
 
-def deterministic(blocks, rules, settings):
+def deterministic(blocks, rules, settings, *, layout_only=False):
     rows = reading_rows(blocks)
-    for block_id, rid, category in rule_blocks(rows, rules):
-        yield block_id, rid, category, 'rule'
+    if not layout_only:
+        for block_id, rid, category in rule_blocks(rows, rules):
+            yield block_id, rid, category, 'rule'
     medical = settings.medical_layout or any(r.category in {'patient_id', 'diagnosis', 'disease_code', 'medical'} for r in rules)
     for block_id, rid, category in layout_blocks(rows, medical, settings.sensitivity):
         if settings.mode != 'fast' or category in {'person_name', 'account_number', 'identity_number', 'phone'}:
@@ -90,12 +92,13 @@ def deterministic(blocks, rules, settings):
 
 
 class MaskingEngine:
-    def __init__(self, ocr: OCRProvider, llm=None, ner=None):
+    def __init__(self, ocr: OCRProvider, llm=None, ner=None, shared=None):
         self.ocr = ocr
         self.llm = llm
         self.ner = ner
+        self.shared = shared
 
-    async def run(self, raw, policy, include_image=True, settings=None, media_type=None):
+    async def run(self, raw, policy, include_image=True, settings=None, media_type=None, shared_policy=None):
         settings = settings or DetectionSettings()
         start = time.monotonic()
         original = await asyncio.to_thread(decode, raw, media_type)
@@ -121,6 +124,9 @@ class MaskingEngine:
         if any(not in_image(b.bbox, image) for b in blocks):
             raise ValueError('invalid OCR geometry')
 
+        if shared_policy is not None and self.shared is None:
+            raise RuntimeError("Shared Masking Core unavailable")
+        shared = shared_policy is not None
         rules = BUILTINS + policy.rules
         semantic = {r.id: r for r in rules if r.type == 'semantic'}
         warnings = ['ocr_downscaled'] if limited else []
@@ -132,12 +138,12 @@ class MaskingEngine:
             warnings.append('semantic_detection_disabled')
         if settings.mode in ('fast', 'balanced') and any(r.type == 'semantic' for r in policy.rules):
             warnings.append('semantic_detection_disabled')
-        text = settings.mode == 'semantic' or (settings.mode == 'legacy' and policy.enable_text_llm)
+        text = not shared and (settings.mode == 'semantic' or (settings.mode == 'legacy' and policy.enable_text_llm))
         vision = settings.vision or (settings.mode == 'legacy' and policy.enable_vision_llm)
         hits = defaultdict(lambda: (set(), set()))
         def timed_rules():
             begin = time.monotonic()
-            result = list(deterministic(blocks, rules, settings))
+            result = list(deterministic(blocks, rules, settings, layout_only=shared))
             return result, round((time.monotonic()-begin)*1000)
 
         rule_task = asyncio.to_thread(timed_rules)
@@ -184,10 +190,24 @@ class MaskingEngine:
             tasks.append(classify('text_llm', self.llm))
         if vision:
             tasks.append(classify('vision_llm', self.llm))
-        if self.ner and settings.mode in ('balanced', 'semantic'):
+        if self.ner and not shared and settings.mode in ('balanced', 'semantic'):
             tasks.append(classify('ner', self.ner))
 
+        if shared:
+            tasks.append(self.shared([b for row in reading_rows(blocks) for b in row], image.size, shared_policy, settings))
         (detected, rules_ms), *other_detections = await asyncio.gather(*tasks)
+        shared_meta = {}
+        if shared:
+            common_regions, common_warnings = other_detections.pop()
+            warnings.extend(common_warnings)
+            for region in common_regions:
+                key = (int(region["block_ids"][0]), region["category"])
+                sources, ids = hits[key]
+                sources.update(region["sources"])
+                ids.update(region["rule_ids"])
+                prior = shared_meta.get(key)
+                if not prior or (region["mandatory"], region["confidence_score"]) > (prior["mandatory"], prior["confidence_score"]):
+                    shared_meta[key] = region
         for found in [detected, *other_detections]:
             for key, rid, category, source in found:
                 sources, ids = hits[key, category]
@@ -203,6 +223,7 @@ class MaskingEngine:
             padding = 0 if 'code' in sources else layout_padding(block, policy.padding_px)
             group = groups.setdefault(normalized(block.text).strip().casefold(), len(groups) + 1) if block else None
             polygon = [(p[0]+dx, p[1]+dy) for p in block.polygon] if block and block.polygon else None
+            common = shared_meta.get((key, category), {})
             regions.append(Region(
                 id=f'mask-{len(regions)+1}',
                 bbox=(max(0, x-padding)+dx, max(0, y-padding)+dy,
@@ -210,7 +231,8 @@ class MaskingEngine:
                 category=category, sources=sorted(sources), rule_ids=sorted(ids),
                 block_group=group, ocr_confidence=block.confidence if block else None,
                 coverage='ocr_block' if block else 'code_box' if 'code' in sources else 'vision_box', polygon=polygon,
-                mandatory='code' in sources or bool(sources & {'rule', 'layout'} and any(r.startswith('builtin.') or r == 'image.layout.account_number' for r in ids)),
+                confidence_type=common.get('confidence_type'), confidence_score=common.get('confidence_score'),
+                mandatory=common.get('mandatory', False) or 'code' in sources or bool(sources & {'rule', 'layout'} and any(r.startswith('builtin.') or r == 'image.layout.account_number' for r in ids)),
             ))
         result = {
             'status': 'partial' if warnings or crop else 'completed',
@@ -218,6 +240,7 @@ class MaskingEngine:
             'image': {'width': original.width, 'height': original.height, 'coordinate_system': 'pixel_xyxy_exclusive',
                       'sha256': hashlib.sha256(raw).hexdigest()},
             'regions': [region.model_dump() for region in regions],
+            'effective_policy_digest': hashlib.sha256(json.dumps(shared_policy, sort_keys=True).encode()).hexdigest() if shared else None,
             'warnings': sorted(set(warnings + (['crop_only'] if crop else []))),
             'elapsed_ms': round((time.monotonic()-start)*1000),
             'ocr_ms': ocr_ms, 'decode_ms': decode_ms, 'rules_ms': rules_ms,

@@ -1,7 +1,8 @@
 # Tool Box Backend (FastAPI + Gunicorn/UvicornWorker) — Target ToolBox Parity
 FROM python:3.11-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
+ENV TOOLBOX_ENV=production \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
     TOOLBOX_SQLITE_PATH=/data/toolbox.sqlite

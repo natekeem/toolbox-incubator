@@ -16,10 +16,9 @@ Security & Privacy Guarantees (Sections 13 & 14):
 from __future__ import annotations
 
 import base64
-import hashlib
-import hmac
 import json
 import os
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -48,29 +47,22 @@ VALID_FEEDBACK_TYPES = {
 }
 
 
-def _derive_encryption_keys() -> Tuple[bytes, bytes]:
-    raw_secret = os.environ.get("TOOLBOX_AUTH_SECRET", "").strip()
-    if len(raw_secret) < 32:
-        raise RuntimeError("TOOLBOX_AUTH_SECRET (>=32 chars) required for encrypted feedback vault")
-    enc_key = hashlib.sha256(b"tb-feedback-enc:" + raw_secret.encode("utf-8")).digest()
-    mac_key = hashlib.sha256(b"tb-feedback-mac:" + raw_secret.encode("utf-8")).digest()
-    return enc_key, mac_key
-
-
 def _encrypt_minimized_example(plaintext: str) -> str:
-    """Encrypt minimized consent-approved snippet (<= 160 chars) using authenticated HMAC-SHA256-CTR."""
-    trimmed = plaintext.strip()[:160].encode("utf-8")
-    enc_key, mac_key = _derive_encryption_keys()
-    nonce = secrets.token_bytes(16)
-    stream = bytearray()
-    counter = 0
-    while len(stream) < len(trimmed):
-        blk = hmac.new(enc_key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
-        stream.extend(blk)
-        counter += 1
-    cipher = bytes(a ^ b for a, b in zip(trimmed, stream[: len(trimmed)]))
-    tag = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()
-    return base64.urlsafe_b64encode(nonce + tag + cipher).decode("ascii")
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from services.masking_core.bundle_keys import decode_key
+
+    key = decode_key(os.getenv("MASKING_FEEDBACK_KEY", ""))
+    nonce = secrets.token_bytes(12)
+    blob = AESGCM(key).encrypt(nonce, plaintext.strip()[:160].encode("utf-8"), b"toolbox-feedback-v1")
+    return "aesgcm1:" + base64.urlsafe_b64encode(nonce + blob).decode("ascii")
+
+
+def purge_expired_examples(now=None):
+    execute_update(
+        "UPDATE toolbox_masking_feedback SET encrypted_example_blob = NULL "
+        "WHERE encrypted_example_blob IS NOT NULL AND expires_at IS NOT NULL AND expires_at <= ?",
+        (now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),),
+    )
 
 
 def _sanitize_minimized_context(raw_ctx: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -78,8 +70,12 @@ def _sanitize_minimized_context(raw_ctx: Optional[Dict[str, Any]]) -> Dict[str, 
     if not isinstance(raw_ctx, dict):
         return {}
     allowed: Dict[str, Any] = {}
-    if "prefix_label" in raw_ctx and isinstance(raw_ctx["prefix_label"], str):
-        allowed["prefix_label"] = raw_ctx["prefix_label"].strip()[:32]
+    label = raw_ctx.get("prefix_label")
+    if isinstance(label, str) and label in {"사번", "고객명", "성명", "예금주", "계좌번호", "주소", "전화번호", "공정코드", "설비번호", "Employee ID", "Account Number"}:
+        allowed["prefix_label"] = label
+    grid = raw_ctx.get("grid_cell")
+    if isinstance(grid, (list, tuple)) and len(grid) == 2 and all(type(value) is int and 0 <= value <= 4 for value in grid):
+        allowed["grid_cell"] = list(grid)
     for bool_key in ("has_digits", "has_hyphen", "has_korean", "is_multiline", "in_table_column"):
         if bool_key in raw_ctx:
             allowed[bool_key] = bool(raw_ctx[bool_key])
@@ -128,8 +124,9 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str,
 
     # Extract generalized shape in memory, then discard raw token immediately unless explicit_consent=True
     ephemeral_sample = str(raw_body.get("ephemeral_token") or "").strip()
-    provided_shape = str(raw_body.get("generalized_shape") or "").strip()[:240]
-    generalized_shape = provided_shape or (generalize_token_shape(ephemeral_sample) if ephemeral_sample else "")
+    supplied = str(raw_body.get("generalized_shape") or "").strip()[:240]
+    provided_shape = supplied if re.fullmatch(r"(?:\[(?:UPPER|LOWER|DIGIT|KO|SYM):[0-9]{1,3}\]|[-_. :])+", supplied) else ""
+    generalized_shape = provided_shape or (generalize_token_shape(ephemeral_sample)[:240] if ephemeral_sample else "")
 
     min_ctx = _sanitize_minimized_context(raw_body.get("minimized_context"))
     if ephemeral_sample and "char_length" not in min_ctx:
@@ -142,7 +139,10 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str,
     encrypted_blob: Optional[str] = None
     expires_at: Optional[str] = None
     if explicit_consent and ephemeral_sample:
-        encrypted_blob = _encrypt_minimized_example(ephemeral_sample)
+        try:
+            encrypted_blob = _encrypt_minimized_example(ephemeral_sample)
+        except (ValueError, ImportError):
+            raise HTTPException(503, "동의한 예제를 안전하게 보관할 설정이 준비되지 않았습니다.") from None
         expires_at = (datetime.now(timezone.utc) + timedelta(days=retention_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     fb_id = f"fb-{uuid.uuid4().hex[:12]}"
@@ -207,7 +207,7 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str,
             policy_version,
             detector_engine,
             generalized_shape,
-            json.dumps(min_ctx, ensure_ascii=False),
+            json.dumps({key: val for key, val in min_ctx.items() if not isinstance(val, str)}, ensure_ascii=False),
             encrypted_blob,
             "candidate_generated" if cand_id else "recorded",
             cand_id,
@@ -299,11 +299,7 @@ def _create_candidate_from_feedback(
         )
     else:
         prefix_lbl = str(min_ctx.get("prefix_label") or "").strip()
-        rx = (
-            induce_deterministic_regex([x for x in positive_examples if x], [x for x in negative_examples if x])
-            if positive_examples
-            else _shape_to_regex(generalized_shape)
-        )
+        rx = _shape_to_regex(generalized_shape)
         if prefix_lbl:
             clean_rx = (rx or r"[^\r\n,;|]{2,60}").replace("(?<![A-Za-z0-9가-힣])", "").replace("(?![A-Za-z0-9가-힣])", "")
             rule_v2 = RuleSpecV2(
@@ -328,8 +324,8 @@ def _create_candidate_from_feedback(
     persisted_rule = RuleSpecV2(
         **{
             **rule_v2.to_v2_dict(),
-            "positive_examples": list(proposed_rule_dict.get("positive_examples") or [])[:5] if isinstance(proposed_rule_dict, dict) else [],
-            "negative_examples": list(proposed_rule_dict.get("negative_examples") or [])[:5] if isinstance(proposed_rule_dict, dict) else [],
+            "positive_examples": [],
+            "negative_examples": [],
         }
     )
 
@@ -410,6 +406,7 @@ def list_learning_dashboard(user: Dict[str, str]) -> Dict[str, Any]:
     from services import masking_policy_service
 
     masking_policy_service.ensure_masking_policy_schema()
+    purge_expired_examples()
     is_admin = user.get("role") == "admin"
 
     fb_rows = execute_query(

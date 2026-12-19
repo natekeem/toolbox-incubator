@@ -50,32 +50,31 @@ def verify_masked_output(
         residual_rule_ids.add(h.rule_id)
 
     # 2) Re-run mandatory default PII checks
-    if policy_v2.enable_default_pii:
-        pii_hits = run_default_pii_recognizers(
-            norm_view,
-            disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
-            mandatory_only=True,
-        )
-        for h in pii_hits:
-            if not h.mandatory:
+    pii_hits = run_default_pii_recognizers(
+        norm_view,
+        disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
+        mandatory_only=True,
+    )
+    for h in pii_hits:
+        if not h.mandatory:
+            continue
+        slice_str = masked_text[h.start : h.end]
+        if slice_str.startswith(("[MASKED:", "[TOK:", "[REDACTED]")) or set(slice_str) <= {"*", "█", "#"}:
+            continue
+        # Format-preserving pseudonyms intentionally use `@example.invalid`, `EMP-SYNTH-`, or invalid RRN/Card checksums
+        if applied_operator in ("pseudonym", "synthetic_random"):
+            digits = "".join(ch for ch in slice_str if ch.isdigit())
+            if "@example.invalid" in slice_str or "SYNTH-" in slice_str or slice_str.startswith("999-"):
                 continue
-            slice_str = masked_text[h.start : h.end]
-            if slice_str.startswith(("[MASKED:", "[TOK:", "[REDACTED]")) or set(slice_str) <= {"*", "█", "#"}:
+            if h.category in ("identity_number", "foreigner_reg_no") and len(digits) == 13 and not rrn_checksum_ok(digits):
                 continue
-            # Format-preserving pseudonyms intentionally use `@example.invalid`, `EMP-SYNTH-`, or invalid RRN/Card checksums
-            if applied_operator in ("pseudonym", "synthetic_random"):
-                digits = "".join(ch for ch in slice_str if ch.isdigit())
-                if "@example.invalid" in slice_str or "SYNTH-" in slice_str or slice_str.startswith("999-"):
-                    continue
-                if h.category in ("identity_number", "foreigner_reg_no") and len(digits) == 13 and not rrn_checksum_ok(digits):
-                    continue
-                if h.category == "card_number" and 13 <= len(digits) <= 19 and not luhn_ok(digits):
-                    continue
-                if h.category == "phone" and slice_str.startswith("010-"):
-                    continue
-            residual_count += 1
-            residual_categories.add(h.category)
-            residual_rule_ids.add(h.rule_id)
+            if h.category == "card_number" and 13 <= len(digits) <= 19 and not luhn_ok(digits):
+                continue
+            if h.category == "phone" and slice_str.startswith("010-"):
+                continue
+        residual_count += 1
+        residual_categories.add(h.category)
+        residual_rule_ids.add(h.rule_id)
 
     # 3) Verify dropped columns are completely absent from output headers
     leaked_columns: List[str] = []

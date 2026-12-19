@@ -22,6 +22,10 @@ def create_app():
         llm = OpenAICompatibleProvider(os.environ["MASKING_LLM_BASE_URL"], os.getenv("MASKING_LLM_KEY", ""),
                                        os.getenv("MASKING_TEXT_MODEL"), os.getenv("MASKING_VISION_MODEL"))
     ocr = PaddleProvider()
+    shared = None
+    if os.getenv("MASKING_USE_SHARED_CORE") == "1":
+        from app.services.shared_image_core import analyze_image_blocks
+        shared = analyze_image_blocks
     max_body = MAX_BYTES + 2 * 1024 * 1024
 
     @asynccontextmanager
@@ -29,7 +33,7 @@ def create_app():
         # This process serves only authenticated masking requests with bounded Content-Length.
         previous = MultiPartParser.spool_max_size
         MultiPartParser.spool_max_size = max_body
-        app.state.masking_engine = MaskingEngine(ocr, llm)
+        app.state.masking_engine = MaskingEngine(ocr, llm, shared=shared)
         app.state.masking_slots = asyncio.Semaphore(max(1, int(os.getenv("MASKING_UPSTREAM_CONCURRENCY", "2"))))
         app.state.ocr_status = "warming" if os.getenv("MASKING_WARMUP") == "1" else "lazy"
 

@@ -7,7 +7,6 @@ pixel bounding boxes `[x1, y1, x2, y2]` clamped to `[0..image_width, 0..image_he
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from services.masking_core.normalizer import normalize_for_detection
@@ -34,7 +33,6 @@ def _subspan_bbox(
     pad: int,
 ) -> Tuple[int, int, int, int]:
     txt = str(block.get("text") or "")
-    n = max(1, len(txt))
     bx1, by1, bx2, by2 = [int(v) for v in block["bbox"]]
     char_boxes = block.get("char_boxes")
 
@@ -46,13 +44,37 @@ def _subspan_bbox(
         sy2 = max(int(b[3]) for b in sub_boxes)
         return _clamp_bbox((sx1, sy1, sx2, sy2), width, height, pad)
 
-    # Proportional horizontal interpolation across block width
-    bw = max(1, bx2 - bx1)
-    rx1 = bx1 + int(math.floor((local_start / n) * bw))
-    rx2 = bx1 + int(math.ceil((local_end / n) * bw))
-    if rx2 <= rx1:
-        rx2 = min(width, rx1 + 1)
-    return _clamp_bbox((rx1, by1, rx2, by2), width, height, pad)
+    # OCR line geometry is authoritative without character boxes.
+    return _clamp_bbox((bx1, by1, bx2, by2), width, height, pad)
+
+
+def join_ocr_blocks(ocr_blocks):
+    parts, ranges = [], []
+    cursor = 0
+    for block in ocr_blocks:
+        text = str(block.get("text") or "")
+        ranges.append((cursor, cursor + len(text), block))
+        parts.append(text)
+        cursor += len(text) + 1
+    return "\n".join(parts), ranges
+
+
+def project_ocr_detections(detections, ranges, width, height, padding):
+    regions = []
+    for hit in detections:
+        for start, end, block in ranges:
+            left, right = max(start, hit["start"]), min(end, hit["end"])
+            if left >= right:
+                continue
+            block_id = str(block.get("block_id") or f"blk-{len(regions)+1}")
+            regions.append({
+                **{key: hit[key] for key in ("detection_id", "category", "sources", "rule_ids",
+                                             "confidence_type", "confidence_score", "mandatory")},
+                "id": f"reg-{len(regions)+1}", "block_ids": [block_id],
+                "bbox": list(_subspan_bbox(block, left-start, right-start, width, height, padding)),
+                "block_local_spans": [{"block_id": block_id, "codepoint_start": left-start, "codepoint_end": right-start}],
+            })
+    return regions
 
 
 def map_ocr_blocks_to_regions(
@@ -72,18 +94,7 @@ def map_ocr_blocks_to_regions(
     if not ocr_blocks or image_width <= 0 or image_height <= 0:
         return {"coordinate_system": "pixel_xyxy_exclusive", "regions": []}
 
-    joined_parts: List[str] = []
-    block_ranges: List[Tuple[int, int, Dict[str, Any]]] = []
-    cursor = 0
-    for blk in ocr_blocks:
-        b_txt = str(blk.get("text") or "")
-        b_start = cursor
-        b_end = cursor + len(b_txt)
-        block_ranges.append((b_start, b_end, blk))
-        joined_parts.append(b_txt)
-        cursor = b_end + 1  # '\n'
-
-    full_text = "\n".join(joined_parts)
+    full_text, block_ranges = join_ocr_blocks(ocr_blocks)
     norm_view = normalize_for_detection(full_text)
 
     raw_hits = evaluate_policy_deterministic_rules(norm_view, pol.rules)
@@ -102,41 +113,8 @@ def map_ocr_blocks_to_regions(
         policy_version=pol.policy_version,
     )
 
-    regions: List[Dict[str, Any]] = []
-    reg_seq = 0
-    for sp in resolved_spans:
-        for b_start, b_end, blk in block_ranges:
-            ov_s = max(sp.start, b_start)
-            ov_e = min(sp.end, b_end)
-            if ov_s >= ov_e:
-                continue
-            local_s = ov_s - b_start
-            local_e = ov_e - b_start
-            x1, y1, x2, y2 = _subspan_bbox(blk, local_s, local_e, image_width, image_height, pad)
-            reg_seq += 1
-            blk_id = str(blk.get("block_id") or f"blk-{reg_seq}")
-            regions.append(
-                {
-                    "id": f"reg-{reg_seq}",
-                    "detection_id": sp.detection_id,
-                    "category": sp.category,
-                    "bbox": [x1, y1, x2, y2],
-                    "block_ids": [blk_id],
-                    "block_local_spans": [
-                        {
-                            "block_id": blk_id,
-                            "codepoint_start": local_s,
-                            "codepoint_end": local_e,
-                        }
-                    ],
-                    "sources": list(sp.sources),
-                    "rule_ids": list(sp.rule_ids),
-                    "confidence_type": sp.confidence_type,
-                    "confidence_score": sp.confidence_score,
-                    "mandatory": sp.mandatory,
-                }
-            )
-
+    regions = project_ocr_detections([span.to_public_dict() for span in resolved_spans],
+                                     block_ranges, image_width, image_height, pad)
     return {
         "coordinate_system": "pixel_xyxy_exclusive",
         "regions": regions,

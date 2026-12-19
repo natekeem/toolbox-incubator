@@ -194,13 +194,10 @@ class SharedMaskingEngine:
         raw_hits.extend(evaluate_policy_deterministic_rules(norm_view, policy_v2.rules))
 
         # 2) Comprehensive 6-domain Default PII & Infrastructure Security suite
-        if policy_v2.enable_default_pii:
-            raw_hits.extend(
-                run_default_pii_recognizers(
-                    norm_view,
-                    disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
-                )
-            )
+        raw_hits.extend(run_default_pii_recognizers(
+            norm_view, disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
+            mandatory_only=not policy_v2.enable_default_pii,
+        ))
 
         # 3) Schema / Column inspection + Structural Contextual Analyzer in `balanced` & `ai_precision`
         schema_recommendations: List[Dict[str, Any]] = []
@@ -263,7 +260,8 @@ class SharedMaskingEngine:
         llm_call_count = 0
         llm_estimated_tokens = 0
 
-        if effective_mode == "ai_precision" and all_sem_rules and text.strip():
+        needs_semantic = effective_mode == "ai_precision" or any(rule.mandatory for rule in policy_sem_rules)
+        if needs_semantic and all_sem_rules and text.strip():
             segments = await asyncio.to_thread(segment_text_for_semantic, text, self.max_text_length)
             if not policy_v2.enable_text_llm:
                 warnings.append("semantic_detection_disabled")

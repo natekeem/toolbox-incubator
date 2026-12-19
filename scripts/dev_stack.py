@@ -34,15 +34,19 @@ def main() -> int:
     if not env.get("PAIRDROP_ASSERTION_SECRET"):
         env["PAIRDROP_ASSERTION_SECRET"] = secrets.token_hex(32)
 
+    pairdrop_env = env.copy()
+    for key in ("TOOLBOX_AUTH_SECRET", "MASKING_BUNDLE_SIGNING_KEY", "MASKING_FEEDBACK_KEY",
+                "MASKING_REVIEW_SECRET", "MASKING_HMAC_SECRET", "MASKING_LLM_KEY", "LITEIDP_MASKING_API_KEY"):
+        pairdrop_env.pop(key, None)
     pairdrop_proc = subprocess.Popen(
         ["node", "server/index.js", "--localhost-only"],
         cwd=str(ROOT / "services" / "pairdrop"),
-        env=env,
+        env=pairdrop_env,
     )
     time.sleep(0.8)
 
     api_env = env.copy()
-    api_env["PYTHONPATH"] = str(ROOT / "tool-box-ad")
+    api_env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT / "tool-box-ad"), env.get("PYTHONPATH"))))
     fastapi_proc = subprocess.Popen(
         [
             sys.executable,

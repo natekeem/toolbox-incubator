@@ -39,7 +39,7 @@
       "type": "object",
       "required": ["algorithm", "payload_sha256"],
       "properties": {
-        "algorithm": { "type": "string", "enum": ["sha256", "hmac-sha256"] },
+        "algorithm": { "type": "string", "enum": ["sha256", "hmac-sha256", "ed25519"] },
         "payload_sha256": { "type": "string" },
         "signature": { "type": "string" }
       }

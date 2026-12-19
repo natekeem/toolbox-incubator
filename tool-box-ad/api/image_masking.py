@@ -20,9 +20,10 @@ from core.auth_dev import get_current_user
 from core.stats import record_api_run
 from models.toolbox import CommonResponse
 from services.tool_registry_service import is_tool_active
-from services.masking_policy_service import PolicyResolver, PRESET_MAP
+from services.masking_policy_service import PolicyResolver, PRESET_MAP, get_user_policy
+from services.image_learning_adapter import record_image_feedback
 from services.image_masking_admission import ImageAdmission
-from services.image_masking_review import ExportReview, sign_review, validated_review
+from services.image_masking_review import ExportReview, review_claims, sign_review, validated_review
 
 router = APIRouter(prefix="/api/image-masking", tags=["Image Masking"])
 MAX_BYTES = int(os.getenv("MASKING_MAX_BYTES", str(20 * 1024 * 1024)))
@@ -125,10 +126,15 @@ def resolve_option(user, option):
     bundle = "preset.semi-all-bundle" in options
     presets = list(PRESET_MAP) if bundle else [item for item in options if item in PRESET_MAP]
     reserved = {"policy.default", "preset.semi-all-bundle", *PRESET_MAP}
-    return PolicyResolver().resolve_wire_json(
+    resolved = PolicyResolver().resolve_full(
         user, preset_ids=presets, policy_ids=[item for item in options if item not in reserved],
         include_user_defaults=bundle or "policy.default" in options,
     )
+    use_shared = os.getenv("LITEIDP_MASKING_SHARED_CORE", "1") == "1"
+    if not use_shared and any(rule.mandatory for rule in resolved["policy_v2"].rules):
+        raise HTTPException(422, "공통 필수 정책은 Shared Core 호환 LiteIDP에서만 처리할 수 있습니다.")
+    v2 = resolved["policy_v2_dict"] if use_shared else None
+    return resolved["policy_json"], v2
 
 
 class Region(BaseModel):
@@ -143,6 +149,8 @@ class Region(BaseModel):
     coverage: Literal["ocr_block", "vision_box", "code_box"] = "ocr_block"
     polygon: list[list[float]] | None = None
     mandatory: bool = False
+    confidence_type: str | None = None
+    confidence_score: float | None = Field(default=None, ge=0, le=1)
 
 
 class Detection(BaseModel):
@@ -180,7 +188,7 @@ def checked_result(payload, raw, include_png, digest=None):
 async def capabilities(request: Request, user: Dict[str, str] = Depends(get_current_user)):
     llm = bool(os.getenv("MASKING_LLM_BASE_URL"))
     return {"max_file_bytes": MAX_BYTES, "max_batch_bytes": MAX_BATCH_BYTES, "max_files": MAX_BATCH_FILES,
-            "max_pixels": MAX_PIXELS, "feedback": callable(getattr(request.app.state, "image_masking_feedback", None)),
+            "max_pixels": MAX_PIXELS, "feedback": True,
             "text_llm": llm and bool(os.getenv("MASKING_TEXT_MODEL")),
             "vision_llm": llm and bool(os.getenv("MASKING_VISION_MODEL"))}
 
@@ -221,26 +229,29 @@ async def mask_image(
     queue = admission(request)
     async with queue.upload(user["id"], request.headers.get("X-Image-Job")) as job:
         raw, media_type, options, settings, expected_version = await read_upload(request)
-        policy = await run_in_threadpool(resolve_option, user, options)
-        version = policy_digest(policy)
+        policy, v2 = await run_in_threadpool(resolve_option, user, options)
+        version = policy_digest(policy, v2)
         if expected_version and version != expected_version:
             raise HTTPException(409, "정책이 변경되었습니다. 전체 탐지를 다시 실행하세요.")
         digest = hashlib.sha256(raw).hexdigest()
         await queue.wait(job, request, (request.url.path, digest, version, settings))
-        return await process_image(request, user, raw, media_type, options, settings, policy, version, job.wait_ms, digest)
+        return await process_image(request, user, raw, media_type, options, settings, policy, v2, version, job.wait_ms, digest)
 
 
-async def process_image(request, user, raw, media_type, options, settings, policy, version, wait_ms, digest):
+async def process_image(request, user, raw, media_type, options, settings, policy, v2, version, wait_ms, digest):
     base, key = upstream()
     try:
-        include_png = request.url.path.endswith("/mask")
-        suffix = "" if include_png else "/detect"
+        legacy_mask = request.url.path.endswith("/mask")
+        suffix = "/detect"
+        fields = {"policy": policy, "settings": settings}
+        if v2 is not None:
+            fields["effective_policy"] = json.dumps(v2, ensure_ascii=False, separators=(",", ":"))
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0), trust_env=False, follow_redirects=False) as client:
             response = await client.post(
                 f"{base}/utils/image_masking{suffix}",
                 headers={"Authorization": f"Bearer {key}"},
                 files={"file": ("upload", raw, media_type)},
-                data={"policy": policy, "settings": settings},
+                data=fields,
             )
         if response.status_code in (429, 503):
             raise HTTPException(response.status_code, "LiteIDP에서 이미지를 처리할 수 없습니다. 다시 시도하세요.",
@@ -248,13 +259,15 @@ async def process_image(request, user, raw, media_type, options, settings, polic
         if response.status_code in (413, 415, 422):
             raise HTTPException(response.status_code, "이미지 또는 정책을 처리할 수 없습니다.")
         response.raise_for_status()
-        result = checked_result(response.json(), raw, include_png, digest)
+        payload = response.json()
+        if v2 is not None and payload.get("effective_policy_digest") != policy_digest(policy, v2):
+            raise ValueError("Shared Core policy application not confirmed")
+        result = checked_result(payload, raw, False, digest)
         result.update(policy_version=version, policy_ids=options, queue_ms=wait_ms,
                       partial_export_allowed=os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
-        if include_png and result["status"] == "partial":
+        if legacy_mask and result["status"] == "partial":
             raise HTTPException(409, "Partial detection requires manual review")
-        if not include_png:
-            result["review_receipt"] = sign_review(user["id"], result, json.loads(settings).get("crop"))
+        result["review_receipt"] = sign_review(user["id"], result, json.loads(settings).get("crop"))
     except httpx.RequestError:
         raise HTTPException(503, "LiteIDP에 연결할 수 없습니다.", headers={"Retry-After": "2"}) from None
     except (httpx.HTTPStatusError, ValueError, KeyError):
@@ -266,8 +279,9 @@ async def process_image(request, user, raw, media_type, options, settings, polic
     return JSONResponse(CommonResponse(data=result).model_dump(), headers={"Cache-Control": "no-store", "X-Masking-Queue-Ms": str(wait_ms)})
 
 
-def policy_digest(policy):
-    return hashlib.sha256(json.dumps(json.loads(policy), sort_keys=True).encode()).hexdigest()
+def policy_digest(policy, v2=None):
+    wire = v2 if v2 is not None else json.loads(policy)
+    return hashlib.sha256(json.dumps(wire, sort_keys=True).encode()).hexdigest()
 
 
 def upstream():
@@ -293,8 +307,8 @@ async def export_image(request: Request, user: Dict[str, str] = Depends(get_curr
             plan, policy_ids, version = validated_review(review, user["id"], raw, os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
         except (ValueError, TypeError):
             raise HTTPException(422, "검토 정보가 만료되었거나 필수 영역이 가려지지 않았습니다.") from None
-        policy = await run_in_threadpool(resolve_option, user, policy_ids)
-        if policy_digest(policy) != version:
+        policy, v2 = await run_in_threadpool(resolve_option, user, policy_ids)
+        if policy_digest(policy, v2) != version:
             raise HTTPException(409, "정책이 변경되었습니다. 이미지를 다시 탐지하세요.")
         await queue.wait(job, request, (request.url.path, hashlib.sha256(raw).hexdigest(), json.dumps(plan)))
         base, key = upstream()
@@ -313,7 +327,11 @@ async def export_image(request: Request, user: Dict[str, str] = Depends(get_curr
 
 class LayoutFeedback(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    event: Literal["missed", "false_positive", "resized", "added", "deleted", "recategorized", "repeated_miss", "ocr_error"]
+    event: Literal["missed", "false_positive", "resized", "added", "deleted", "recategorized", "repeated_miss", "repeated_value", "layout", "ocr_error"]
+    review_receipt: str = Field(max_length=250000)
+    category: str | None = Field(default=None, max_length=80)
+    pattern: Literal["reference_code", "account"] | None = None
+    policy_id: str | None = Field(default=None, max_length=64)
     rule_ids: list[str] = Field(default_factory=list, max_length=20)
     grid_cell: tuple[int, int] | None = None
 
@@ -322,11 +340,22 @@ class LayoutFeedback(BaseModel):
 async def submit_feedback(feedback: LayoutFeedback, request: Request, user: Dict[str, str] = Depends(get_current_user)):
     import re
 
-    capture = getattr(request.app.state, "image_masking_feedback", None)
-    if not callable(capture):
-        raise HTTPException(503, "Learning Manager is unavailable")
+    try:
+        claims = review_claims(feedback.review_receipt, user["id"])
+    except (ValueError, KeyError):
+        raise HTTPException(422, "검토 정보가 만료됐습니다. 이미지를 다시 탐지하세요.") from None
+    policy, v2 = await run_in_threadpool(resolve_option, user, claims["policies"])
+    if policy_digest(policy, v2) != claims["version"]:
+        raise HTTPException(409, "정책이 변경되었습니다. 이미지를 다시 탐지하세요.")
+    if feedback.policy_id:
+        if feedback.policy_id not in claims["policies"]:
+            raise HTTPException(403, "검토에 사용한 개인 정책만 연결할 수 있습니다.")
+        saved = await run_in_threadpool(get_user_policy, feedback.policy_id, user)
+        if saved["owner_id"] != user["id"] or saved.get("scope") == "corporate_mandatory":
+            raise HTTPException(403, "개인 정책만 연결할 수 있습니다.")
     if (any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", rid) for rid in feedback.rule_ids)
             or (feedback.grid_cell and not all(0 <= c <= 4 for c in feedback.grid_cell))):
         raise HTTPException(422, "Invalid feedback fields")
-    await capture(user, feedback.model_dump())
-    return {"saved": True}
+    result = await run_in_threadpool(record_image_feedback, user, feedback.model_dump(exclude={"review_receipt"}), claims)
+    return JSONResponse({"saved": True, "candidate_created": result["candidate"] is not None},
+                        headers={"Cache-Control": "no-store"})

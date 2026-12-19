@@ -29,6 +29,7 @@ BACKEND_ROOT = SKILL_DIR.parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from services.masking_core.bundle_keys import verification_key
 from services.large_file_runtime import (  # noqa: E402
     SUPPORTED_EXTENSIONS,
     build_execution_plan,
@@ -104,6 +105,7 @@ def _load_local_policy_v2(
     policy_path: Optional[Path] = None,
     presets: Sequence[str] = (),
     sensitivity: int = 65,
+    allow_unsigned_local: bool = False,
 ) -> Tuple[PolicySpecV2, Dict[str, Any]]:
     """Load `PolicySpecV2` locally from a verified Policy Bundle, Policy JSON, or built-in Preset IDs."""
     op_defaults: Dict[str, Any] = {"default_operator": "category_label", "category_operators": {}}
@@ -112,7 +114,9 @@ def _load_local_policy_v2(
         if not bundle_path.is_file():
             raise ValueError(f"Policy bundle file not found: {bundle_path}")
         bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
-        ok, reason = verify_policy_bundle_integrity(bundle, check_expiry=True)
+        local = allow_unsigned_local and bundle.get("integrity", {}).get("algorithm") == "sha256"
+        key = None if local else verification_key()
+        ok, reason = verify_policy_bundle_integrity(bundle, public_key=key, require_signature=not local)
         if not ok:
             raise ValueError(f"Policy bundle integrity/expiry verification failed: {reason}")
         pol_v2 = PolicySpecV2.from_any(bundle["policy_v2"], policy_version=bundle.get("policy_version", "2.0.0"))
@@ -172,6 +176,7 @@ def _run_subcommand(argv: List[str]) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     def _add_common_policy_args(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--allow-unsigned-local", action="store_true", help="accept a locally authored checksum-only bundle")
         p.add_argument("--bundle", type=Path, default=None, help="Verified MaskingPolicyBundleV1 JSON file")
         p.add_argument("--policy", type=Path, default=None, help="Policy JSON file (v1.0 or v2.0)")
         p.add_argument("--preset", action="append", default=[], dest="presets", help="Preset ID (repeatable)")
@@ -244,6 +249,7 @@ def _run_subcommand(argv: List[str]) -> int:
     p_rec.add_argument("output", type=Path)
     p_rec.add_argument("--recipe-file", type=Path, default=None)
     p_rec.add_argument("--recipe-id", default="")
+    p_rec.add_argument("--allow-unsigned-local", action="store_true")
     p_rec.add_argument("--bundle", type=Path, default=None)
     p_rec.add_argument("--recursive", action="store_true")
     p_rec.add_argument("--manifest", type=Path, default=None)
@@ -279,7 +285,7 @@ def _run_subcommand(argv: List[str]) -> int:
                     )
                     resp.raise_for_status()
                     bundle = resp.json()["data"]["bundle"]
-                ok, reason = verify_policy_bundle_integrity(bundle)
+                ok, reason = verify_policy_bundle_integrity(bundle, public_key=verification_key(), require_signature=True)
                 if not ok:
                     raise ValueError(f"Fetched bundle failed integrity check: {reason}")
 
@@ -290,7 +296,7 @@ def _run_subcommand(argv: List[str]) -> int:
 
         if args.cmd == "inspect":
             pol_v2, _ = _load_local_policy_v2(
-                bundle_path=args.bundle,
+                bundle_path=args.bundle, allow_unsigned_local=args.allow_unsigned_local,
                 policy_path=args.policy,
                 presets=args.presets,
                 sensitivity=args.sensitivity,
@@ -306,7 +312,7 @@ def _run_subcommand(argv: List[str]) -> int:
 
         if args.cmd == "plan":
             pol_v2, op_def = _load_local_policy_v2(
-                bundle_path=args.bundle,
+                bundle_path=args.bundle, allow_unsigned_local=args.allow_unsigned_local,
                 policy_path=args.policy,
                 presets=args.presets,
                 sensitivity=args.sensitivity,
@@ -336,7 +342,7 @@ def _run_subcommand(argv: List[str]) -> int:
                 sys.stderr.write("ERROR: Pass --reviewed after inspecting the execution plan JSON.\n")
                 return 2
             pol_v2, _ = _load_local_policy_v2(
-                bundle_path=args.bundle,
+                bundle_path=args.bundle, allow_unsigned_local=args.allow_unsigned_local,
                 policy_path=args.policy,
                 presets=args.presets,
                 sensitivity=args.sensitivity,
@@ -353,7 +359,7 @@ def _run_subcommand(argv: List[str]) -> int:
 
         if args.cmd == "verify":
             pol_v2, _ = _load_local_policy_v2(
-                bundle_path=args.bundle,
+                bundle_path=args.bundle, allow_unsigned_local=args.allow_unsigned_local,
                 policy_path=args.policy,
                 presets=args.presets,
                 sensitivity=args.sensitivity,
@@ -370,7 +376,7 @@ def _run_subcommand(argv: List[str]) -> int:
 
         if args.cmd == "scan":
             pol_v2, _ = _load_local_policy_v2(
-                bundle_path=args.bundle,
+                bundle_path=args.bundle, allow_unsigned_local=args.allow_unsigned_local,
                 policy_path=args.policy,
                 presets=args.presets,
                 sensitivity=args.sensitivity,
@@ -411,7 +417,7 @@ def _run_subcommand(argv: List[str]) -> int:
             presets = recipe_cfg.get("preset_ids", getattr(args, "presets", []))
             sens = int(recipe_cfg.get("sensitivity", getattr(args, "sensitivity", 65)))
             pol_v2, op_def = _load_local_policy_v2(
-                bundle_path=args.bundle,
+                bundle_path=args.bundle, allow_unsigned_local=args.allow_unsigned_local,
                 policy_path=getattr(args, "policy", None),
                 presets=presets,
                 sensitivity=sens,
@@ -516,6 +522,9 @@ def _run_legacy_server_cli(argv: List[str]) -> int:
         sys.stderr.write("ERROR: Input file does not exist.\n")
         return 2
 
+    if args.input.resolve() == args.output.resolve() or args.output.exists() or args.output.is_symlink():
+        sys.stderr.write("ERROR: Use a new output path.\n")
+        return 2
     raw_text = args.input.read_text(encoding="utf-8")
     if len(raw_text) > MAX_SERVER_CHARS:
         sys.stderr.write(f"ERROR: Input text exceeds {MAX_SERVER_CHARS} Unicode code points. Use `mask_text.py mask` local streaming mode.\n")
@@ -580,7 +589,8 @@ def _run_legacy_server_cli(argv: List[str]) -> int:
             "detections": data.get("detections", []),
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        with args.output.open("x", encoding="utf-8") as target:
+            json.dump(report, target, ensure_ascii=False, indent=2)
         sys.stdout.write(
             f"DETECT_REPORT_WRITTEN status={report['status']} detections={report['detection_count']} warnings={len(report['warnings'])}\n"
         )
@@ -600,7 +610,8 @@ def _run_legacy_server_cli(argv: List[str]) -> int:
         return 2
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(masked_text, encoding="utf-8")
+    with args.output.open("x", encoding="utf-8") as target:
+        target.write(masked_text)
     sys.stdout.write(
         f"MASKED_OUTPUT_WRITTEN status=completed detections={data.get('detection_count', 0)} requires_review=true\n"
     )

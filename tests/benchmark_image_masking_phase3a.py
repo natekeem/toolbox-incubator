@@ -3,6 +3,7 @@ import asyncio
 from collections import Counter, defaultdict
 import io
 import json
+import os
 import math
 import subprocess
 import sys
@@ -149,6 +150,12 @@ async def evaluate():
     from app.services.image_masking import MaskingEngine, decode
     from app.services.masking_providers import PaddleProvider
 
+    shared = None
+    if os.getenv("MASKING_BENCH_SHARED_CORE") == "1":
+        sys.path.insert(0, str(ROOT / "tool-box-ad"))
+        from app.services.shared_image_core import analyze_image_blocks
+        shared = analyze_image_blocks
+
     baseline = engine_at("2c40d30")
     provider = PaddleProvider()
     policy = Policy(enable_text_llm=False, rules=[Rule(id=rid, type="keyword", category=rid, values=[sample])
@@ -170,7 +177,8 @@ async def evaluate():
             async def recognize(self, image):
                 return blocks
 
-        now = await MaskingEngine(CachedOCR()).run(raw, policy, False, settings)
+        v2 = dict(policy.model_dump(), version="2.0") if shared else None
+        now = await MaskingEngine(CachedOCR(), shared=shared).run(raw, policy, False, settings, shared_policy=v2)
         before = await baseline(CachedOCR()).run(raw, policy, False, settings)
         record = {key: counts(image.size, fields, result["regions"]) for key, result in (("before", before), ("after", now))}
         for group in (split, f"{split}/{name}"):

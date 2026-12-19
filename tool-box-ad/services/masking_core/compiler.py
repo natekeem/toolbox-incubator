@@ -141,11 +141,12 @@ def compile_policy_v2_to_v1_dict(policy_v2: PolicySpecV2, *, allow_compaction: b
     """
     v1_rules: List[Dict[str, Any]] = []
     seen_ids: set[str] = set()
+    required_rules = {}
 
     for r in policy_v2.rules:
         d = _compile_rule_v2_to_v1_dict(r)
         if not d:
-            continue
+            raise ValueError("Rule is not representable in v1")
         rid = d["id"]
         if rid in seen_ids:
             suffix = 2
@@ -154,6 +155,8 @@ def compile_policy_v2_to_v1_dict(policy_v2: PolicySpecV2, *, allow_compaction: b
             d["id"] = f"{rid[:75]}.{suffix}"
         seen_ids.add(d["id"])
         v1_rules.append(d)
+        if r.mandatory:
+            required_rules[d["id"]] = d
 
     if len(v1_rules) > MAX_V1_RULES and allow_compaction:
         compacted: List[Dict[str, Any]] = []
@@ -171,7 +174,9 @@ def compile_policy_v2_to_v1_dict(policy_v2: PolicySpecV2, *, allow_compaction: b
                 else:
                     existing = set(bucket["values"])
                     for val in d["values"]:
-                        if val not in existing and len(bucket["values"]) < 100:
+                        if val not in existing:
+                            if len(bucket["values"]) >= 100:
+                                raise ValueError("Too many v1 keyword or context values")
                             bucket["values"].append(val)
                             existing.add(val)
             elif d["type"] == "context":
@@ -206,10 +211,15 @@ def compile_policy_v2_to_v1_dict(policy_v2: PolicySpecV2, *, allow_compaction: b
                         sem_rules.append(d)
                 else:
                     sem_rules.append(d)
-            v1_rules = (compacted + sem_rules)[:MAX_V1_RULES]
+            v1_rules = (compacted + sem_rules)
         else:
-            v1_rules = (compacted + other_rules)[:MAX_V1_RULES]
+            v1_rules = (compacted + other_rules)
 
+    final = {r["id"]: r for r in v1_rules}
+    if any(final.get(rule_id) != rule for rule_id, rule in required_rules.items()):
+        raise ValueError("Mandatory policy rule would be lost in v1 compaction")
+    if len(v1_rules) > MAX_V1_RULES:
+        raise ValueError("compiled v1.0 policy exceeds the rule limit")
     out = {
         "version": "1.0",
         "rules": v1_rules,
@@ -330,6 +340,7 @@ def build_policy_bundle(
     operator_settings: Optional[OperatorSettings] = None,
     ttl_hours: int = 24,
     signing_secret: Optional[bytes] = None,
+    private_key=None,
 ) -> Dict[str, Any]:
     """Create a credential-free, integrity-verified `MaskingPolicyBundleV1` for offline Agent CLI execution."""
     now = datetime.now(timezone.utc)
@@ -371,6 +382,7 @@ def build_policy_bundle(
             "operator_defaults": op_defaults,
             "policy_v1": v1_dict,
             "policy_v2": v2_dict,
+            **({"sources": list(sources), "refresh_interval_seconds": 3600} if private_key else {}),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -382,7 +394,9 @@ def build_policy_bundle(
         "algorithm": "hmac-sha256" if signing_secret else "sha256",
         "payload_sha256": payload_sha,
     }
-    if signing_secret:
+    if private_key:
+        integrity.update(algorithm="ed25519", signature=private_key.sign(canonical_payload).hex())
+    elif signing_secret:
         integrity["signature"] = hmac.new(signing_secret, canonical_payload, hashlib.sha256).hexdigest()
 
     return {
@@ -406,11 +420,19 @@ def verify_policy_bundle_integrity(
     *,
     signing_secret: Optional[bytes] = None,
     check_expiry: bool = True,
+    public_key=None,
+    require_signature: bool = False,
 ) -> Tuple[bool, str]:
     """Verify SHA-256 / HMAC-SHA256 integrity and expiry of a `MaskingPolicyBundleV1`."""
     if not isinstance(bundle, dict) or bundle.get("schema_version") != "policy-bundle/1.0":
         return False, "unsupported_bundle_schema"
 
+    integ = bundle.get("integrity")
+    if not isinstance(integ, dict):
+        return False, "invalid_integrity_metadata"
+    signed = integ.get("algorithm") == "ed25519"
+    if require_signature and not signed:
+        return False, "trusted_signature_required"
     canonical_payload = json.dumps(
         {
             "schema_version": bundle.get("schema_version"),
@@ -422,6 +444,7 @@ def verify_policy_bundle_integrity(
             "operator_defaults": bundle.get("operator_defaults"),
             "policy_v1": bundle.get("policy_v1"),
             "policy_v2": bundle.get("policy_v2"),
+            **({"sources": bundle.get("sources"), "refresh_interval_seconds": bundle.get("refresh_interval_seconds")} if signed else {}),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -429,11 +452,18 @@ def verify_policy_bundle_integrity(
     ).encode("utf-8")
 
     expected_sha = hashlib.sha256(canonical_payload).hexdigest()
-    integ = bundle.get("integrity") or {}
     if integ.get("payload_sha256") != expected_sha:
         return False, "bundle_sha256_mismatch"
 
-    if signing_secret:
+    if signed:
+        from cryptography.exceptions import InvalidSignature
+        if public_key is None:
+            return False, "trusted_key_required"
+        try:
+            public_key.verify(bytes.fromhex(integ.get("signature") or ""), canonical_payload)
+        except (InvalidSignature, ValueError, TypeError):
+            return False, "bundle_signature_invalid"
+    elif signing_secret:
         sig = str(integ.get("signature") or "")
         expected_sig = hmac.new(signing_secret, canonical_payload, hashlib.sha256).hexdigest()
         if not sig or not hmac.compare_digest(sig, expected_sig):

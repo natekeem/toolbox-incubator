@@ -31,24 +31,20 @@ def check_png(raw, size=None):
 
 
 def saved_policy(page):
-    page.locator("nav").get_by_role("link", name="AI Text Masking", exact=False).click()
-    page.get_by_test_id("clear-all-presets-btn").click()
-    page.get_by_test_id("include-user-defaults-checkbox").uncheck()
     policy = json.loads(POLICY.read_text(encoding="utf-8-sig"))
     if not SEMANTIC:
         policy["rules"] = [r for r in policy["rules"] if r["type"] != "semantic"]
     policy["enable_text_llm"] = SEMANTIC
-    page.get_by_role("button", name="Policy JSON 가져오기", exact=False).click()
-    page.get_by_label("가져올 Policy JSON").fill(json.dumps(policy, ensure_ascii=False))
-    page.get_by_role("button", name="스키마 검증 및 규칙 반영").click()
-    page.get_by_test_id("save-policy-title-input").fill("Phase 3 synthetic " + uuid4().hex[:6])
-    with page.expect_response(lambda r: r.url.endswith("/api/masking-policies") and r.request.method == "POST") as saved:
-        page.get_by_test_id("save-new-policy-btn").click()
-    policy_id = saved.value.json()["data"]["id"]
-    page.get_by_test_id("text-masking-input").fill("\n".join(LINES))
-    with page.expect_response(lambda r: "/api/text-masking/" in r.url) as masked:
-        page.get_by_test_id("run-text-masking-btn").click()
-    return policy_id, {rule for det in masked.value.json()["data"]["detections"] for rule in det["rule_ids"]}
+    saved = page.request.post(BASE + "/api/masking-policies", data={
+        "title": "Phase 3 synthetic " + uuid4().hex[:6], "policy": policy,
+    })
+    assert saved.ok
+    policy_id = saved.json()["data"]["id"]
+    masked = page.request.post(BASE + "/api/text-masking/mask", data={
+        "text": "\n".join(LINES), "policy_ids": [policy_id], "detection_mode": "ai_precision" if SEMANTIC else "balanced",
+    })
+    assert masked.ok
+    return policy_id, {rule for det in masked.json()["data"]["detections"] for rule in det["rule_ids"]}
 
 
 def cli_flow(folder):

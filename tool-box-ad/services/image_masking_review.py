@@ -26,6 +26,7 @@ class EditRegion(BaseModel):
 class ExportReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     checked: Literal[True]
+    agent: bool = False
     receipts: list[str] = Field(min_length=1, max_length=12)
     regions: list[EditRegion] = Field(max_length=2400)
 
@@ -41,17 +42,22 @@ def sign_review(user_id, result, crop):
     return (body + b"." + hmac.digest(KEY, body, "sha256").hex().encode()).decode()
 
 
+def review_claims(receipt, user_id):
+    body, separator, signature = receipt.encode().partition(b".")
+    expected = hmac.digest(KEY, body, "sha256").hex().encode()
+    if not separator or not hmac.compare_digest(signature, expected):
+        raise ValueError("invalid receipt")
+    claims = json.loads(urlsafe_b64decode(body))
+    if claims["sub"] != user_id or claims["exp"] < time.time():
+        raise ValueError("receipt does not match current user")
+    return claims
+
+
 def validated_review(review, user_id, raw, allow_partial):
-    items = []
-    for receipt in review.receipts:
-        body, separator, signature = receipt.encode().partition(b".")
-        expected = hmac.digest(KEY, body, "sha256").hex().encode()
-        if not separator or not hmac.compare_digest(signature, expected):
-            raise ValueError("invalid receipt")
-        items.append(json.loads(urlsafe_b64decode(body)))
+    items = [review_claims(receipt, user_id) for receipt in review.receipts]
     base = items[0]
     image = base["image"]
-    if base["crop"] or (base["partial"] and not allow_partial):
+    if base["crop"] or (base["partial"] and (review.agent or not allow_partial)):
         raise ValueError("complete analysis or manual partial export permission required")
     if hashlib.sha256(raw).hexdigest() != image["sha256"]:
         raise ValueError("image changed")

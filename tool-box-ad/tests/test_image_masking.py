@@ -21,6 +21,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(image_masking, "is_tool_active", lambda _: True)
     monkeypatch.setattr(image_masking, "record_api_run", lambda *_: None)
     monkeypatch.setenv("LITEIDP_MASKING_URL", "https://mock.example")
+    monkeypatch.setenv("LITEIDP_MASKING_SHARED_CORE", "0")
     monkeypatch.setenv("LITEIDP_MASKING_API_KEY", "mock-key")
     monkeypatch.setenv("TOOLBOX_SQLITE_PATH", str(tmp_path / "registry.sqlite"))
     return TestClient(app)

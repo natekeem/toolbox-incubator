@@ -37,7 +37,7 @@ def main() -> int:
     env["MASKING_LLM_BASE_URL"] = f"http://127.0.0.1:{args.llm_port}/v1"
     env["MASKING_TEXT_MODEL"] = "local-semantic-v1"
     env["MASKING_LLM_KEY"] = "local-loopback-only"
-    env["PYTHONPATH"] = str(ROOT / "tool-box-ad")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT / "tool-box-ad"), env.get("PYTHONPATH"))))
 
     llm_proc = subprocess.Popen(
         [

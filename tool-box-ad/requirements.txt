@@ -7,3 +7,4 @@ websockets>=13.0
 pydantic>=2.9.0
 python-multipart>=0.0.18
 regex>=2024.7
+cryptography>=44,<51

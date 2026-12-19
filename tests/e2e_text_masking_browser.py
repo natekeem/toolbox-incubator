@@ -86,6 +86,11 @@ def main() -> int:
         env["TOOLBOX_AUTH_SECRET"] = secrets.token_hex(32)
         env["PAIRDROP_ASSERTION_SECRET"] = secrets.token_hex(32)
         env["TOOLBOX_SQLITE_PATH"] = str(db_path)
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from base64 import urlsafe_b64encode
+        authority = Ed25519PrivateKey.generate()
+        public_key = urlsafe_b64encode(authority.public_key().public_bytes_raw()).decode()
+        env["MASKING_BUNDLE_SIGNING_KEY"] = urlsafe_b64encode(authority.private_bytes_raw()).decode()
 
         stack_proc = subprocess.Popen(
             [
@@ -450,6 +455,7 @@ def main() -> int:
                 cli_env = env.copy()
                 cli_env["TOOLBOX_BASE_URL"] = base_url
                 cli_env["TOOLBOX_API_TOKEN"] = user1_token
+                cli_env["MASKING_BUNDLE_VERIFY_KEY"] = public_key
                 cli_script = str(ROOT / "tool-box-ad" / "skills" / "text-masking" / "mask_text.py")
 
                 # 7a) Export signed Policy Bundle via CLI & validate integrity
@@ -465,7 +471,7 @@ def main() -> int:
                 )
                 bundle_json = json.loads(bundle_path.read_text(encoding="utf-8"))
                 assert bundle_json["schema_version"] == "policy-bundle/1.0"
-                ok_bundle, bundle_reason = verify_policy_bundle_integrity(bundle_json)
+                ok_bundle, bundle_reason = verify_policy_bundle_integrity(bundle_json, public_key=authority.public_key(), require_signature=True)
                 assert ok_bundle is True, bundle_reason
                 assert "POLICY_BUNDLE_EXPORTED" in p_exp.stdout
 

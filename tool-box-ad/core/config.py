@@ -25,6 +25,6 @@ def get_pairdrop_upstream_url() -> str:
 
 def is_dev_auth_enabled() -> bool:
     env = os.environ.get("TOOLBOX_ENV", "development").lower()
-    if env == "production":
+    if env not in {"development", "test"}:
         return False
     return os.environ.get("TOOLBOX_DEV_AUTH", "1") == "1"

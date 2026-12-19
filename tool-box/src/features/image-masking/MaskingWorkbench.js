@@ -58,6 +58,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   const [scanState, setScanState] = useState('');
   const [scanning, setScanning] = useState(false);
   const [feedbackType, setFeedbackType] = useState('missed');
+  const [feedbackPattern, setFeedbackPattern] = useState('');
   const [feedbackState, setFeedbackState] = useState('');
   const [sendingFeedback, setSendingFeedback] = useState(false);
   const resultCanvas = useRef(null), originalCanvas = useRef(null);
@@ -249,9 +250,11 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
     setSendingFeedback(true);
     try {
       const region = chosen[0];
-      await post('/api/image-masking/feedback', { event: feedbackType, rule_ids: region?.rule_ids || [],
+      const report = await post('/api/image-masking/feedback', { event: feedbackType, rule_ids: region?.rule_ids || [],
+        review_receipt: item.result.review_receipt, category: region?.category || null, pattern: feedbackPattern || null,
+        policy_id: policyIds.length === 1 && policyIds[0].startsWith('pol-') ? policyIds[0] : null,
         grid_cell: region ? [Math.floor(5*region.bbox[0]/width), Math.floor(5*region.bbox[1]/height)] : null });
-      setFeedbackState('개선 피드백을 저장했습니다.');
+      setFeedbackState(report.candidate_created ? '학습 및 개선에 규칙 후보를 추가했습니다.' : '개선 피드백을 저장했습니다.');
     } catch (error) { setFeedbackState(error.message); }
     finally { setSendingFeedback(false); }
   }
@@ -353,9 +356,11 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
           </button></li>)}</ul>
         {feedback && <div className="im-toolbar"><label>개선 피드백 <select value={feedbackType} onChange={e => setFeedbackType(e.target.value)}>
           {[['missed','탐지 누락'],['false_positive','잘못된 탐지'],['resized','크기 수정'],['added','영역 추가'],
-            ['deleted','영역 삭제'],['recategorized','카테고리 수정'],['repeated_miss','반복 누락'],['ocr_error','OCR 오류']]
+            ['deleted','영역 삭제'],['recategorized','카테고리 수정'],['repeated_miss','반복 누락'],['repeated_value','반복 값'],['layout','레이아웃 수정'],['ocr_error','OCR 오류']]
             .map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select></label><button onClick={sendFeedback} disabled={sendingFeedback}>피드백 저장</button>
+        </select></label><label>값 형식<select value={feedbackPattern} onChange={e => setFeedbackPattern(e.target.value)}>
+          <option value="">형식 지정 안 함</option><option value="reference_code">영문 코드와 번호</option>
+          <option value="account">계좌번호 형식</option></select></label><button onClick={sendFeedback} disabled={sendingFeedback}>피드백 저장</button>
         {feedbackState && <output>{feedbackState}</output>}</div>}
         {!required && <p className="im-notice">필수 탐지 영역을 모두 덮어야 파일을 저장할 수 있습니다.</p>}
         <label className="im-review"><input type="checkbox" checked={item.reviewed}

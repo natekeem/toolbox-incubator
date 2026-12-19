@@ -496,15 +496,18 @@ def _prepare_policy_storage_payloads(
         for r in v2_specs:
             r.mandatory = True
 
-    compiled_v1_dict = compile_policy_v2_to_v1_dict(
-        PolicySpecV2(
-            enable_text_llm=validated_v1_base.enable_text_llm,
-            enable_vision_llm=validated_v1_base.enable_vision_llm,
-            padding_px=validated_v1_base.padding_px,
-            rules=v2_specs,
-        ),
-        allow_compaction=True,
-    )
+    try:
+        compiled_v1_dict = compile_policy_v2_to_v1_dict(
+            PolicySpecV2(
+                enable_text_llm=validated_v1_base.enable_text_llm,
+                enable_vision_llm=validated_v1_base.enable_vision_llm,
+                padding_px=validated_v1_base.padding_px,
+                rules=v2_specs,
+            ),
+            allow_compaction=True,
+        )
+    except ValueError:
+        raise HTTPException(422, "정책을 v1 규칙 한도 안에서 안전하게 변환할 수 없습니다.") from None
     compiled_v1_obj = parse_and_validate_policy(compiled_v1_dict)
     return compiled_v1_obj, [r.to_v2_dict() for r in v2_specs]
 
@@ -815,7 +818,7 @@ def _merge_v2_rule_layers(layers: Sequence[Sequence[RuleSpecV2]]) -> List[RuleSp
             else:
                 prev = merged_by_id[rule.id]
                 # A subsequent personal layer can NEVER overwrite or weaken a mandatory rule!
-                if prev.mandatory and not rule.mandatory:
+                if prev.mandatory:
                     continue
                 if prev.type == rule.type and prev.type in ("keyword", "context", "label_value") and prev.category == rule.category:
                     combined = list(prev.values)
@@ -989,7 +992,10 @@ def resolve_effective_policy(
         rules=merged_v2_rules,
     )
 
-    compiled_v1_dict = compile_policy_v2_to_v1_dict(policy_v2, allow_compaction=True)
+    try:
+        compiled_v1_dict = compile_policy_v2_to_v1_dict(policy_v2, allow_compaction=True)
+    except ValueError:
+        raise HTTPException(422, "정책을 v1 규칙 한도 안에서 안전하게 변환할 수 없습니다.") from None
     effective_v1 = parse_and_validate_policy(compiled_v1_dict)
     policy_dict = effective_v1.model_dump()
     policy_json = json.dumps(policy_dict, ensure_ascii=False, separators=(",", ":"))
@@ -1042,8 +1048,15 @@ def export_approved_policy_bundle(
         operator=default_operator,
         category_operators=category_operators,
     )
+    from services.masking_core.bundle_keys import signing_key
+
+    try:
+        key = signing_key()
+    except (ValueError, ImportError):
+        raise HTTPException(503, "승인 정책 번들 서명 설정이 준비되지 않았습니다.") from None
     return build_policy_bundle(
         resolved["policy_v2"],
+        private_key=key,
         bundle_id=f"bnd-{uuid.uuid4().hex[:12]}",
         sources=resolved["sources"],
         operator_settings=op_cfg,
@@ -1171,6 +1184,9 @@ def resolve_policy_json_for_upstream(
 
 class PolicyResolver:
     """Injectable policy resolver interface shared by Image Masking & Text Masking."""
+
+    def resolve_full(self, user, **options):
+        return resolve_effective_policy(user, **options)
 
     def resolve(
         self,

@@ -227,13 +227,10 @@ def _mask_scalar_text_sync(
         return text, []
     nv = normalize_for_detection(text)
     hits = evaluate_policy_deterministic_rules(nv, policy_v2.rules)
-    if policy_v2.enable_default_pii:
-        hits.extend(
-            run_default_pii_recognizers(
-                nv,
-                disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
-            )
-        )
+    hits.extend(run_default_pii_recognizers(
+        nv, disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
+        mandatory_only=not policy_v2.enable_default_pii,
+    ))
     masked, spans = fuse_and_resolve_spans(
         text,
         hits,
@@ -400,7 +397,7 @@ def apply_tabular_masking_plan(
                     new_val, _ = compute_operator_replacement(
                         cell_val,
                         h_name or "tabular_cell",
-                        forbid_partial_or_reversible=False,
+                        forbid_partial_or_reversible=True,
                         settings=op_cfg,
                         pseudo_session=pseudo_session,
                     )
@@ -595,7 +592,7 @@ def _mask_json_node(
                 rep, _ = compute_operator_replacement(
                     v,
                     k_str,
-                    forbid_partial_or_reversible=False,
+                    forbid_partial_or_reversible=True,
                     settings=f_op,
                     pseudo_session=pseudo_session,
                 )
@@ -624,9 +621,15 @@ def execute_and_verify_local_file(
 ) -> Dict[str, Any]:
     """Stream-process `input_path` into `output_path` via atomic temp file, then verify the ENTIRE output."""
     started = time.perf_counter()
+    if input_path.resolve() == output_path.resolve() or output_path.exists() or output_path.is_symlink():
+        raise ValueError("Use a new output path for masked files")
+    if any(rule.type == "semantic" and rule.mandatory for rule in policy_v2.rules):
+        raise ValueError("The offline runtime cannot verify a mandatory semantic rule")
     total_bytes = input_path.stat().st_size
     encoding = str(plan.get("encoding") or "utf-8")
     fmt = str(plan.get("detected_format") or "txt")
+    if fmt == "json" and total_bytes > 64 * 1024 * 1024:
+        raise ValueError("Standalone JSON exceeds the 64 MiB in-memory limit; use JSONL")
     sensitivity = int(plan.get("sensitivity", 65))
     default_op = str(plan.get("default_operator") or "category_label")
     cat_ops = plan.get("category_operators") or {}
@@ -685,7 +688,9 @@ def execute_and_verify_local_file(
                         if cancel_check and cancel_check():
                             raise InterruptedError("cancelled_by_caller")
                         records_processed += 1
-                        padded = list(row) + [""] * max(0, len(headers) - len(row))
+                        if len(row) != len(headers):
+                            raise ValueError("CSV row width differs from the header")
+                        padded = row
                         out_row: List[str] = []
                         for i in keep_idx:
                             h_key = headers[i].strip().lower()
@@ -698,7 +703,7 @@ def execute_and_verify_local_file(
                                 nv_str, _ = compute_operator_replacement(
                                     val,
                                     headers[i].strip() or "column",
-                                    forbid_partial_or_reversible=False,
+                                    forbid_partial_or_reversible=True,
                                     settings=c_cfg,
                                     pseudo_session=pseudo_session,
                                 )
@@ -736,9 +741,7 @@ def execute_and_verify_local_file(
                         )
                         w_fh.write(json.dumps(masked_obj, ensure_ascii=False) + "\n")
                     except json.JSONDecodeError:
-                        m_ln, dets = _mask_scalar_text_sync(line, policy_v2, op_cfg, sensitivity, pseudo_session)
-                        stats["detections"] += len(dets)
-                        w_fh.write(m_ln)
+                        raise ValueError("JSONL record is invalid") from None
             total_detections = stats["detections"]
 
         elif fmt == "json":
@@ -787,13 +790,10 @@ def execute_and_verify_local_file(
                     # and if a detected span straddles `safe_cut`, advance `safe_cut` past `span.end`!
                     nv = normalize_for_detection(window)
                     hits = evaluate_policy_deterministic_rules(nv, policy_v2.rules)
-                    if policy_v2.enable_default_pii:
-                        hits.extend(
-                            run_default_pii_recognizers(
-                                nv,
-                                disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
-                            )
-                        )
+                    hits.extend(run_default_pii_recognizers(
+                        nv, disabled_optional_ids=set(policy_v2.disabled_optional_pii_ids),
+                        mandatory_only=not policy_v2.enable_default_pii,
+                    ))
                     _, spans = fuse_and_resolve_spans(
                         window,
                         hits,
@@ -839,6 +839,7 @@ def execute_and_verify_local_file(
                     if eof and not carry:
                         break
 
+        verify_started = time.perf_counter()
         # ---- VERIFY STAGE (Streaming deterministic rescan across ENTIRE output file) ----
         out_hasher = hashlib.sha256()
         residual_total = 0
@@ -846,6 +847,8 @@ def execute_and_verify_local_file(
         verify_carry = ""
         with tmp_path.open("r", encoding="utf-8") as v_fh:
             while True:
+                if cancel_check and cancel_check():
+                    raise InterruptedError("cancelled_by_caller")
                 v_piece = v_fh.read(STREAM_CHUNK_CHARS)
                 v_eof = v_piece == ""
                 if v_piece:
@@ -875,7 +878,10 @@ def execute_and_verify_local_file(
                 f"verification_failed_residual_sensitive_data:{','.join(sorted(residual_cats)) or 'columns'}"
             )
 
-        os.replace(str(tmp_path), str(output_path))
+        if os.name == "nt":
+            os.rename(tmp_path, output_path)
+        else:
+            os.link(tmp_path, output_path)
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
 
         return {
@@ -897,6 +903,7 @@ def execute_and_verify_local_file(
             "policy_version": policy_v2.policy_version,
             "detector_version": DETECTOR_VERSION,
             "elapsed_ms": elapsed_ms,
+            "verification_ms": round((time.perf_counter()-verify_started)*1000, 2),
         }
     finally:
         if tmp_path.exists():

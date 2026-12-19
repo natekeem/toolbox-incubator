@@ -20,6 +20,9 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from api import floating_drop_proxy, masking_policies, recipe_publish, text_masking, tools
 from api import image_masking
+from services.learning_recipe_service import purge_expired_examples
+from contextlib import asynccontextmanager
+import asyncio
 from core.auth_dev import (
     DEV_EMPLOYEES,
     SESSION_COOKIE_NAME,
@@ -48,7 +51,21 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 def create_app() -> FastAPI:
     validate_required_secrets()
     ensure_db_initialized()
-    application = FastAPI(title="Tool Box Backend & SSO Gateway", version="2026.11")
+    @asynccontextmanager
+    async def lifespan(_app):
+        async def purge():
+            while True:
+                await asyncio.to_thread(purge_expired_examples)
+                await asyncio.sleep(900)
+
+        task = asyncio.create_task(purge())
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    application = FastAPI(title="Tool Box Backend & SSO Gateway", version="2026.11", lifespan=lifespan)
 
     # ---- Health & Dev Harness Auth / Nginx auth_request Endpoints ----
     @application.get("/api/health")

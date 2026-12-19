@@ -1,6 +1,5 @@
 """Plan, review, export and verify masked files through the authenticated ToolBox API."""
 import argparse
-import base64
 import hashlib
 import io
 import json
@@ -37,6 +36,8 @@ def published(path, data, replace=False):
             output.write(data)
         if replace:
             os.replace(temp, path)
+        elif os.name == "nt":
+            os.rename(temp, path)
         else:
             os.link(temp, path)
     finally:
@@ -53,8 +54,7 @@ def operate(client, url, source, args, policy_version, max_bytes):
         fields["policy_version"] = policy_version
     if args.mode != "legacy" or args.codes:
         fields["settings"] = json.dumps({"mode": args.mode, "codes": args.codes})
-    if args.detect_only:
-        url = url.removesuffix("/mask") + "/detect"
+    url = url.removesuffix("/mask") + "/detect"
     mime = MIME.get(source.suffix.lower())
     if mime is None:
         raise ValueError("unsupported file extension")
@@ -76,11 +76,25 @@ def operate(client, url, source, args, policy_version, max_bytes):
     summary = {key: data[key] for key in ("status", "warnings", "image", "regions", "policy_version")}
     if args.detect_only:
         return summary, None
-    png = base64.b64decode(data["masked_image_base64"], validate=True)
-    verified_png(png, data["regions"], (image["width"], image["height"]))
-    summary["output_sha256"] = digest(png)
+    if data["status"] != "completed":
+        raise ValueError("partial detection cannot be exported by the agent")
     summary["review_id"] = digest(json.dumps([summary, fields["policy_id"]], sort_keys=True).encode())
-    return summary, png
+    return summary, (raw, mime, data["review_receipt"])
+
+
+def export_reviewed(client, url, source, summary):
+    raw, mime, receipt = source
+    plan = {"checked": True, "agent": True, "receipts": [receipt],
+            "regions": [{"bbox": region["bbox"]} for region in summary["regions"]]}
+    result = client.post(url.removesuffix("/mask") + "/export",
+                         files={"file": ("upload", raw, mime)}, data={"review": json.dumps(plan)})
+    if not result.is_success:
+        raise ValueError(f"reviewed export failed (HTTP {result.status_code})")
+    png = result.content
+    image = summary["image"]
+    verified_png(png, summary["regions"], (image["width"], image["height"]))
+    summary["output_sha256"] = digest(png)
+    return png
 
 
 def sources(path, recursive):
@@ -213,15 +227,17 @@ def main():
             entry = {"index": index}
             confirmed = args.reviewed if not batch else expected.get(index, {}).get("review_id")
             try:
-                summary, png = operate(client, url, source, args, version, max_bytes)
+                summary, reviewed_source = operate(client, url, source, args, version, max_bytes)
                 version = summary["policy_version"]
                 entry.update(summary)
                 entry["action"] = "detected" if args.detect_only else "review_required"
                 if confirmed:
-                    if not png or confirmed != summary["review_id"]:
+                    if not reviewed_source or confirmed != summary["review_id"]:
                         raise ValueError("result changed; review the current result")
                     if summary["status"] != "completed":
                         raise ValueError("partial detection cannot be exported by the agent")
+                    png = export_reviewed(client, url, reviewed_source, summary)
+                    entry["output_sha256"] = summary["output_sha256"]
                     name = f"masked-{index:05}.png"
                     target = args.output / name if batch else args.output
                     target.parent.mkdir(parents=True, exist_ok=True)

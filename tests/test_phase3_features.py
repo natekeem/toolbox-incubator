@@ -297,7 +297,7 @@ def test_agent_cli_local_flow(tmp_path):
     assert r.returncode == 0, r.stderr
     out = tmp_path / "out.log"
     man = tmp_path / "m.json"
-    r = subprocess.run([py, str(cli), "mask", str(src), str(out), "--bundle", str(bundle), "--manifest", str(man), "--reviewed"],
+    r = subprocess.run([py, str(cli), "mask", str(src), str(out), "--bundle", str(bundle), "--allow-unsigned-local", "--manifest", str(man), "--reviewed"],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     txt = out.read_text(encoding="utf-8")
@@ -308,5 +308,5 @@ def test_agent_cli_local_flow(tmp_path):
     assert r.returncode == 2
     # tampered bundle rejected
     d = json.loads(bundle.read_text()); d["policy_v1"]["padding_px"] = 11; bundle.write_text(json.dumps(d))
-    r = subprocess.run([py, str(cli), "mask", str(src), str(tmp_path / "y.log"), "--bundle", str(bundle), "--reviewed"], capture_output=True, text=True)
+    r = subprocess.run([py, str(cli), "mask", str(src), str(tmp_path / "y.log"), "--bundle", str(bundle), "--allow-unsigned-local", "--reviewed"], capture_output=True, text=True)
     assert r.returncode == 2

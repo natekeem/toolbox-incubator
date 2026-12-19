@@ -8,12 +8,17 @@ import sys
 import tempfile
 import time
 
+from masking_dev_keys import configure
+
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "liteidp" / "masking-kit"
 
 
 def main():
     env = os.environ.copy()
+    for key in ("MASKING_BUNDLE_SIGNING_KEY", "MASKING_FEEDBACK_KEY", "MASKING_HMAC_SECRET",
+                "MASKING_REVIEW_SECRET", "TOOLBOX_AUTH_SECRET", "PAIRDROP_ASSERTION_SECRET"):
+        env.pop(key, None)
     runtime = Path(env.get("MASKING_RUNTIME_DIR", ROOT / ".local-runtime/image-masking")).resolve()
     models = runtime / "models"
     env.setdefault("MASKING_DET_MODEL_DIR", str(models / "PP-OCRv5_mobile_det"))
@@ -24,6 +29,8 @@ def main():
     port = int(env.get("MASKING_PORT", "8122"))
     env["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
     env["PADDLE_PDX_CACHE_HOME"] = str(runtime / "paddlex")
+    env["MASKING_USE_SHARED_CORE"] = "1"
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT / "tool-box-ad"), env.get("PYTHONPATH"))))
     env["MASKING_API_KEY"] = secrets.token_urlsafe(32)
     # Paddle's Windows native loader cannot open non-ASCII absolute model paths.
     scratch = tempfile.TemporaryDirectory(prefix="toolbox-ocr-models-")
@@ -39,12 +46,15 @@ def main():
     gateway = None
     try:
         gateway_env = os.environ.copy()
+        if gateway_env.get("TOOLBOX_ENV", "development") in {"development", "test"}:
+            configure(gateway_env, ROOT / ".local-runtime/phase3c/bundle-public-key.txt")
         gateway_env.setdefault("TOOLBOX_PORT", "8121")
         gateway_env.setdefault("PAIRDROP_PORT", "3121")
         gateway_env["PORT"] = gateway_env["PAIRDROP_PORT"]
         gateway_env.setdefault("TOOLBOX_SQLITE_PATH", str(ROOT / ".local-runtime/image-masking/toolbox.sqlite"))
         gateway_env.update(LITEIDP_MASKING_API_KEY=env["MASKING_API_KEY"],
-                           LITEIDP_MASKING_URL=f"http://127.0.0.1:{port}", TOOLBOX_HOST="127.0.0.1")
+                           LITEIDP_MASKING_URL=f"http://127.0.0.1:{port}", LITEIDP_MASKING_SHARED_CORE="1",
+                           TOOLBOX_HOST="127.0.0.1")
         gateway = subprocess.Popen([sys.executable, str(ROOT / "scripts/dev_stack.py")], env=gateway_env)
         while ocr.poll() is None and gateway.poll() is None:
             time.sleep(1)

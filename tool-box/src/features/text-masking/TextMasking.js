@@ -39,7 +39,10 @@ export default function TextMasking() {
   const syncLockRef = useRef(false);
 
   // Top-level navigation tabs: 'workspace' | 'policies' | 'learning'
-  const [activeTab, setActiveTab] = useState('workspace');
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    return ['policies', 'learning'].includes(tab) ? tab : 'workspace';
+  });
   const [guideOpen, setGuideOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 

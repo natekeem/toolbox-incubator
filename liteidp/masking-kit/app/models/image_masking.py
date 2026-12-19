@@ -58,6 +58,8 @@ class Region(Strict):
     coverage: Literal['ocr_block', 'vision_box', 'code_box'] = 'ocr_block'
     polygon: list[tuple[float, float]] | None = None
     mandatory: bool = False
+    confidence_type: str | None = None
+    confidence_score: float | None = None
 
 class Selection(Strict):
     block_id: int | None = Field(default=None, strict=True, gt=0)
