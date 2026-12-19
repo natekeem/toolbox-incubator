@@ -1,0 +1,111 @@
+{
+  "$defs": {
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_.-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "keyword",
+            "regex",
+            "context",
+            "semantic"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "category": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Values",
+          "type": "array"
+        },
+        "pattern": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Pattern",
+          "type": "string"
+        },
+        "instruction": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "positive_examples": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Positive Examples",
+          "type": "array"
+        },
+        "negative_examples": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Negative Examples",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "category"
+      ],
+      "title": "Rule",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "maxItems": 50,
+      "title": "Rules",
+      "type": "array"
+    },
+    "enable_text_llm": {
+      "default": true,
+      "title": "Enable Text Llm",
+      "type": "boolean"
+    },
+    "enable_vision_llm": {
+      "default": false,
+      "title": "Enable Vision Llm",
+      "type": "boolean"
+    },
+    "padding_px": {
+      "default": 4,
+      "maximum": 50,
+      "minimum": 0,
+      "title": "Padding Px",
+      "type": "integer"
+    }
+  },
+  "title": "Policy",
+  "type": "object"
+}

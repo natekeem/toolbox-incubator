@@ -1,0 +1,56 @@
+"""Loopback-only standalone LiteIDP masking service used by the local ToolBox."""
+import asyncio
+from contextlib import asynccontextmanager
+import os
+import secrets
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.formparsers import MultiPartParser
+
+from app.routes.image_masking import router
+from app.services.image_masking import MAX_BYTES, MaskingEngine
+from app.services.masking_providers import OpenAICompatibleProvider, PaddleProvider
+
+
+def create_app():
+    key = os.environ["MASKING_API_KEY"]
+    if not key:
+        raise RuntimeError("MASKING_API_KEY is required")
+    llm = None
+    if os.getenv("MASKING_LLM_BASE_URL"):
+        llm = OpenAICompatibleProvider(os.environ["MASKING_LLM_BASE_URL"], os.getenv("MASKING_LLM_KEY", ""),
+                                       os.environ["MASKING_TEXT_MODEL"], os.getenv("MASKING_VISION_MODEL"))
+    ocr = PaddleProvider()
+    max_body = MAX_BYTES + 128 * 1024
+
+    @asynccontextmanager
+    async def lifespan(app):
+        # This process serves only authenticated masking requests with bounded Content-Length.
+        previous = MultiPartParser.spool_max_size
+        MultiPartParser.spool_max_size = max_body
+        app.state.masking_engine = MaskingEngine(ocr, llm)
+        app.state.masking_slots = asyncio.Semaphore(2)
+        try:
+            yield
+        finally:
+            MultiPartParser.spool_max_size = previous
+            ocr.executor.shutdown(wait=True, cancel_futures=True)
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def authenticate(request: Request, call_next):
+        supplied = request.headers.get("authorization", "").encode()
+        if not secrets.compare_digest(supplied, ("Bearer " + key).encode()):
+            return JSONResponse({"detail": "unauthorized"}, 401)
+        if request.method == "POST":
+            size = request.headers.get("content-length", "")
+            if not size.isascii() or not size.isdigit() or "transfer-encoding" in request.headers:
+                return JSONResponse({"detail": "content length required"}, 411)
+            if len(size) > 10 or int(size) > max_body:
+                return JSONResponse({"detail": "upload too large"}, 413)
+        return await call_next(request)
+
+    app.include_router(router)
+    return app

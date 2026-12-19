@@ -1,0 +1,29 @@
+.im-tool { display: grid; gap: 16px; color: var(--text-color); }
+.im-inputs, .im-preview, .im-panel { border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-background); padding: 16px; min-width: 0; }
+.im-inputs, .im-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.im-drop { position: relative; flex: 1 1 250px; padding: 12px 16px; background: var(--card-elevated); border: 1px dashed #8296b6; border-radius: 8px; overflow: hidden; }
+.im-drop input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.im-drop:focus-within { outline: 2px solid var(--primary-color); }
+.im-policy, .im-drop, .im-tool li button { display: grid; gap: 4px; }
+.im-tool button, .im-tool select { padding: 8px 12px; font: inherit; border: 1px solid var(--border-color); background: var(--card-background); color: var(--text-color); border-radius: 7px; cursor: pointer; }
+.im-tool button.im-primary { color: white; background: #225abc; border-color: #225abc; }
+.im-tool button:disabled { opacity: .45; cursor: not-allowed; }
+.im-notice, .im-error { margin: 0; padding: 12px 16px; border-radius: 8px; background: #fff3cf; color: #5e4314; }
+.im-error { background: #ffeded; color: #851e24; }
+.im-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(215px, 28%); gap: 12px; align-items: start; }
+.im-preview { padding: 0; overflow: hidden; }
+.im-toolbar { padding: 8px 0; }
+.im-preview .im-toolbar { padding: 10px; }
+.im-viewport { max-height: 68vh; overflow: auto; background: #dce3ed; }
+.im-stage { position: relative; }
+.im-stage canvas { width: 100%; height: auto; display: block; }
+.im-region { position: absolute; outline: 2px solid #4789dc; outline-offset: -2px; touch-action: none; cursor: move; }
+.im-region.selected { outline-color: #ffb126; }
+.im-handle { position: absolute; width: 12px; height: 12px; right: -4px; bottom: -4px; border-radius: 2px; background: #ffb126; cursor: nwse-resize; }
+.im-panel { display: grid; gap: 8px; }
+.im-panel h2 { margin: 0; font-size: 1.1rem; }
+.im-panel h2 span, .im-tool small { color: var(--text-secondary); }
+.im-tool ul { max-height: 42vh; overflow: auto; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.im-tool li button { width: 100%; text-align: left; }
+.im-tool li button[aria-pressed=true] { border-color: #4789dc; }
+@media (max-width: 760px) { .im-editor { grid-template-columns: 1fr; } }

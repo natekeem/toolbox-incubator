@@ -1,0 +1,71 @@
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from api import image_masking
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    from core.auth_dev import get_current_user
+    app = FastAPI()
+    app.include_router(image_masking.router)
+    app.dependency_overrides[get_current_user] = lambda: {"id": "test"}
+    monkeypatch.setattr(image_masking, "is_tool_active", lambda _: True)
+    monkeypatch.setattr(image_masking, "record_api_run", lambda *_: None)
+    monkeypatch.setenv("LITEIDP_MASKING_URL", "https://mock.example")
+    monkeypatch.setenv("LITEIDP_MASKING_API_KEY", "mock-key")
+    monkeypatch.setenv("TOOLBOX_SQLITE_PATH", str(tmp_path / "registry.sqlite"))
+    return TestClient(app)
+
+
+def test_proxy_success(client, monkeypatch):
+    raw = b"synthetic-image"
+    async def fake_post(self, url, **kwargs):
+        assert json.loads(kwargs["data"]["policy"])["version"] == "1.0"
+        assert kwargs["files"]["file"][1] == raw
+        return httpx.Response(200, json={"status": "completed", "requires_review": True,
+            "image": {"width": 1, "height": 1, "coordinate_system": "pixel_xyxy_exclusive", "sha256": hashlib.sha256(raw).hexdigest()},
+            "regions": [], "warnings": []}, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    result = client.post("/api/image-masking/detect", files={"file": ("x.png", raw, "image/png")}, data={"policy_id": "policy.default"})
+    assert result.status_code == 200
+    assert result.json()["data"]["requires_review"] is True
+    assert result.headers["cache-control"] == "no-store"
+
+
+def test_rejects_oversize(client):
+    result = client.post("/api/image-masking/mask", files={"file": ("x.png", b"x" * (image_masking.MAX_BYTES + 1), "image/png")}, data={"policy_id": "policy.default"})
+    assert result.status_code == 413
+
+
+def test_rejects_upstream_without_review(client, monkeypatch):
+    async def fake_post(self, url, **kwargs):
+        return httpx.Response(200, json={"status": "completed", "requires_review": False}, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    result = client.post("/api/image-masking/mask", files={"file": ("x.png", b"x", "image/png")}, data={"policy_id": "policy.default"})
+    assert result.status_code == 502
+
+
+@pytest.mark.parametrize("change", ["coordinate_system", "sha256", "bbox", "duplicate"])
+def test_rejects_mismatched_detection(change):
+    raw = b"fixture"
+    region = {"bbox": [1, 1, 4, 4], "id": "one", "category": "sample", "sources": [], "rule_ids": []}
+    info = {"width": 4, "height": 4, "sha256": hashlib.sha256(raw).hexdigest(),
+            "coordinate_system": "pixel_xyxy_exclusive"}
+    result = {"image": info, "regions": [region], "status": "completed", "warnings": [], "requires_review": True}
+    if change in info:
+        info[change] = "mismatch"
+    elif change == "duplicate":
+        result["regions"].append(region)
+    else:
+        region["bbox"][2] = 5
+    with pytest.raises(ValueError):
+        image_masking.checked_result(result, raw, False)

@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "enable_text_llm": true,
+  "enable_vision_llm": false,
+  "padding_px": 5,
+  "rules": [
+    {"id": "demo.keyword", "type": "keyword", "category": "샘플 키워드", "values": ["가상문서"]},
+    {"id": "demo.context", "type": "context", "category": "샘플 메모", "values": ["MEMO"]},
+    {"id": "demo.code", "type": "regex", "category": "샘플 코드", "pattern": "DEMO[- ]?[0-9]{4}"},
+    {"id": "demo.yield", "type": "semantic", "category": "yield_metric", "instruction": "Select synthetic lot yield percentages."}
+  ]
+}
