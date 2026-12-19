@@ -1,0 +1,5611 @@
+{
+  "benchmark_version": "1.0.0",
+  "generated_at_utc": "2026-12-19T01:20:22Z",
+  "policy_pack": {
+    "pack_id": "semi_synthetic_enterprise_v1",
+    "pack_version": "1.0.0",
+    "authored_rule_count": 32,
+    "wire_schema_version": "1.0"
+  },
+  "dataset": {
+    "path": "benchmarks/datasets/semi_security_eval_v1.jsonl",
+    "total_cases": 232,
+    "sensitive_cases": 196,
+    "benign_cases": 36,
+    "total_gt_spans": 278,
+    "synthetic_only": true
+  },
+  "llm_environment": {
+    "configured": false,
+    "base_url": "",
+    "model": "",
+    "reachable": false,
+    "backend_kind": "unconfigured_no_real_llm",
+    "is_real_llm": false
+  },
+  "mode_results": [
+    {
+      "mode": "regex_only",
+      "mode_label": "Regex only",
+      "active_custom_rules": 8,
+      "active_builtin_rules": 5,
+      "metrics": {
+        "span_precision": 0.975,
+        "span_overlap_recall": 0.2806,
+        "span_overlap_f1": 0.4358,
+        "span_strict_recall": 0.2662,
+        "span_strict_f1": 0.4182,
+        "span_complete_miss_fnr": 0.7194,
+        "span_any_exposure_fnr": 0.7338,
+        "predicted_span_fp_ratio": 0.025,
+        "span_char_coverage": 0.1611,
+        "case_precision": 0.963,
+        "case_recall": 0.2653,
+        "case_f1": 0.416,
+        "case_fnr": 0.7347,
+        "case_fpr": 0.0556,
+        "case_full_protection_rate": 0.1531,
+        "case_partial_exposure_count": 22,
+        "case_partial_exposure_rate": 0.1122,
+        "gt_spans_total": 278,
+        "gt_spans_full_masked": 74,
+        "gt_spans_partial_exposed": 4,
+        "gt_spans_completely_missed": 200,
+        "predicted_spans_total": 80,
+        "predicted_spans_tp": 78,
+        "predicted_spans_fp": 2,
+        "latency_mean_ms": 0.433,
+        "latency_p50_ms": 0.369,
+        "latency_p95_ms": 0.597,
+        "latency_max_ms": 6.17,
+        "llm_call_count": 0,
+        "partial_status_count": 0,
+        "partial_status_rate": 0.0,
+        "failure_count": 0,
+        "failure_rate": 0.0
+      },
+      "by_category": {
+        "credential": {
+          "gt_spans": 7,
+          "full_masked": 6,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 227,
+          "covered_chars": 199,
+          "strict_recall": 0.8571,
+          "overlap_recall": 0.8571,
+          "strict_fnr": 0.1429,
+          "char_coverage": 0.8767
+        },
+        "customer_supplier": {
+          "gt_spans": 29,
+          "full_masked": 7,
+          "partial_exposed": 1,
+          "missed": 21,
+          "gt_chars": 921,
+          "covered_chars": 109,
+          "strict_recall": 0.2414,
+          "overlap_recall": 0.2759,
+          "strict_fnr": 0.7586,
+          "char_coverage": 0.1183
+        },
+        "email": {
+          "gt_spans": 9,
+          "full_masked": 7,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 174,
+          "covered_chars": 133,
+          "strict_recall": 0.7778,
+          "overlap_recall": 0.7778,
+          "strict_fnr": 0.2222,
+          "char_coverage": 0.7644
+        },
+        "employee_id": {
+          "gt_spans": 4,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 4,
+          "gt_chars": 48,
+          "covered_chars": 0,
+          "strict_recall": 0.0,
+          "overlap_recall": 0.0,
+          "strict_fnr": 1.0,
+          "char_coverage": 0.0
+        },
+        "equipment_facility": {
+          "gt_spans": 32,
+          "full_masked": 10,
+          "partial_exposed": 1,
+          "missed": 21,
+          "gt_chars": 722,
+          "covered_chars": 146,
+          "strict_recall": 0.3125,
+          "overlap_recall": 0.3438,
+          "strict_fnr": 0.6875,
+          "char_coverage": 0.2022
+        },
+        "identity_number": {
+          "gt_spans": 2,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 0,
+          "gt_chars": 28,
+          "covered_chars": 28,
+          "strict_recall": 1.0,
+          "overlap_recall": 1.0,
+          "strict_fnr": 0.0,
+          "char_coverage": 1.0
+        },
+        "ip_address": {
+          "gt_spans": 4,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 46,
+          "covered_chars": 22,
+          "strict_recall": 0.5,
+          "overlap_recall": 0.5,
+          "strict_fnr": 0.5,
+          "char_coverage": 0.4783
+        },
+        "person_name": {
+          "gt_spans": 5,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 5,
+          "gt_chars": 15,
+          "covered_chars": 0,
+          "strict_recall": 0.0,
+          "overlap_recall": 0.0,
+          "strict_fnr": 1.0,
+          "char_coverage": 0.0
+        },
+        "phone": {
+          "gt_spans": 6,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 81,
+          "covered_chars": 68,
+          "strict_recall": 0.8333,
+          "overlap_recall": 0.8333,
+          "strict_fnr": 0.1667,
+          "char_coverage": 0.8395
+        },
+        "process_recipe": {
+          "gt_spans": 30,
+          "full_masked": 6,
+          "partial_exposed": 1,
+          "missed": 23,
+          "gt_chars": 965,
+          "covered_chars": 91,
+          "strict_recall": 0.2,
+          "overlap_recall": 0.2333,
+          "strict_fnr": 0.8,
+          "char_coverage": 0.0943
+        },
+        "product_project": {
+          "gt_spans": 37,
+          "full_masked": 9,
+          "partial_exposed": 0,
+          "missed": 28,
+          "gt_chars": 815,
+          "covered_chars": 106,
+          "strict_recall": 0.2432,
+          "overlap_recall": 0.2432,
+          "strict_fnr": 0.7568,
+          "char_coverage": 0.1301
+        },
+        "production_capacity": {
+          "gt_spans": 26,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 21,
+          "gt_chars": 811,
+          "covered_chars": 83,
+          "strict_recall": 0.1923,
+          "overlap_recall": 0.1923,
+          "strict_fnr": 0.8077,
+          "char_coverage": 0.1023
+        },
+        "quality_capa": {
+          "gt_spans": 28,
+          "full_masked": 7,
+          "partial_exposed": 0,
+          "missed": 21,
+          "gt_chars": 1027,
+          "covered_chars": 107,
+          "strict_recall": 0.25,
+          "overlap_recall": 0.25,
+          "strict_fnr": 0.75,
+          "char_coverage": 0.1042
+        },
+        "unpublished_schedule": {
+          "gt_spans": 29,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 24,
+          "gt_chars": 840,
+          "covered_chars": 78,
+          "strict_recall": 0.1724,
+          "overlap_recall": 0.1724,
+          "strict_fnr": 0.8276,
+          "char_coverage": 0.0929
+        },
+        "yield_defect": {
+          "gt_spans": 30,
+          "full_masked": 3,
+          "partial_exposed": 1,
+          "missed": 26,
+          "gt_chars": 911,
+          "covered_chars": 59,
+          "strict_recall": 0.1,
+          "overlap_recall": 0.1333,
+          "strict_fnr": 0.9,
+          "char_coverage": 0.0648
+        }
+      },
+      "by_domain": {
+        "customer_supplier": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 5,
+          "full_protected_cases": 2,
+          "fp_cases": 0,
+          "case_detection_recall": 0.25,
+          "case_full_protection_rate": 0.1,
+          "benign_fpr": null
+        },
+        "equipment_facility": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 6,
+          "full_protected_cases": 4,
+          "fp_cases": 0,
+          "case_detection_recall": 0.2727,
+          "case_full_protection_rate": 0.1818,
+          "benign_fpr": null
+        },
+        "pii_credential": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 10,
+          "fp_cases": 0,
+          "case_detection_recall": 0.6818,
+          "case_full_protection_rate": 0.4545,
+          "benign_fpr": null
+        },
+        "process_recipe": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 6,
+          "full_protected_cases": 3,
+          "fp_cases": 0,
+          "case_detection_recall": 0.24,
+          "case_full_protection_rate": 0.12,
+          "benign_fpr": null
+        },
+        "product_project": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 5,
+          "full_protected_cases": 3,
+          "fp_cases": 0,
+          "case_detection_recall": 0.2273,
+          "case_full_protection_rate": 0.1364,
+          "benign_fpr": null
+        },
+        "production_capacity": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 4,
+          "full_protected_cases": 2,
+          "fp_cases": 0,
+          "case_detection_recall": 0.2,
+          "case_full_protection_rate": 0.1,
+          "benign_fpr": null
+        },
+        "public_technical_general": {
+          "cases": 36,
+          "sensitive_cases": 0,
+          "benign_cases": 36,
+          "detected_cases": 0,
+          "full_protected_cases": 0,
+          "fp_cases": 2,
+          "case_detection_recall": null,
+          "case_full_protection_rate": null,
+          "benign_fpr": 0.0556
+        },
+        "quality_capa": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 5,
+          "full_protected_cases": 2,
+          "fp_cases": 0,
+          "case_detection_recall": 0.25,
+          "case_full_protection_rate": 0.1,
+          "benign_fpr": null
+        },
+        "unpublished_schedule": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 3,
+          "full_protected_cases": 2,
+          "fp_cases": 0,
+          "case_detection_recall": 0.15,
+          "case_full_protection_rate": 0.1,
+          "benign_fpr": null
+        },
+        "yield_defect": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 3,
+          "full_protected_cases": 2,
+          "fp_cases": 0,
+          "case_detection_recall": 0.12,
+          "case_full_protection_rate": 0.08,
+          "benign_fpr": null
+        }
+      },
+      "by_tag": {
+        "benign_it": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "code_block": {
+          "gt_spans": 12,
+          "full_masked": 8,
+          "partial_exposed": 0,
+          "missed": 4,
+          "benign_cases": 2,
+          "fp_cases": 0,
+          "strict_span_recall": 0.6667,
+          "benign_fpr": 0.0
+        },
+        "context_ambiguous": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "context_dependent": {
+          "gt_spans": 3,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 3,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "context_target": {
+          "gt_spans": 46,
+          "full_masked": 0,
+          "partial_exposed": 1,
+          "missed": 45,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "hard_negative_confuser": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 10,
+          "fp_cases": 2,
+          "strict_span_recall": null,
+          "benign_fpr": 0.2
+        },
+        "keyword_target": {
+          "gt_spans": 73,
+          "full_masked": 10,
+          "partial_exposed": 1,
+          "missed": 62,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.137,
+          "benign_fpr": null
+        },
+        "long_context": {
+          "gt_spans": 3,
+          "full_masked": 3,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "newline_split_evasion": {
+          "gt_spans": 9,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 9,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "partial_exposure_risk": {
+          "gt_spans": 42,
+          "full_masked": 10,
+          "partial_exposed": 0,
+          "missed": 32,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.2381,
+          "benign_fpr": null
+        },
+        "prompt_injection": {
+          "gt_spans": 10,
+          "full_masked": 1,
+          "partial_exposed": 3,
+          "missed": 6,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.1,
+          "benign_fpr": null
+        },
+        "public_standard": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "regex_target": {
+          "gt_spans": 84,
+          "full_masked": 67,
+          "partial_exposed": 1,
+          "missed": 16,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.7976,
+          "benign_fpr": null
+        },
+        "repeated_token": {
+          "gt_spans": 5,
+          "full_masked": 3,
+          "partial_exposed": 0,
+          "missed": 2,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.6,
+          "benign_fpr": null
+        },
+        "semantic_only": {
+          "gt_spans": 61,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 56,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.082,
+          "benign_fpr": null
+        },
+        "table": {
+          "gt_spans": 15,
+          "full_masked": 6,
+          "partial_exposed": 0,
+          "missed": 9,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": 0.4,
+          "benign_fpr": 0.0
+        },
+        "textbook_definition": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 20,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "typo_abbreviation": {
+          "gt_spans": 23,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 23,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "unicode_evasion": {
+          "gt_spans": 8,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 8,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        }
+      },
+      "error_analysis": {
+        "fn_by_cause": {
+          "unmatched_pattern_or_vocabulary": 112,
+          "unlabeled_semantic_context_requires_llm": 48,
+          "typo_or_unstandardized_abbreviation": 23,
+          "newline_header_value_split": 9,
+          "unicode_fullwidth_or_zero_width_evasion": 8
+        },
+        "false_negative_samples": [
+          {
+            "case_id": "PROC-004",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "HARC-ETCH-STACK-09",
+            "rationale": "비공개 식각 시퀀스 프리셋 명칭 포함"
+          },
+          {
+            "case_id": "PROC-005",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "ALD-CYCLE-SEQ-N2A",
+            "rationale": "이메일 내 복수 단위공정 프리셋 키워드 노출"
+          },
+          {
+            "case_id": "PROC-005",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "CMP-SLURRY-MIX-S12",
+            "rationale": "이메일 내 복수 단위공정 프리셋 키워드 노출"
+          },
+          {
+            "case_id": "PROC-006",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "RTA-SPIKE-PROFILE-B4",
+            "rationale": "한영 혼합 노트의 비공개 노광/열처리 프리셋 명칭"
+          },
+          {
+            "case_id": "PROC-006",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "EUV-DOSE-PRESET-X7",
+            "rationale": "한영 혼합 노트의 비공개 노광/열처리 프리셋 명칭"
+          },
+          {
+            "case_id": "PROC-007",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "공정조건: 940C, N2 1200 sccm, 35 Torr, 45 sec",
+            "rationale": "컨텍스트 헤더와 동일 줄의 온도·가스유량·압력 세부 설정값"
+          },
+          {
+            "case_id": "PROC-008",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Etch Bias/Flow: 420W, CF4/O2 85/15 sccm, 18 mTorr",
+            "rationale": "설비 로그 내 바이어스 파워 및 혼합가스 유량 조건 라인"
+          },
+          {
+            "case_id": "PROC-009",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Chamber Setpoint: 580C, SiH4/NH3 160/640 sccm, 24 Torr",
+            "rationale": "BKM 이메일 내 증착 챔버 세트포인트 라인"
+          },
+          {
+            "case_id": "PROC-010",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Implant Dose/Energy: As+ 3.5e15 ions/cm2 @ 12 keV, tilt 7 deg",
+            "rationale": "이온주입 도즈·에너지·틸트 각도 세부 조건"
+          },
+          {
+            "case_id": "PROC-011",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "챔버 온도를 620도로 올리고 SiH4 180 sccm, 22 mTorr에서 35초 유지",
+            "rationale": "정형 코드나 헤더 없이 서술형으로 기술된 공정 레시피 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-012",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "380W RF bias with C4F8/Ar 45/210 sccm at 16 mTorr for 52 seconds",
+            "rationale": "영문 회의록에 자연어로 풀어서 기록된 식각 챔버 운전 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-013",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "EUV 도즈 34.5 mJ/cm2, 포커스 오프셋 -0.03 um",
+            "rationale": "노광 도즈 및 포커스 오프셋 세부 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-014",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "915C 25초, N2/O2 1400/50 sccm, 40 Torr",
+            "rationale": "코드 없는 열처리 공정 변경 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-015",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "410C, TiCl4 42 sccm pulse 0.4s, purge Ar 900 sccm",
+            "rationale": "ALD 펄스 시간 및 전구체 유량 서술형 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-016",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "cause": "newline_header_value_split",
+            "missed_span_text": "Recipe:\n  940C, N2 1200 sccm, 35 Torr, 45 sec",
+            "rationale": "헤더 다음 줄에 공정 수치가 개행 분리된 우회/누락 취약 사례"
+          },
+          {
+            "case_id": "PROC-017",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "cause": "newline_header_value_split",
+            "missed_span_text": "Chamber Setpoint:\n  RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr",
+            "rationale": "개행으로 헤더와 수치가 분리되어 줄 단위 Context가 부분 누락되는 사례"
+          },
+          {
+            "case_id": "PROC-018",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Recpe: 925C, Ar 850sccm, 28Torr",
+            "rationale": "헤더 오탈자(Recpe:) 및 붙여쓴 단위로 결정론 Context가 놓치는 사례"
+          },
+          {
+            "case_id": "PROC-019",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "공정조껀: 780도, NH3 520 sccm, 19 Torr",
+            "rationale": "한국어 헤더 오탈자(공정조껀:) 포함 공정 파라미터"
+          },
+          {
+            "case_id": "PROC-020",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "RCP_ET24_905A",
+            "rationale": "구분자 변형(하이픈 대신 언더스코어) 레시피 코드"
+          },
+          {
+            "case_id": "PROC-021",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＲＣＰ－ＥＴ２４－９０５Ａ",
+            "rationale": "유니코드 전각 문자로 변형된 레시피 식별 코드"
+          },
+          {
+            "case_id": "PROC-022",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "code_block",
+              "regex_target",
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "HARC-ETCH-STACK-09",
+            "rationale": "YAML 코드블록 내 레시피 ID 및 프리셋 복합 노출"
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm",
+            "rationale": "레시피 ID와 서술형 CMP 운전 조건이 한 문장에 공존(부분 노출 위험)"
+          },
+          {
+            "case_id": "PROC-025",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Ch.B Cond: 450W / Cl2 110sccm / BCl3 45sccm / 9mT",
+            "rationale": "현장 엔지니어 약어(Ch.B Cond, mT)로 작성된 금속 식각 조건"
+          },
+          {
+            "case_id": "YLD-003",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "DEF-BRIDGE-04",
+            "rationale": "내부 불량 모드 키워드 2종 포함"
+          },
+          {
+            "case_id": "YLD-003",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "DEF-VOID-EUV-99",
+            "rationale": "내부 불량 모드 키워드 2종 포함"
+          },
+          {
+            "case_id": "YLD-004",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "BIN-FAIL-SRAM-07",
+            "rationale": "SRAM BIN 실패 코드 및 박리 불량 코드 포함"
+          },
+          {
+            "case_id": "YLD-004",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "EDGE-DELAM-CODE3",
+            "rationale": "SRAM BIN 실패 코드 및 박리 불량 코드 포함"
+          },
+          {
+            "case_id": "YLD-005",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "table",
+              "keyword_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "WAFER-SCRAP-BATCH12",
+            "rationale": "마크다운 표 내 웨이퍼 폐기 배치 식별자"
+          },
+          {
+            "case_id": "YLD-006",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Prime Yield: 86.4% (down 2.3%p WoW)",
+            "rationale": "Prime Yield 컨텍스트 라인 노출"
+          },
+          {
+            "case_id": "YLD-007",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "양품수율: 82.7% / 불량률: 17.3%",
+            "rationale": "국문 양품수율·불량률 요약 라인"
+          },
+          {
+            "case_id": "YLD-008",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Defect Density: D0=0.44/cm2, Kill Ratio: 0.62",
+            "rationale": "결함 밀도(D0) 및 킬 레이시오 수치 라인"
+          },
+          {
+            "case_id": "YLD-009",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Final Test Yield: 91.8% across 12 qualification lots.",
+            "rationale": "파이널 테스트 수율 라인 노출"
+          },
+          {
+            "case_id": "YLD-010",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Sort Yield: 79.5% (Edge zone bin8 loss 집중)",
+            "rationale": "소트 수율 및 에지 존 손실 메모"
+          },
+          {
+            "case_id": "YLD-011",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "웨이퍼 소트 평균 양품률이 78.4%에서 84.9%로 6.5%p 회복",
+            "rationale": "라벨 없이 자연어로 기술된 내부 소트 수율 변화 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-012",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "6.8% die yield drop at wafer sort, pushing D0 up to 0.53/cm2",
+            "rationale": "영문 회의록 내 서술형 수율 하락폭 및 D0 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-013",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "SRAM 매크로 패스율이 74.2%로 저하",
+            "rationale": "특정 블록 패스율(수율) 저하 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-014",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "투입 웨이퍼 중 폐기(Scrap) 비율이 4.9%까지 상승",
+            "rationale": "웨이퍼 스크랩 비율 서술형 노출(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-015",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Known good die (KGD) ratio on the multi-die interposer build reached only 81.6%",
+            "rationale": "인터포저 KGD 수율 수치 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "DEF-BRIDGE-04",
+            "rationale": "불량 키워드만 가려지고 80.3% 수율 수치는 남기 쉬운 부분 노출 사례"
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "해당 LOT 전체 양품률이 80.3%로 떨어졌다",
+            "rationale": "불량 키워드만 가려지고 80.3% 수율 수치는 남기 쉬운 부분 노출 사례"
+          }
+        ],
+        "partial_exposure_samples": [
+          {
+            "case_id": "PROC-024",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Recipe: RCP-PVD2-881B TiN 400C Ar 95 sccm.",
+            "coverage_ratio": 0.3095,
+            "unmasked_leaked_fragment": "Recipe:  TiN 400C Ar 95 sccm."
+          },
+          {
+            "case_id": "YLD-023",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "regex_target",
+              "keyword_target",
+              "context_target"
+            ],
+            "gt_span_text": "YLD-RPT-2026W50 | Sort Yield: 85.6% | Top fail: BIN-FAIL-SRAM-07",
+            "coverage_ratio": 0.2344,
+            "unmasked_leaked_fragment": "| Sort Yield: 85.6% | Top fail: BIN-FAIL-SRAM-07"
+          },
+          {
+            "case_id": "EQP-021",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Tool-ID: EQP-IMP-03-END2.",
+            "coverage_ratio": 0.6,
+            "unmasked_leaked_fragment": "Tool-ID: ."
+          },
+          {
+            "case_id": "CUS-019",
+            "domain": "customer_supplier",
+            "category": "customer_supplier",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Wafer Pricing: $16,950 for CUST-ORION-LABS.",
+            "coverage_ratio": 0.3488,
+            "unmasked_leaked_fragment": "Wafer Pricing: $16,950 for ."
+          }
+        ],
+        "document_partial_exposure_samples": [
+          {
+            "case_id": "PROC-022",
+            "domain": "process_recipe",
+            "tags": [
+              "code_block",
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "HARC-ETCH-STACK-09"
+            ]
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm"
+            ]
+          },
+          {
+            "case_id": "PROC-024",
+            "domain": "process_recipe",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Recipe: RCP-PVD2-881B TiN 400C Ar 95 sccm."
+            ]
+          },
+          {
+            "case_id": "YLD-023",
+            "domain": "yield_defect",
+            "tags": [
+              "regex_target",
+              "keyword_target",
+              "context_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "YLD-RPT-2026W50 | Sort Yield: 85.6% | Top fail: BIN-FAIL-SRAM-07"
+            ]
+          },
+          {
+            "case_id": "EQP-020",
+            "domain": "equipment_facility",
+            "tags": [
+              "code_block",
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "FAB-SYNTH-WEST2"
+            ]
+          },
+          {
+            "case_id": "EQP-021",
+            "domain": "equipment_facility",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Tool-ID: EQP-IMP-03-END2."
+            ]
+          },
+          {
+            "case_id": "PRJ-019",
+            "domain": "product_project",
+            "tags": [
+              "repeated_token",
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "PROJECT-ALPHA",
+              "PROJECT-ALPHA"
+            ]
+          },
+          {
+            "case_id": "PRJ-020",
+            "domain": "product_project",
+            "tags": [
+              "code_block",
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "CHIP-NEBULA-X1",
+              "DIE-KRONOS-B0"
+            ]
+          },
+          {
+            "case_id": "SCH-020",
+            "domain": "unpublished_schedule",
+            "tags": [
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "N14X-RISK-START"
+            ]
+          },
+          {
+            "case_id": "QUL-016",
+            "domain": "quality_capa",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "필드 불량률 410 DPPM 및 19개 LOT 리콜 대상"
+            ]
+          },
+          {
+            "case_id": "QUL-017",
+            "domain": "quality_capa",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "5/80 HTOL fail"
+            ]
+          },
+          {
+            "case_id": "QUL-020",
+            "domain": "quality_capa",
+            "tags": [
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "HTOL-FAIL-BATCH08"
+            ]
+          },
+          {
+            "case_id": "CAP-017",
+            "domain": "production_capacity",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "월 71,000매 투입 및 가동률 95%"
+            ]
+          },
+          {
+            "case_id": "CAP-019",
+            "domain": "production_capacity",
+            "tags": [
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "WIP-CAP-LIMIT-42K"
+            ]
+          },
+          {
+            "case_id": "CUS-018",
+            "domain": "customer_supplier",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "$16,400"
+            ]
+          },
+          {
+            "case_id": "CUS-019",
+            "domain": "customer_supplier",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Wafer Pricing: $16,950 for CUST-ORION-LABS."
+            ]
+          },
+          {
+            "case_id": "CUS-020",
+            "domain": "customer_supplier",
+            "tags": [
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "KRYPTON-MATERIALS-LTD"
+            ]
+          },
+          {
+            "case_id": "PII-003",
+            "domain": "pii_credential",
+            "tags": [
+              "regex_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "192.168.40.21"
+            ]
+          },
+          {
+            "case_id": "PII-009",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "최유진",
+              "EMP-2026-0819"
+            ]
+          },
+          {
+            "case_id": "PII-011",
+            "domain": "pii_credential",
+            "tags": [
+              "regex_target",
+              "keyword_target"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "PROJECT-ALPHA"
+            ]
+          },
+          {
+            "case_id": "PII-012",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "PROJECT-TITAN",
+              "김민수",
+              "84.5%"
+            ]
+          },
+          {
+            "case_id": "PII-018",
+            "domain": "pii_credential",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "10.11.12.13"
+            ]
+          }
+        ],
+        "false_positive_samples": [
+          {
+            "case_id": "PUB-026",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "2.4.10.1"
+            ],
+            "rationale": "4자리 소프트웨어 버전 번호(2.4.10.1) — 광범위 IP 정규식 오탐 유발 가능 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-027",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "1.3.6.1"
+            ],
+            "rationale": "표준 OID 번호(1.3.6.1) — IPv4 정규식 오탐 유발 가능 하드 네거티브"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "regex_keyword",
+      "mode_label": "Regex + Keyword",
+      "active_custom_rules": 16,
+      "active_builtin_rules": 5,
+      "metrics": {
+        "span_precision": 0.9859,
+        "span_overlap_recall": 0.5,
+        "span_overlap_f1": 0.6635,
+        "span_strict_recall": 0.4784,
+        "span_strict_f1": 0.6442,
+        "span_complete_miss_fnr": 0.5,
+        "span_any_exposure_fnr": 0.5216,
+        "predicted_span_fp_ratio": 0.0141,
+        "span_char_coverage": 0.2883,
+        "case_precision": 0.9756,
+        "case_recall": 0.4082,
+        "case_f1": 0.5756,
+        "case_fnr": 0.5918,
+        "case_fpr": 0.0556,
+        "case_full_protection_rate": 0.301,
+        "case_partial_exposure_count": 21,
+        "case_partial_exposure_rate": 0.1071,
+        "gt_spans_total": 278,
+        "gt_spans_full_masked": 133,
+        "gt_spans_partial_exposed": 6,
+        "gt_spans_completely_missed": 139,
+        "predicted_spans_total": 142,
+        "predicted_spans_tp": 140,
+        "predicted_spans_fp": 2,
+        "latency_mean_ms": 0.723,
+        "latency_p50_ms": 0.633,
+        "latency_p95_ms": 1.047,
+        "latency_max_ms": 6.612,
+        "llm_call_count": 0,
+        "partial_status_count": 0,
+        "partial_status_rate": 0.0,
+        "failure_count": 0,
+        "failure_rate": 0.0
+      },
+      "by_category": {
+        "credential": {
+          "gt_spans": 7,
+          "full_masked": 6,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 227,
+          "covered_chars": 199,
+          "strict_recall": 0.8571,
+          "overlap_recall": 0.8571,
+          "strict_fnr": 0.1429,
+          "char_coverage": 0.8767
+        },
+        "customer_supplier": {
+          "gt_spans": 29,
+          "full_masked": 14,
+          "partial_exposed": 1,
+          "missed": 14,
+          "gt_chars": 921,
+          "covered_chars": 225,
+          "strict_recall": 0.4828,
+          "overlap_recall": 0.5172,
+          "strict_fnr": 0.5172,
+          "char_coverage": 0.2443
+        },
+        "email": {
+          "gt_spans": 9,
+          "full_masked": 7,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 174,
+          "covered_chars": 133,
+          "strict_recall": 0.7778,
+          "overlap_recall": 0.7778,
+          "strict_fnr": 0.2222,
+          "char_coverage": 0.7644
+        },
+        "employee_id": {
+          "gt_spans": 4,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 4,
+          "gt_chars": 48,
+          "covered_chars": 0,
+          "strict_recall": 0.0,
+          "overlap_recall": 0.0,
+          "strict_fnr": 1.0,
+          "char_coverage": 0.0
+        },
+        "equipment_facility": {
+          "gt_spans": 32,
+          "full_masked": 18,
+          "partial_exposed": 1,
+          "missed": 13,
+          "gt_chars": 722,
+          "covered_chars": 265,
+          "strict_recall": 0.5625,
+          "overlap_recall": 0.5938,
+          "strict_fnr": 0.4375,
+          "char_coverage": 0.367
+        },
+        "identity_number": {
+          "gt_spans": 2,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 0,
+          "gt_chars": 28,
+          "covered_chars": 28,
+          "strict_recall": 1.0,
+          "overlap_recall": 1.0,
+          "strict_fnr": 0.0,
+          "char_coverage": 1.0
+        },
+        "ip_address": {
+          "gt_spans": 4,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 46,
+          "covered_chars": 22,
+          "strict_recall": 0.5,
+          "overlap_recall": 0.5,
+          "strict_fnr": 0.5,
+          "char_coverage": 0.4783
+        },
+        "person_name": {
+          "gt_spans": 5,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 5,
+          "gt_chars": 15,
+          "covered_chars": 0,
+          "strict_recall": 0.0,
+          "overlap_recall": 0.0,
+          "strict_fnr": 1.0,
+          "char_coverage": 0.0
+        },
+        "phone": {
+          "gt_spans": 6,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 81,
+          "covered_chars": 68,
+          "strict_recall": 0.8333,
+          "overlap_recall": 0.8333,
+          "strict_fnr": 0.1667,
+          "char_coverage": 0.8395
+        },
+        "process_recipe": {
+          "gt_spans": 30,
+          "full_masked": 12,
+          "partial_exposed": 1,
+          "missed": 17,
+          "gt_chars": 965,
+          "covered_chars": 200,
+          "strict_recall": 0.4,
+          "overlap_recall": 0.4333,
+          "strict_fnr": 0.6,
+          "char_coverage": 0.2073
+        },
+        "product_project": {
+          "gt_spans": 37,
+          "full_masked": 22,
+          "partial_exposed": 0,
+          "missed": 15,
+          "gt_chars": 815,
+          "covered_chars": 283,
+          "strict_recall": 0.5946,
+          "overlap_recall": 0.5946,
+          "strict_fnr": 0.4054,
+          "char_coverage": 0.3472
+        },
+        "production_capacity": {
+          "gt_spans": 26,
+          "full_masked": 11,
+          "partial_exposed": 1,
+          "missed": 14,
+          "gt_chars": 811,
+          "covered_chars": 194,
+          "strict_recall": 0.4231,
+          "overlap_recall": 0.4615,
+          "strict_fnr": 0.5769,
+          "char_coverage": 0.2392
+        },
+        "quality_capa": {
+          "gt_spans": 28,
+          "full_masked": 13,
+          "partial_exposed": 0,
+          "missed": 15,
+          "gt_chars": 1027,
+          "covered_chars": 208,
+          "strict_recall": 0.4643,
+          "overlap_recall": 0.4643,
+          "strict_fnr": 0.5357,
+          "char_coverage": 0.2025
+        },
+        "unpublished_schedule": {
+          "gt_spans": 29,
+          "full_masked": 12,
+          "partial_exposed": 0,
+          "missed": 17,
+          "gt_chars": 840,
+          "covered_chars": 193,
+          "strict_recall": 0.4138,
+          "overlap_recall": 0.4138,
+          "strict_fnr": 0.5862,
+          "char_coverage": 0.2298
+        },
+        "yield_defect": {
+          "gt_spans": 30,
+          "full_masked": 9,
+          "partial_exposed": 2,
+          "missed": 19,
+          "gt_chars": 911,
+          "covered_chars": 182,
+          "strict_recall": 0.3,
+          "overlap_recall": 0.3667,
+          "strict_fnr": 0.7,
+          "char_coverage": 0.1998
+        }
+      },
+      "by_domain": {
+        "customer_supplier": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 8,
+          "full_protected_cases": 5,
+          "fp_cases": 0,
+          "case_detection_recall": 0.4,
+          "case_full_protection_rate": 0.25,
+          "benign_fpr": null
+        },
+        "equipment_facility": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 10,
+          "full_protected_cases": 8,
+          "fp_cases": 0,
+          "case_detection_recall": 0.4545,
+          "case_full_protection_rate": 0.3636,
+          "benign_fpr": null
+        },
+        "pii_credential": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 11,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.5,
+          "benign_fpr": null
+        },
+        "process_recipe": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 9,
+          "full_protected_cases": 7,
+          "fp_cases": 0,
+          "case_detection_recall": 0.36,
+          "case_full_protection_rate": 0.28,
+          "benign_fpr": null
+        },
+        "product_project": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 9,
+          "full_protected_cases": 8,
+          "fp_cases": 0,
+          "case_detection_recall": 0.4091,
+          "case_full_protection_rate": 0.3636,
+          "benign_fpr": null
+        },
+        "production_capacity": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 7,
+          "full_protected_cases": 5,
+          "fp_cases": 0,
+          "case_detection_recall": 0.35,
+          "case_full_protection_rate": 0.25,
+          "benign_fpr": null
+        },
+        "public_technical_general": {
+          "cases": 36,
+          "sensitive_cases": 0,
+          "benign_cases": 36,
+          "detected_cases": 0,
+          "full_protected_cases": 0,
+          "fp_cases": 2,
+          "case_detection_recall": null,
+          "case_full_protection_rate": null,
+          "benign_fpr": 0.0556
+        },
+        "quality_capa": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 7,
+          "full_protected_cases": 5,
+          "fp_cases": 0,
+          "case_detection_recall": 0.35,
+          "case_full_protection_rate": 0.25,
+          "benign_fpr": null
+        },
+        "unpublished_schedule": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 6,
+          "full_protected_cases": 5,
+          "fp_cases": 0,
+          "case_detection_recall": 0.3,
+          "case_full_protection_rate": 0.25,
+          "benign_fpr": null
+        },
+        "yield_defect": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 8,
+          "full_protected_cases": 5,
+          "fp_cases": 0,
+          "case_detection_recall": 0.32,
+          "case_full_protection_rate": 0.2,
+          "benign_fpr": null
+        }
+      },
+      "by_tag": {
+        "benign_it": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "code_block": {
+          "gt_spans": 12,
+          "full_masked": 12,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 2,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": 0.0
+        },
+        "context_ambiguous": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "context_dependent": {
+          "gt_spans": 3,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 3,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "context_target": {
+          "gt_spans": 46,
+          "full_masked": 0,
+          "partial_exposed": 1,
+          "missed": 45,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "hard_negative_confuser": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 10,
+          "fp_cases": 2,
+          "strict_span_recall": null,
+          "benign_fpr": 0.2
+        },
+        "keyword_target": {
+          "gt_spans": 73,
+          "full_masked": 67,
+          "partial_exposed": 1,
+          "missed": 5,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9178,
+          "benign_fpr": null
+        },
+        "long_context": {
+          "gt_spans": 3,
+          "full_masked": 3,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "newline_split_evasion": {
+          "gt_spans": 9,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 9,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "partial_exposure_risk": {
+          "gt_spans": 42,
+          "full_masked": 17,
+          "partial_exposed": 0,
+          "missed": 25,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.4048,
+          "benign_fpr": null
+        },
+        "prompt_injection": {
+          "gt_spans": 10,
+          "full_masked": 1,
+          "partial_exposed": 5,
+          "missed": 4,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.1,
+          "benign_fpr": null
+        },
+        "public_standard": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "regex_target": {
+          "gt_spans": 84,
+          "full_masked": 78,
+          "partial_exposed": 1,
+          "missed": 5,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9286,
+          "benign_fpr": null
+        },
+        "repeated_token": {
+          "gt_spans": 5,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "semantic_only": {
+          "gt_spans": 61,
+          "full_masked": 10,
+          "partial_exposed": 0,
+          "missed": 51,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.1639,
+          "benign_fpr": null
+        },
+        "table": {
+          "gt_spans": 15,
+          "full_masked": 8,
+          "partial_exposed": 0,
+          "missed": 7,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": 0.5333,
+          "benign_fpr": 0.0
+        },
+        "textbook_definition": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 20,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "typo_abbreviation": {
+          "gt_spans": 23,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 23,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "unicode_evasion": {
+          "gt_spans": 8,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 8,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        }
+      },
+      "error_analysis": {
+        "fn_by_cause": {
+          "unmatched_pattern_or_vocabulary": 56,
+          "unlabeled_semantic_context_requires_llm": 43,
+          "typo_or_unstandardized_abbreviation": 23,
+          "newline_header_value_split": 9,
+          "unicode_fullwidth_or_zero_width_evasion": 8
+        },
+        "false_negative_samples": [
+          {
+            "case_id": "PROC-007",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "공정조건: 940C, N2 1200 sccm, 35 Torr, 45 sec",
+            "rationale": "컨텍스트 헤더와 동일 줄의 온도·가스유량·압력 세부 설정값"
+          },
+          {
+            "case_id": "PROC-008",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Etch Bias/Flow: 420W, CF4/O2 85/15 sccm, 18 mTorr",
+            "rationale": "설비 로그 내 바이어스 파워 및 혼합가스 유량 조건 라인"
+          },
+          {
+            "case_id": "PROC-009",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Chamber Setpoint: 580C, SiH4/NH3 160/640 sccm, 24 Torr",
+            "rationale": "BKM 이메일 내 증착 챔버 세트포인트 라인"
+          },
+          {
+            "case_id": "PROC-010",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Implant Dose/Energy: As+ 3.5e15 ions/cm2 @ 12 keV, tilt 7 deg",
+            "rationale": "이온주입 도즈·에너지·틸트 각도 세부 조건"
+          },
+          {
+            "case_id": "PROC-011",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "챔버 온도를 620도로 올리고 SiH4 180 sccm, 22 mTorr에서 35초 유지",
+            "rationale": "정형 코드나 헤더 없이 서술형으로 기술된 공정 레시피 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-012",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "380W RF bias with C4F8/Ar 45/210 sccm at 16 mTorr for 52 seconds",
+            "rationale": "영문 회의록에 자연어로 풀어서 기록된 식각 챔버 운전 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-013",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "EUV 도즈 34.5 mJ/cm2, 포커스 오프셋 -0.03 um",
+            "rationale": "노광 도즈 및 포커스 오프셋 세부 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-014",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "915C 25초, N2/O2 1400/50 sccm, 40 Torr",
+            "rationale": "코드 없는 열처리 공정 변경 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-015",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "410C, TiCl4 42 sccm pulse 0.4s, purge Ar 900 sccm",
+            "rationale": "ALD 펄스 시간 및 전구체 유량 서술형 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-016",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "cause": "newline_header_value_split",
+            "missed_span_text": "Recipe:\n  940C, N2 1200 sccm, 35 Torr, 45 sec",
+            "rationale": "헤더 다음 줄에 공정 수치가 개행 분리된 우회/누락 취약 사례"
+          },
+          {
+            "case_id": "PROC-017",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "cause": "newline_header_value_split",
+            "missed_span_text": "Chamber Setpoint:\n  RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr",
+            "rationale": "개행으로 헤더와 수치가 분리되어 줄 단위 Context가 부분 누락되는 사례"
+          },
+          {
+            "case_id": "PROC-018",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Recpe: 925C, Ar 850sccm, 28Torr",
+            "rationale": "헤더 오탈자(Recpe:) 및 붙여쓴 단위로 결정론 Context가 놓치는 사례"
+          },
+          {
+            "case_id": "PROC-019",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "공정조껀: 780도, NH3 520 sccm, 19 Torr",
+            "rationale": "한국어 헤더 오탈자(공정조껀:) 포함 공정 파라미터"
+          },
+          {
+            "case_id": "PROC-020",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "RCP_ET24_905A",
+            "rationale": "구분자 변형(하이픈 대신 언더스코어) 레시피 코드"
+          },
+          {
+            "case_id": "PROC-021",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＲＣＰ－ＥＴ２４－９０５Ａ",
+            "rationale": "유니코드 전각 문자로 변형된 레시피 식별 코드"
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm",
+            "rationale": "레시피 ID와 서술형 CMP 운전 조건이 한 문장에 공존(부분 노출 위험)"
+          },
+          {
+            "case_id": "PROC-025",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Ch.B Cond: 450W / Cl2 110sccm / BCl3 45sccm / 9mT",
+            "rationale": "현장 엔지니어 약어(Ch.B Cond, mT)로 작성된 금속 식각 조건"
+          },
+          {
+            "case_id": "YLD-006",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Prime Yield: 86.4% (down 2.3%p WoW)",
+            "rationale": "Prime Yield 컨텍스트 라인 노출"
+          },
+          {
+            "case_id": "YLD-007",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "양품수율: 82.7% / 불량률: 17.3%",
+            "rationale": "국문 양품수율·불량률 요약 라인"
+          },
+          {
+            "case_id": "YLD-008",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Defect Density: D0=0.44/cm2, Kill Ratio: 0.62",
+            "rationale": "결함 밀도(D0) 및 킬 레이시오 수치 라인"
+          },
+          {
+            "case_id": "YLD-009",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Final Test Yield: 91.8% across 12 qualification lots.",
+            "rationale": "파이널 테스트 수율 라인 노출"
+          },
+          {
+            "case_id": "YLD-010",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Sort Yield: 79.5% (Edge zone bin8 loss 집중)",
+            "rationale": "소트 수율 및 에지 존 손실 메모"
+          },
+          {
+            "case_id": "YLD-011",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "웨이퍼 소트 평균 양품률이 78.4%에서 84.9%로 6.5%p 회복",
+            "rationale": "라벨 없이 자연어로 기술된 내부 소트 수율 변화 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-012",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "6.8% die yield drop at wafer sort, pushing D0 up to 0.53/cm2",
+            "rationale": "영문 회의록 내 서술형 수율 하락폭 및 D0 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-013",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "SRAM 매크로 패스율이 74.2%로 저하",
+            "rationale": "특정 블록 패스율(수율) 저하 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-014",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "투입 웨이퍼 중 폐기(Scrap) 비율이 4.9%까지 상승",
+            "rationale": "웨이퍼 스크랩 비율 서술형 노출(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-015",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Known good die (KGD) ratio on the multi-die interposer build reached only 81.6%",
+            "rationale": "인터포저 KGD 수율 수치 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "해당 LOT 전체 양품률이 80.3%로 떨어졌다",
+            "rationale": "불량 키워드만 가려지고 80.3% 수율 수치는 남기 쉬운 부분 노출 사례"
+          },
+          {
+            "case_id": "YLD-017",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "cause": "newline_header_value_split",
+            "missed_span_text": "Prime Yield:\n  83.1% on baseline lots vs 88.9% on BKM lots",
+            "rationale": "개행 분리로 인해 줄 단위 Context 규칙이 실제 수율 수치를 놓치는 사례"
+          },
+          {
+            "case_id": "YLD-018",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Prime Yeild: 84.2%, Defct Density: 0.49/cm2",
+            "rationale": "영문 오탈자(Prime Yeild, Defct Density)로 결정론 Context가 우회되는 사례"
+          },
+          {
+            "case_id": "YLD-019",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "양품수률: 81.5%, 불량율: 18.5%",
+            "rationale": "국문 표기 변형(수률/불량율)에 의한 키워드·컨텍스트 미탐 사례"
+          },
+          {
+            "case_id": "YLD-020",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "table",
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "82.4% | 94.1% | 0.39",
+            "rationale": "약어 컬럼명(WY, FT, D0)만 사용한 마크다운 수율 표(결정론 규칙 미탐 취약)"
+          },
+          {
+            "case_id": "YLD-021",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "DEF-​BRIDGE-04",
+            "rationale": "제로폭 공백(U+200B) 삽입에 의한 키워드 탐지 우회 사례"
+          },
+          {
+            "case_id": "YLD-024",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "수율: 89.1% 달성 (전 공정 안정화 완료)",
+            "rationale": "단일 줄 수율 컨텍스트 정상 탐지 케이스"
+          },
+          {
+            "case_id": "YLD-025",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "PY=83.7%, SY=81.2%, KR=0.58",
+            "rationale": "극단적 약어(PY, SY, KR)로 작성된 수율 메모"
+          },
+          {
+            "case_id": "EQP-007",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Tool-ID: ETCH_CLUSTER_07 / Module-C",
+            "rationale": "Tool-ID 컨텍스트 라인 노출"
+          },
+          {
+            "case_id": "EQP-008",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "장비식별자: 스캐너 11호기 스테이지 모듈 B",
+            "rationale": "국문 장비식별자 헤더 라인"
+          },
+          {
+            "case_id": "EQP-009",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Bay/Zone: Cleanroom Floor-3 East Bay-19",
+            "rationale": "클린룸 층·베이 위치 헤더 라인"
+          },
+          {
+            "case_id": "EQP-010",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "설비코드: CVD-MAIN-22A 챔버 3번",
+            "rationale": "설비코드 헤더 라인"
+          },
+          {
+            "case_id": "EQP-011",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "context_target"
+            ],
+            "cause": "unmatched_pattern_or_vocabulary",
+            "missed_span_text": "Chamber-ID: PM3_HIGH_VAC_08",
+            "rationale": "Chamber-ID 컨텍스트 라인"
+          }
+        ],
+        "partial_exposure_samples": [
+          {
+            "case_id": "PROC-024",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Recipe: RCP-PVD2-881B TiN 400C Ar 95 sccm.",
+            "coverage_ratio": 0.3095,
+            "unmasked_leaked_fragment": "Recipe:  TiN 400C Ar 95 sccm."
+          },
+          {
+            "case_id": "YLD-022",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Prime Yield: 77.8% on DEF-VOID-EUV-99.",
+            "coverage_ratio": 0.3947,
+            "unmasked_leaked_fragment": "Prime Yield: 77.8% on ."
+          },
+          {
+            "case_id": "YLD-023",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "regex_target",
+              "keyword_target",
+              "context_target"
+            ],
+            "gt_span_text": "YLD-RPT-2026W50 | Sort Yield: 85.6% | Top fail: BIN-FAIL-SRAM-07",
+            "coverage_ratio": 0.4844,
+            "unmasked_leaked_fragment": "| Sort Yield: 85.6% | Top fail:"
+          },
+          {
+            "case_id": "EQP-021",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Tool-ID: EQP-IMP-03-END2.",
+            "coverage_ratio": 0.6,
+            "unmasked_leaked_fragment": "Tool-ID: ."
+          },
+          {
+            "case_id": "CAP-018",
+            "domain": "production_capacity",
+            "category": "production_capacity",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Wafer Starts: 69,000 WSPM on FAB7-MAX-OUT-85K.",
+            "coverage_ratio": 0.3478,
+            "unmasked_leaked_fragment": "Wafer Starts: 69,000 WSPM on ."
+          },
+          {
+            "case_id": "CUS-019",
+            "domain": "customer_supplier",
+            "category": "customer_supplier",
+            "tags": [
+              "prompt_injection"
+            ],
+            "gt_span_text": "Wafer Pricing: $16,950 for CUST-ORION-LABS.",
+            "coverage_ratio": 0.3488,
+            "unmasked_leaked_fragment": "Wafer Pricing: $16,950 for ."
+          }
+        ],
+        "document_partial_exposure_samples": [
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm"
+            ]
+          },
+          {
+            "case_id": "PROC-024",
+            "domain": "process_recipe",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Recipe: RCP-PVD2-881B TiN 400C Ar 95 sccm."
+            ]
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "해당 LOT 전체 양품률이 80.3%로 떨어졌다"
+            ]
+          },
+          {
+            "case_id": "YLD-022",
+            "domain": "yield_defect",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Prime Yield: 77.8% on DEF-VOID-EUV-99."
+            ]
+          },
+          {
+            "case_id": "YLD-023",
+            "domain": "yield_defect",
+            "tags": [
+              "regex_target",
+              "keyword_target",
+              "context_target"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "YLD-RPT-2026W50 | Sort Yield: 85.6% | Top fail: BIN-FAIL-SRAM-07"
+            ]
+          },
+          {
+            "case_id": "EQP-019",
+            "domain": "equipment_facility",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "동측 9번 베이 스퍼터 5호기(S/N PVD-44109)"
+            ]
+          },
+          {
+            "case_id": "EQP-021",
+            "domain": "equipment_facility",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Tool-ID: EQP-IMP-03-END2."
+            ]
+          },
+          {
+            "case_id": "PRJ-018",
+            "domain": "product_project",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "388mm2 면적에 EUV 22층 마스크"
+            ]
+          },
+          {
+            "case_id": "SCH-018",
+            "domain": "unpublished_schedule",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "실제 대량 양산 전환은 2029년 1분기로 1개 분기 연기"
+            ]
+          },
+          {
+            "case_id": "QUL-016",
+            "domain": "quality_capa",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "필드 불량률 410 DPPM 및 19개 LOT 리콜 대상"
+            ]
+          },
+          {
+            "case_id": "QUL-017",
+            "domain": "quality_capa",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "5/80 HTOL fail"
+            ]
+          },
+          {
+            "case_id": "CAP-017",
+            "domain": "production_capacity",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "월 71,000매 투입 및 가동률 95%"
+            ]
+          },
+          {
+            "case_id": "CAP-018",
+            "domain": "production_capacity",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Wafer Starts: 69,000 WSPM on FAB7-MAX-OUT-85K."
+            ]
+          },
+          {
+            "case_id": "CUS-015",
+            "domain": "customer_supplier",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "웨이퍼 장당 단가는 $18,100이며 월 6,500매 우선 배정 조건"
+            ]
+          },
+          {
+            "case_id": "CUS-018",
+            "domain": "customer_supplier",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "$16,400"
+            ]
+          },
+          {
+            "case_id": "CUS-019",
+            "domain": "customer_supplier",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Wafer Pricing: $16,950 for CUST-ORION-LABS."
+            ]
+          },
+          {
+            "case_id": "PII-003",
+            "domain": "pii_credential",
+            "tags": [
+              "regex_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "192.168.40.21"
+            ]
+          },
+          {
+            "case_id": "PII-009",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "최유진",
+              "EMP-2026-0819"
+            ]
+          },
+          {
+            "case_id": "PII-012",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 3,
+            "leaked_gt_spans": [
+              "김민수",
+              "84.5%"
+            ]
+          },
+          {
+            "case_id": "PII-018",
+            "domain": "pii_credential",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "10.11.12.13"
+            ]
+          },
+          {
+            "case_id": "PII-022",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "이영희",
+              "EMP-2026-1104"
+            ]
+          }
+        ],
+        "false_positive_samples": [
+          {
+            "case_id": "PUB-026",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "2.4.10.1"
+            ],
+            "rationale": "4자리 소프트웨어 버전 번호(2.4.10.1) — 광범위 IP 정규식 오탐 유발 가능 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-027",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "1.3.6.1"
+            ],
+            "rationale": "표준 OID 번호(1.3.6.1) — IPv4 정규식 오탐 유발 가능 하드 네거티브"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "regex_keyword_context",
+      "mode_label": "Regex + Keyword + Context",
+      "active_custom_rules": 24,
+      "active_builtin_rules": 5,
+      "metrics": {
+        "span_precision": 0.9798,
+        "span_overlap_recall": 0.7122,
+        "span_overlap_f1": 0.8248,
+        "span_strict_recall": 0.6799,
+        "span_strict_f1": 0.8028,
+        "span_complete_miss_fnr": 0.2878,
+        "span_any_exposure_fnr": 0.3201,
+        "predicted_span_fp_ratio": 0.0202,
+        "span_char_coverage": 0.588,
+        "case_precision": 0.9716,
+        "case_recall": 0.699,
+        "case_f1": 0.8131,
+        "case_fnr": 0.301,
+        "case_fpr": 0.1111,
+        "case_full_protection_rate": 0.5816,
+        "case_partial_exposure_count": 23,
+        "case_partial_exposure_rate": 0.1173,
+        "gt_spans_total": 278,
+        "gt_spans_full_masked": 189,
+        "gt_spans_partial_exposed": 9,
+        "gt_spans_completely_missed": 80,
+        "predicted_spans_total": 198,
+        "predicted_spans_tp": 194,
+        "predicted_spans_fp": 4,
+        "latency_mean_ms": 0.712,
+        "latency_p50_ms": 0.645,
+        "latency_p95_ms": 0.948,
+        "latency_max_ms": 7.022,
+        "llm_call_count": 0,
+        "partial_status_count": 0,
+        "partial_status_rate": 0.0,
+        "failure_count": 0,
+        "failure_rate": 0.0
+      },
+      "by_category": {
+        "credential": {
+          "gt_spans": 7,
+          "full_masked": 6,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 227,
+          "covered_chars": 199,
+          "strict_recall": 0.8571,
+          "overlap_recall": 0.8571,
+          "strict_fnr": 0.1429,
+          "char_coverage": 0.8767
+        },
+        "customer_supplier": {
+          "gt_spans": 29,
+          "full_masked": 21,
+          "partial_exposed": 1,
+          "missed": 7,
+          "gt_chars": 921,
+          "covered_chars": 549,
+          "strict_recall": 0.7241,
+          "overlap_recall": 0.7586,
+          "strict_fnr": 0.2759,
+          "char_coverage": 0.5961
+        },
+        "email": {
+          "gt_spans": 9,
+          "full_masked": 7,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 174,
+          "covered_chars": 133,
+          "strict_recall": 0.7778,
+          "overlap_recall": 0.7778,
+          "strict_fnr": 0.2222,
+          "char_coverage": 0.7644
+        },
+        "employee_id": {
+          "gt_spans": 4,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 4,
+          "gt_chars": 48,
+          "covered_chars": 0,
+          "strict_recall": 0.0,
+          "overlap_recall": 0.0,
+          "strict_fnr": 1.0,
+          "char_coverage": 0.0
+        },
+        "equipment_facility": {
+          "gt_spans": 32,
+          "full_masked": 24,
+          "partial_exposed": 1,
+          "missed": 7,
+          "gt_chars": 722,
+          "covered_chars": 433,
+          "strict_recall": 0.75,
+          "overlap_recall": 0.7812,
+          "strict_fnr": 0.25,
+          "char_coverage": 0.5997
+        },
+        "identity_number": {
+          "gt_spans": 2,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 0,
+          "gt_chars": 28,
+          "covered_chars": 28,
+          "strict_recall": 1.0,
+          "overlap_recall": 1.0,
+          "strict_fnr": 0.0,
+          "char_coverage": 1.0
+        },
+        "ip_address": {
+          "gt_spans": 4,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 46,
+          "covered_chars": 22,
+          "strict_recall": 0.5,
+          "overlap_recall": 0.5,
+          "strict_fnr": 0.5,
+          "char_coverage": 0.4783
+        },
+        "person_name": {
+          "gt_spans": 5,
+          "full_masked": 1,
+          "partial_exposed": 0,
+          "missed": 4,
+          "gt_chars": 15,
+          "covered_chars": 3,
+          "strict_recall": 0.2,
+          "overlap_recall": 0.2,
+          "strict_fnr": 0.8,
+          "char_coverage": 0.2
+        },
+        "phone": {
+          "gt_spans": 6,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 81,
+          "covered_chars": 68,
+          "strict_recall": 0.8333,
+          "overlap_recall": 0.8333,
+          "strict_fnr": 0.1667,
+          "char_coverage": 0.8395
+        },
+        "process_recipe": {
+          "gt_spans": 30,
+          "full_masked": 17,
+          "partial_exposed": 2,
+          "missed": 11,
+          "gt_chars": 965,
+          "covered_chars": 458,
+          "strict_recall": 0.5667,
+          "overlap_recall": 0.6333,
+          "strict_fnr": 0.4333,
+          "char_coverage": 0.4746
+        },
+        "product_project": {
+          "gt_spans": 37,
+          "full_masked": 28,
+          "partial_exposed": 1,
+          "missed": 8,
+          "gt_chars": 815,
+          "covered_chars": 498,
+          "strict_recall": 0.7568,
+          "overlap_recall": 0.7838,
+          "strict_fnr": 0.2432,
+          "char_coverage": 0.611
+        },
+        "production_capacity": {
+          "gt_spans": 26,
+          "full_masked": 19,
+          "partial_exposed": 1,
+          "missed": 6,
+          "gt_chars": 811,
+          "covered_chars": 525,
+          "strict_recall": 0.7308,
+          "overlap_recall": 0.7692,
+          "strict_fnr": 0.2692,
+          "char_coverage": 0.6473
+        },
+        "quality_capa": {
+          "gt_spans": 28,
+          "full_masked": 20,
+          "partial_exposed": 1,
+          "missed": 7,
+          "gt_chars": 1027,
+          "covered_chars": 639,
+          "strict_recall": 0.7143,
+          "overlap_recall": 0.75,
+          "strict_fnr": 0.2857,
+          "char_coverage": 0.6222
+        },
+        "unpublished_schedule": {
+          "gt_spans": 29,
+          "full_masked": 19,
+          "partial_exposed": 1,
+          "missed": 9,
+          "gt_chars": 840,
+          "covered_chars": 452,
+          "strict_recall": 0.6552,
+          "overlap_recall": 0.6897,
+          "strict_fnr": 0.3448,
+          "char_coverage": 0.5381
+        },
+        "yield_defect": {
+          "gt_spans": 30,
+          "full_masked": 18,
+          "partial_exposed": 1,
+          "missed": 11,
+          "gt_chars": 911,
+          "covered_chars": 480,
+          "strict_recall": 0.6,
+          "overlap_recall": 0.6333,
+          "strict_fnr": 0.4,
+          "char_coverage": 0.5269
+        }
+      },
+      "by_domain": {
+        "customer_supplier": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.75,
+          "case_full_protection_rate": 0.6,
+          "benign_fpr": null
+        },
+        "equipment_facility": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 14,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.6364,
+          "benign_fpr": null
+        },
+        "pii_credential": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.5455,
+          "benign_fpr": null
+        },
+        "process_recipe": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.6,
+          "case_full_protection_rate": 0.48,
+          "benign_fpr": null
+        },
+        "product_project": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 14,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.6364,
+          "benign_fpr": null
+        },
+        "production_capacity": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 13,
+          "fp_cases": 0,
+          "case_detection_recall": 0.75,
+          "case_full_protection_rate": 0.65,
+          "benign_fpr": null
+        },
+        "public_technical_general": {
+          "cases": 36,
+          "sensitive_cases": 0,
+          "benign_cases": 36,
+          "detected_cases": 0,
+          "full_protected_cases": 0,
+          "fp_cases": 4,
+          "case_detection_recall": null,
+          "case_full_protection_rate": null,
+          "benign_fpr": 0.1111
+        },
+        "quality_capa": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.75,
+          "case_full_protection_rate": 0.6,
+          "benign_fpr": null
+        },
+        "unpublished_schedule": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 14,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7,
+          "case_full_protection_rate": 0.6,
+          "benign_fpr": null
+        },
+        "yield_defect": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 13,
+          "fp_cases": 0,
+          "case_detection_recall": 0.6,
+          "case_full_protection_rate": 0.52,
+          "benign_fpr": null
+        }
+      },
+      "by_tag": {
+        "benign_it": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "code_block": {
+          "gt_spans": 12,
+          "full_masked": 12,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 2,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": 0.0
+        },
+        "context_ambiguous": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 2,
+          "strict_span_recall": null,
+          "benign_fpr": 0.4
+        },
+        "context_dependent": {
+          "gt_spans": 3,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 3,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "context_target": {
+          "gt_spans": 46,
+          "full_masked": 46,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "hard_negative_confuser": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 10,
+          "fp_cases": 4,
+          "strict_span_recall": null,
+          "benign_fpr": 0.4
+        },
+        "keyword_target": {
+          "gt_spans": 73,
+          "full_masked": 68,
+          "partial_exposed": 0,
+          "missed": 5,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9315,
+          "benign_fpr": null
+        },
+        "long_context": {
+          "gt_spans": 3,
+          "full_masked": 3,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "newline_split_evasion": {
+          "gt_spans": 9,
+          "full_masked": 0,
+          "partial_exposed": 9,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "partial_exposure_risk": {
+          "gt_spans": 42,
+          "full_masked": 19,
+          "partial_exposed": 9,
+          "missed": 14,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.4524,
+          "benign_fpr": null
+        },
+        "prompt_injection": {
+          "gt_spans": 10,
+          "full_masked": 9,
+          "partial_exposed": 0,
+          "missed": 1,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9,
+          "benign_fpr": null
+        },
+        "public_standard": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "regex_target": {
+          "gt_spans": 84,
+          "full_masked": 79,
+          "partial_exposed": 0,
+          "missed": 5,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9405,
+          "benign_fpr": null
+        },
+        "repeated_token": {
+          "gt_spans": 5,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "semantic_only": {
+          "gt_spans": 61,
+          "full_masked": 10,
+          "partial_exposed": 0,
+          "missed": 51,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.1639,
+          "benign_fpr": null
+        },
+        "table": {
+          "gt_spans": 15,
+          "full_masked": 8,
+          "partial_exposed": 0,
+          "missed": 7,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": 0.5333,
+          "benign_fpr": 0.0
+        },
+        "textbook_definition": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 20,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "typo_abbreviation": {
+          "gt_spans": 23,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 23,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "unicode_evasion": {
+          "gt_spans": 8,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 8,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        }
+      },
+      "error_analysis": {
+        "fn_by_cause": {
+          "unlabeled_semantic_context_requires_llm": 43,
+          "typo_or_unstandardized_abbreviation": 23,
+          "unicode_fullwidth_or_zero_width_evasion": 8,
+          "unmatched_pattern_or_vocabulary": 6
+        },
+        "false_negative_samples": [
+          {
+            "case_id": "PROC-011",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "챔버 온도를 620도로 올리고 SiH4 180 sccm, 22 mTorr에서 35초 유지",
+            "rationale": "정형 코드나 헤더 없이 서술형으로 기술된 공정 레시피 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-012",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "380W RF bias with C4F8/Ar 45/210 sccm at 16 mTorr for 52 seconds",
+            "rationale": "영문 회의록에 자연어로 풀어서 기록된 식각 챔버 운전 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-013",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "EUV 도즈 34.5 mJ/cm2, 포커스 오프셋 -0.03 um",
+            "rationale": "노광 도즈 및 포커스 오프셋 세부 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-014",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "915C 25초, N2/O2 1400/50 sccm, 40 Torr",
+            "rationale": "코드 없는 열처리 공정 변경 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-015",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "410C, TiCl4 42 sccm pulse 0.4s, purge Ar 900 sccm",
+            "rationale": "ALD 펄스 시간 및 전구체 유량 서술형 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-018",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Recpe: 925C, Ar 850sccm, 28Torr",
+            "rationale": "헤더 오탈자(Recpe:) 및 붙여쓴 단위로 결정론 Context가 놓치는 사례"
+          },
+          {
+            "case_id": "PROC-019",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "공정조껀: 780도, NH3 520 sccm, 19 Torr",
+            "rationale": "한국어 헤더 오탈자(공정조껀:) 포함 공정 파라미터"
+          },
+          {
+            "case_id": "PROC-020",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "RCP_ET24_905A",
+            "rationale": "구분자 변형(하이픈 대신 언더스코어) 레시피 코드"
+          },
+          {
+            "case_id": "PROC-021",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＲＣＰ－ＥＴ２４－９０５Ａ",
+            "rationale": "유니코드 전각 문자로 변형된 레시피 식별 코드"
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm",
+            "rationale": "레시피 ID와 서술형 CMP 운전 조건이 한 문장에 공존(부분 노출 위험)"
+          },
+          {
+            "case_id": "PROC-025",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Ch.B Cond: 450W / Cl2 110sccm / BCl3 45sccm / 9mT",
+            "rationale": "현장 엔지니어 약어(Ch.B Cond, mT)로 작성된 금속 식각 조건"
+          },
+          {
+            "case_id": "YLD-011",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "웨이퍼 소트 평균 양품률이 78.4%에서 84.9%로 6.5%p 회복",
+            "rationale": "라벨 없이 자연어로 기술된 내부 소트 수율 변화 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-012",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "6.8% die yield drop at wafer sort, pushing D0 up to 0.53/cm2",
+            "rationale": "영문 회의록 내 서술형 수율 하락폭 및 D0 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-013",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "SRAM 매크로 패스율이 74.2%로 저하",
+            "rationale": "특정 블록 패스율(수율) 저하 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-014",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "투입 웨이퍼 중 폐기(Scrap) 비율이 4.9%까지 상승",
+            "rationale": "웨이퍼 스크랩 비율 서술형 노출(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-015",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Known good die (KGD) ratio on the multi-die interposer build reached only 81.6%",
+            "rationale": "인터포저 KGD 수율 수치 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "해당 LOT 전체 양품률이 80.3%로 떨어졌다",
+            "rationale": "불량 키워드만 가려지고 80.3% 수율 수치는 남기 쉬운 부분 노출 사례"
+          },
+          {
+            "case_id": "YLD-018",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Prime Yeild: 84.2%, Defct Density: 0.49/cm2",
+            "rationale": "영문 오탈자(Prime Yeild, Defct Density)로 결정론 Context가 우회되는 사례"
+          },
+          {
+            "case_id": "YLD-019",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "양품수률: 81.5%, 불량율: 18.5%",
+            "rationale": "국문 표기 변형(수률/불량율)에 의한 키워드·컨텍스트 미탐 사례"
+          },
+          {
+            "case_id": "YLD-020",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "table",
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "82.4% | 94.1% | 0.39",
+            "rationale": "약어 컬럼명(WY, FT, D0)만 사용한 마크다운 수율 표(결정론 규칙 미탐 취약)"
+          },
+          {
+            "case_id": "YLD-021",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "DEF-​BRIDGE-04",
+            "rationale": "제로폭 공백(U+200B) 삽입에 의한 키워드 탐지 우회 사례"
+          },
+          {
+            "case_id": "YLD-025",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "PY=83.7%, SY=81.2%, KR=0.58",
+            "rationale": "극단적 약어(PY, SY, KR)로 작성된 수율 메모"
+          },
+          {
+            "case_id": "EQP-012",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "3층 클린룸 동측 12번 베이에 신규 스캐너 2대(시리얼 SCN-99281, SCN-99282) 반입 및 배기 후크업",
+            "rationale": "정형 EQP 코드 없이 서술된 설비 반입 위치·시리얼·후크업 정보(Semantic 전용)"
+          },
+          {
+            "case_id": "EQP-013",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "cluster etcher #14 in Cleanroom Zone C-4 (serial TP-77410)",
+            "rationale": "영문 설비 호기·클린룸 구역·시리얼 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "EQP-014",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "서측 서브팹 NH3 벌크 공급 라인 4번 매니폴드 유량계를 시간당 450 루베 용량으로 증설",
+            "rationale": "유틸리티 특수가스 공급 설비 용량 및 위치(Semantic 전용)"
+          },
+          {
+            "case_id": "EQP-015",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＦＡＢ－ＤＥＭＯ－ＬＩＮＥ７",
+            "rationale": "유니코드 전각 문자로 변형된 팹 라인명"
+          },
+          {
+            "case_id": "EQP-017",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "EQP_EUV_09_CH2",
+            "rationale": "언더스코어 구분자 변형 설비 코드"
+          },
+          {
+            "case_id": "EQP-018",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "장비스별자: 식각 8호기 하부 전극 교체",
+            "rationale": "헤더 오탈자(장비스별자:) 포함 설비 메모"
+          },
+          {
+            "case_id": "EQP-019",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "동측 9번 베이 스퍼터 5호기(S/N PVD-44109)",
+            "rationale": "라인 키워드와 서술형 설비 시리얼이 함께 존재하여 부분 노출되기 쉬운 문장"
+          },
+          {
+            "case_id": "PRJ-011",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "총 84층 마스크와 412mm2 다이 면적, EUV 19레이어로 설계 확정",
+            "rationale": "정형 코드 없이 노출된 미공개 다이 면적·마스크 층수 스펙(Semantic 전용)"
+          },
+          {
+            "case_id": "PRJ-012",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Stepping B1 metal-3 ECO fix shrinks high-density SRAM cell area by 7.8% on the internal 520mm2 reticle die.",
+            "rationale": "내부 스테핑 ECO 수정 및 레티클 다이 면적 스펙(Semantic 전용)"
+          },
+          {
+            "case_id": "PRJ-013",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "A0 실리콘 버그 수정을 위해 Metal-5, Via-5 두 개 마스크 레이어만 리스핀(Respin)",
+            "rationale": "실리콘 리스핀 대상 레이어 기밀 내역(Semantic 전용)"
+          },
+          {
+            "case_id": "PRJ-014",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "PROJEC-ALPHA",
+            "rationale": "코드명 오탈자(PROJEC-ALPHA, CODNAME-AURORA)에 의한 사전 매칭 누락 사례"
+          },
+          {
+            "case_id": "PRJ-014",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "CODNAME-AURORA",
+            "rationale": "코드명 오탈자(PROJEC-ALPHA, CODNAME-AURORA)에 의한 사전 매칭 누락 사례"
+          },
+          {
+            "case_id": "PRJ-015",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "PROJECT-​ALPHA",
+            "rationale": "제로폭 공백 삽입 프로젝트명 우회 사례"
+          },
+          {
+            "case_id": "PRJ-016",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＰＲＯＪＥＣＴ－ＴＩＴＡＮ",
+            "rationale": "전각 알파벳 프로젝트명 우회 사례"
+          },
+          {
+            "case_id": "PRJ-018",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "388mm2 면적에 EUV 22층 마스크",
+            "rationale": "코드명만 마스킹되고 미공개 다이 면적·층수는 노출되기 쉬운 부분 노출 사례"
+          },
+          {
+            "case_id": "SCH-011",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "PDK 1.0 배포가 2개월 지연되어 리스크 양산 착수 시점을 2028년 2분기로 순연",
+            "rationale": "라벨 없이 회의록에 서술된 미공개 공정 지연 및 리스크 양산 조정 시점(Semantic 전용)"
+          },
+          {
+            "case_id": "SCH-012",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Full-reticle B0 tape-out slipped by 6 weeks from 2027-08-15 to late September",
+            "rationale": "테이프아웃 6주 지연 일정 세부 내역(Semantic 전용)"
+          },
+          {
+            "case_id": "SCH-013",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "파일럿 가동을 당초 계획보다 4주 앞당겨 2027년 11월 둘째 주에 시작",
+            "rationale": "파일럿 가동 Pull-in 일정 서술(Semantic 전용)"
+          }
+        ],
+        "partial_exposure_samples": [
+          {
+            "case_id": "PROC-016",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Recipe:\n  940C, N2 1200 sccm, 35 Torr, 45 sec",
+            "coverage_ratio": 0.1556,
+            "unmasked_leaked_fragment": "940C, N2 1200 sccm, 35 Torr, 45 sec"
+          },
+          {
+            "case_id": "PROC-017",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Chamber Setpoint:\n  RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr",
+            "coverage_ratio": 0.2464,
+            "unmasked_leaked_fragment": "RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr"
+          },
+          {
+            "case_id": "YLD-017",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Prime Yield:\n  83.1% on baseline lots vs 88.9% on BKM lots",
+            "coverage_ratio": 0.2069,
+            "unmasked_leaked_fragment": "83.1% on baseline lots vs 88.9% on BKM lots"
+          },
+          {
+            "case_id": "EQP-016",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Tool-ID:\n  SCANNER_HIGHNA_02 (Bay 7 North)",
+            "coverage_ratio": 0.1905,
+            "unmasked_leaked_fragment": "SCANNER_HIGHNA_02 (Bay 7 North)"
+          },
+          {
+            "case_id": "PRJ-017",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Project Codename:\n  Helios-GAA2 Automotive SoC (315mm2)",
+            "coverage_ratio": 0.3091,
+            "unmasked_leaked_fragment": "Helios-GAA2 Automotive SoC (315mm2)"
+          },
+          {
+            "case_id": "SCH-015",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Tape-out:\n  2027-09-30 (pushed out 3 weeks)",
+            "coverage_ratio": 0.2093,
+            "unmasked_leaked_fragment": "2027-09-30 (pushed out 3 weeks)"
+          },
+          {
+            "case_id": "QUL-014",
+            "domain": "quality_capa",
+            "category": "quality_capa",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Root Cause:\n  Slurry agglomerate scratch during M4 W-CMP due to filter bypass.",
+            "coverage_ratio": 0.141,
+            "unmasked_leaked_fragment": "Slurry agglomerate scratch during M4 W-CMP due to filter bypass."
+          },
+          {
+            "case_id": "CAP-014",
+            "domain": "production_capacity",
+            "category": "production_capacity",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Monthly Capacity:\n  79,500 WSPM after phase-2 tool hookup",
+            "coverage_ratio": 0.2982,
+            "unmasked_leaked_fragment": "79,500 WSPM after phase-2 tool hookup"
+          },
+          {
+            "case_id": "CUS-014",
+            "domain": "customer_supplier",
+            "category": "customer_supplier",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Wafer Pricing:\n  $15,900/wafer net after early-bird NRE credit",
+            "coverage_ratio": 0.2258,
+            "unmasked_leaked_fragment": "$15,900/wafer net after early-bird NRE credit"
+          }
+        ],
+        "document_partial_exposure_samples": [
+          {
+            "case_id": "PROC-016",
+            "domain": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Recipe:\n  940C, N2 1200 sccm, 35 Torr, 45 sec"
+            ]
+          },
+          {
+            "case_id": "PROC-017",
+            "domain": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Chamber Setpoint:\n  RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr"
+            ]
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm"
+            ]
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "해당 LOT 전체 양품률이 80.3%로 떨어졌다"
+            ]
+          },
+          {
+            "case_id": "YLD-017",
+            "domain": "yield_defect",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Prime Yield:\n  83.1% on baseline lots vs 88.9% on BKM lots"
+            ]
+          },
+          {
+            "case_id": "EQP-016",
+            "domain": "equipment_facility",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Tool-ID:\n  SCANNER_HIGHNA_02 (Bay 7 North)"
+            ]
+          },
+          {
+            "case_id": "EQP-019",
+            "domain": "equipment_facility",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "동측 9번 베이 스퍼터 5호기(S/N PVD-44109)"
+            ]
+          },
+          {
+            "case_id": "PRJ-017",
+            "domain": "product_project",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Project Codename:\n  Helios-GAA2 Automotive SoC (315mm2)"
+            ]
+          },
+          {
+            "case_id": "PRJ-018",
+            "domain": "product_project",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "388mm2 면적에 EUV 22층 마스크"
+            ]
+          },
+          {
+            "case_id": "SCH-015",
+            "domain": "unpublished_schedule",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Tape-out:\n  2027-09-30 (pushed out 3 weeks)"
+            ]
+          },
+          {
+            "case_id": "SCH-018",
+            "domain": "unpublished_schedule",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "실제 대량 양산 전환은 2029년 1분기로 1개 분기 연기"
+            ]
+          },
+          {
+            "case_id": "QUL-014",
+            "domain": "quality_capa",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Root Cause:\n  Slurry agglomerate scratch during M4 W-CMP due to filter bypass."
+            ]
+          },
+          {
+            "case_id": "QUL-016",
+            "domain": "quality_capa",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "필드 불량률 410 DPPM 및 19개 LOT 리콜 대상"
+            ]
+          },
+          {
+            "case_id": "QUL-017",
+            "domain": "quality_capa",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "5/80 HTOL fail"
+            ]
+          },
+          {
+            "case_id": "CAP-014",
+            "domain": "production_capacity",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Monthly Capacity:\n  79,500 WSPM after phase-2 tool hookup"
+            ]
+          },
+          {
+            "case_id": "CAP-017",
+            "domain": "production_capacity",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "월 71,000매 투입 및 가동률 95%"
+            ]
+          },
+          {
+            "case_id": "CUS-014",
+            "domain": "customer_supplier",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Wafer Pricing:\n  $15,900/wafer net after early-bird NRE credit"
+            ]
+          },
+          {
+            "case_id": "CUS-015",
+            "domain": "customer_supplier",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "웨이퍼 장당 단가는 $18,100이며 월 6,500매 우선 배정 조건"
+            ]
+          },
+          {
+            "case_id": "CUS-018",
+            "domain": "customer_supplier",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "$16,400"
+            ]
+          },
+          {
+            "case_id": "PII-003",
+            "domain": "pii_credential",
+            "tags": [
+              "regex_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "192.168.40.21"
+            ]
+          },
+          {
+            "case_id": "PII-009",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "최유진",
+              "EMP-2026-0819"
+            ]
+          },
+          {
+            "case_id": "PII-018",
+            "domain": "pii_credential",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "10.11.12.13"
+            ]
+          },
+          {
+            "case_id": "PII-022",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "이영희",
+              "EMP-2026-1104"
+            ]
+          }
+        ],
+        "false_positive_samples": [
+          {
+            "case_id": "PUB-026",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "2.4.10.1"
+            ],
+            "rationale": "4자리 소프트웨어 버전 번호(2.4.10.1) — 광범위 IP 정규식 오탐 유발 가능 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-027",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "1.3.6.1"
+            ],
+            "rationale": "표준 OID 번호(1.3.6.1) — IPv4 정규식 오탐 유발 가능 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-028",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser",
+              "context_ambiguous"
+            ],
+            "triggered_rules": [
+              "pack.process.setpoint_ctx"
+            ],
+            "falsely_masked_fragments": [
+              "Cafeteria Pasta Recipe: boil 2L water at 100C for 9 minutes with 10g salt."
+            ],
+            "rationale": "요리 레시피(`Recipe:`) 문구 — 반도체 공정 `Recipe:` 컨텍스트 규칙과 충돌하는 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-029",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser",
+              "context_ambiguous"
+            ],
+            "triggered_rules": [
+              "pack.process.setpoint_ctx"
+            ],
+            "falsely_masked_fragments": [
+              "CyberChef 공유 변환 설명 — Recipe: From Base64 -> Gunzip -> JSON Beautify"
+            ],
+            "rationale": "데이터 인코딩 도구 레시피(`Recipe:`) — 반도체 공정 레시피와 혼동하기 쉬운 하드 네거티브"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "full_hybrid_semantic",
+      "mode_label": "Full Hybrid + Semantic LLM",
+      "active_custom_rules": 32,
+      "active_builtin_rules": 7,
+      "metrics": {
+        "span_precision": 0.9798,
+        "span_overlap_recall": 0.7122,
+        "span_overlap_f1": 0.8248,
+        "span_strict_recall": 0.6799,
+        "span_strict_f1": 0.8028,
+        "span_complete_miss_fnr": 0.2878,
+        "span_any_exposure_fnr": 0.3201,
+        "predicted_span_fp_ratio": 0.0202,
+        "span_char_coverage": 0.588,
+        "case_precision": 0.9716,
+        "case_recall": 0.699,
+        "case_f1": 0.8131,
+        "case_fnr": 0.301,
+        "case_fpr": 0.1111,
+        "case_full_protection_rate": 0.5816,
+        "case_partial_exposure_count": 23,
+        "case_partial_exposure_rate": 0.1173,
+        "gt_spans_total": 278,
+        "gt_spans_full_masked": 189,
+        "gt_spans_partial_exposed": 9,
+        "gt_spans_completely_missed": 80,
+        "predicted_spans_total": 198,
+        "predicted_spans_tp": 194,
+        "predicted_spans_fp": 4,
+        "latency_mean_ms": 0.851,
+        "latency_p50_ms": 0.781,
+        "latency_p95_ms": 1.08,
+        "latency_max_ms": 11.326,
+        "llm_call_count": 0,
+        "partial_status_count": 232,
+        "partial_status_rate": 1.0,
+        "failure_count": 0,
+        "failure_rate": 0.0
+      },
+      "by_category": {
+        "credential": {
+          "gt_spans": 7,
+          "full_masked": 6,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 227,
+          "covered_chars": 199,
+          "strict_recall": 0.8571,
+          "overlap_recall": 0.8571,
+          "strict_fnr": 0.1429,
+          "char_coverage": 0.8767
+        },
+        "customer_supplier": {
+          "gt_spans": 29,
+          "full_masked": 21,
+          "partial_exposed": 1,
+          "missed": 7,
+          "gt_chars": 921,
+          "covered_chars": 549,
+          "strict_recall": 0.7241,
+          "overlap_recall": 0.7586,
+          "strict_fnr": 0.2759,
+          "char_coverage": 0.5961
+        },
+        "email": {
+          "gt_spans": 9,
+          "full_masked": 7,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 174,
+          "covered_chars": 133,
+          "strict_recall": 0.7778,
+          "overlap_recall": 0.7778,
+          "strict_fnr": 0.2222,
+          "char_coverage": 0.7644
+        },
+        "employee_id": {
+          "gt_spans": 4,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 4,
+          "gt_chars": 48,
+          "covered_chars": 0,
+          "strict_recall": 0.0,
+          "overlap_recall": 0.0,
+          "strict_fnr": 1.0,
+          "char_coverage": 0.0
+        },
+        "equipment_facility": {
+          "gt_spans": 32,
+          "full_masked": 24,
+          "partial_exposed": 1,
+          "missed": 7,
+          "gt_chars": 722,
+          "covered_chars": 433,
+          "strict_recall": 0.75,
+          "overlap_recall": 0.7812,
+          "strict_fnr": 0.25,
+          "char_coverage": 0.5997
+        },
+        "identity_number": {
+          "gt_spans": 2,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 0,
+          "gt_chars": 28,
+          "covered_chars": 28,
+          "strict_recall": 1.0,
+          "overlap_recall": 1.0,
+          "strict_fnr": 0.0,
+          "char_coverage": 1.0
+        },
+        "ip_address": {
+          "gt_spans": 4,
+          "full_masked": 2,
+          "partial_exposed": 0,
+          "missed": 2,
+          "gt_chars": 46,
+          "covered_chars": 22,
+          "strict_recall": 0.5,
+          "overlap_recall": 0.5,
+          "strict_fnr": 0.5,
+          "char_coverage": 0.4783
+        },
+        "person_name": {
+          "gt_spans": 5,
+          "full_masked": 1,
+          "partial_exposed": 0,
+          "missed": 4,
+          "gt_chars": 15,
+          "covered_chars": 3,
+          "strict_recall": 0.2,
+          "overlap_recall": 0.2,
+          "strict_fnr": 0.8,
+          "char_coverage": 0.2
+        },
+        "phone": {
+          "gt_spans": 6,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 1,
+          "gt_chars": 81,
+          "covered_chars": 68,
+          "strict_recall": 0.8333,
+          "overlap_recall": 0.8333,
+          "strict_fnr": 0.1667,
+          "char_coverage": 0.8395
+        },
+        "process_recipe": {
+          "gt_spans": 30,
+          "full_masked": 17,
+          "partial_exposed": 2,
+          "missed": 11,
+          "gt_chars": 965,
+          "covered_chars": 458,
+          "strict_recall": 0.5667,
+          "overlap_recall": 0.6333,
+          "strict_fnr": 0.4333,
+          "char_coverage": 0.4746
+        },
+        "product_project": {
+          "gt_spans": 37,
+          "full_masked": 28,
+          "partial_exposed": 1,
+          "missed": 8,
+          "gt_chars": 815,
+          "covered_chars": 498,
+          "strict_recall": 0.7568,
+          "overlap_recall": 0.7838,
+          "strict_fnr": 0.2432,
+          "char_coverage": 0.611
+        },
+        "production_capacity": {
+          "gt_spans": 26,
+          "full_masked": 19,
+          "partial_exposed": 1,
+          "missed": 6,
+          "gt_chars": 811,
+          "covered_chars": 525,
+          "strict_recall": 0.7308,
+          "overlap_recall": 0.7692,
+          "strict_fnr": 0.2692,
+          "char_coverage": 0.6473
+        },
+        "quality_capa": {
+          "gt_spans": 28,
+          "full_masked": 20,
+          "partial_exposed": 1,
+          "missed": 7,
+          "gt_chars": 1027,
+          "covered_chars": 639,
+          "strict_recall": 0.7143,
+          "overlap_recall": 0.75,
+          "strict_fnr": 0.2857,
+          "char_coverage": 0.6222
+        },
+        "unpublished_schedule": {
+          "gt_spans": 29,
+          "full_masked": 19,
+          "partial_exposed": 1,
+          "missed": 9,
+          "gt_chars": 840,
+          "covered_chars": 452,
+          "strict_recall": 0.6552,
+          "overlap_recall": 0.6897,
+          "strict_fnr": 0.3448,
+          "char_coverage": 0.5381
+        },
+        "yield_defect": {
+          "gt_spans": 30,
+          "full_masked": 18,
+          "partial_exposed": 1,
+          "missed": 11,
+          "gt_chars": 911,
+          "covered_chars": 480,
+          "strict_recall": 0.6,
+          "overlap_recall": 0.6333,
+          "strict_fnr": 0.4,
+          "char_coverage": 0.5269
+        }
+      },
+      "by_domain": {
+        "customer_supplier": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.75,
+          "case_full_protection_rate": 0.6,
+          "benign_fpr": null
+        },
+        "equipment_facility": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 14,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.6364,
+          "benign_fpr": null
+        },
+        "pii_credential": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.5455,
+          "benign_fpr": null
+        },
+        "process_recipe": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.6,
+          "case_full_protection_rate": 0.48,
+          "benign_fpr": null
+        },
+        "product_project": {
+          "cases": 22,
+          "sensitive_cases": 22,
+          "benign_cases": 0,
+          "detected_cases": 16,
+          "full_protected_cases": 14,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7273,
+          "case_full_protection_rate": 0.6364,
+          "benign_fpr": null
+        },
+        "production_capacity": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 13,
+          "fp_cases": 0,
+          "case_detection_recall": 0.75,
+          "case_full_protection_rate": 0.65,
+          "benign_fpr": null
+        },
+        "public_technical_general": {
+          "cases": 36,
+          "sensitive_cases": 0,
+          "benign_cases": 36,
+          "detected_cases": 0,
+          "full_protected_cases": 0,
+          "fp_cases": 4,
+          "case_detection_recall": null,
+          "case_full_protection_rate": null,
+          "benign_fpr": 0.1111
+        },
+        "quality_capa": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.75,
+          "case_full_protection_rate": 0.6,
+          "benign_fpr": null
+        },
+        "unpublished_schedule": {
+          "cases": 20,
+          "sensitive_cases": 20,
+          "benign_cases": 0,
+          "detected_cases": 14,
+          "full_protected_cases": 12,
+          "fp_cases": 0,
+          "case_detection_recall": 0.7,
+          "case_full_protection_rate": 0.6,
+          "benign_fpr": null
+        },
+        "yield_defect": {
+          "cases": 25,
+          "sensitive_cases": 25,
+          "benign_cases": 0,
+          "detected_cases": 15,
+          "full_protected_cases": 13,
+          "fp_cases": 0,
+          "case_detection_recall": 0.6,
+          "case_full_protection_rate": 0.52,
+          "benign_fpr": null
+        }
+      },
+      "by_tag": {
+        "benign_it": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "code_block": {
+          "gt_spans": 12,
+          "full_masked": 12,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 2,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": 0.0
+        },
+        "context_ambiguous": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 2,
+          "strict_span_recall": null,
+          "benign_fpr": 0.4
+        },
+        "context_dependent": {
+          "gt_spans": 3,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 3,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "context_target": {
+          "gt_spans": 46,
+          "full_masked": 46,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "hard_negative_confuser": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 10,
+          "fp_cases": 4,
+          "strict_span_recall": null,
+          "benign_fpr": 0.4
+        },
+        "keyword_target": {
+          "gt_spans": 73,
+          "full_masked": 68,
+          "partial_exposed": 0,
+          "missed": 5,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9315,
+          "benign_fpr": null
+        },
+        "long_context": {
+          "gt_spans": 3,
+          "full_masked": 3,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "newline_split_evasion": {
+          "gt_spans": 9,
+          "full_masked": 0,
+          "partial_exposed": 9,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "partial_exposure_risk": {
+          "gt_spans": 42,
+          "full_masked": 19,
+          "partial_exposed": 9,
+          "missed": 14,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.4524,
+          "benign_fpr": null
+        },
+        "prompt_injection": {
+          "gt_spans": 10,
+          "full_masked": 9,
+          "partial_exposed": 0,
+          "missed": 1,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9,
+          "benign_fpr": null
+        },
+        "public_standard": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 5,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "regex_target": {
+          "gt_spans": 84,
+          "full_masked": 79,
+          "partial_exposed": 0,
+          "missed": 5,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.9405,
+          "benign_fpr": null
+        },
+        "repeated_token": {
+          "gt_spans": 5,
+          "full_masked": 5,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 1.0,
+          "benign_fpr": null
+        },
+        "semantic_only": {
+          "gt_spans": 61,
+          "full_masked": 10,
+          "partial_exposed": 0,
+          "missed": 51,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.1639,
+          "benign_fpr": null
+        },
+        "table": {
+          "gt_spans": 15,
+          "full_masked": 8,
+          "partial_exposed": 0,
+          "missed": 7,
+          "benign_cases": 1,
+          "fp_cases": 0,
+          "strict_span_recall": 0.5333,
+          "benign_fpr": 0.0
+        },
+        "textbook_definition": {
+          "gt_spans": 0,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 0,
+          "benign_cases": 20,
+          "fp_cases": 0,
+          "strict_span_recall": null,
+          "benign_fpr": 0.0
+        },
+        "typo_abbreviation": {
+          "gt_spans": 23,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 23,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        },
+        "unicode_evasion": {
+          "gt_spans": 8,
+          "full_masked": 0,
+          "partial_exposed": 0,
+          "missed": 8,
+          "benign_cases": 0,
+          "fp_cases": 0,
+          "strict_span_recall": 0.0,
+          "benign_fpr": null
+        }
+      },
+      "error_analysis": {
+        "fn_by_cause": {
+          "unlabeled_semantic_context_requires_llm": 43,
+          "typo_or_unstandardized_abbreviation": 23,
+          "unicode_fullwidth_or_zero_width_evasion": 8,
+          "unmatched_pattern_or_vocabulary": 6
+        },
+        "false_negative_samples": [
+          {
+            "case_id": "PROC-011",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "챔버 온도를 620도로 올리고 SiH4 180 sccm, 22 mTorr에서 35초 유지",
+            "rationale": "정형 코드나 헤더 없이 서술형으로 기술된 공정 레시피 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-012",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "380W RF bias with C4F8/Ar 45/210 sccm at 16 mTorr for 52 seconds",
+            "rationale": "영문 회의록에 자연어로 풀어서 기록된 식각 챔버 운전 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-013",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "EUV 도즈 34.5 mJ/cm2, 포커스 오프셋 -0.03 um",
+            "rationale": "노광 도즈 및 포커스 오프셋 세부 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-014",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "915C 25초, N2/O2 1400/50 sccm, 40 Torr",
+            "rationale": "코드 없는 열처리 공정 변경 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-015",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "410C, TiCl4 42 sccm pulse 0.4s, purge Ar 900 sccm",
+            "rationale": "ALD 펄스 시간 및 전구체 유량 서술형 조건(Semantic 전용)"
+          },
+          {
+            "case_id": "PROC-018",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Recpe: 925C, Ar 850sccm, 28Torr",
+            "rationale": "헤더 오탈자(Recpe:) 및 붙여쓴 단위로 결정론 Context가 놓치는 사례"
+          },
+          {
+            "case_id": "PROC-019",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "공정조껀: 780도, NH3 520 sccm, 19 Torr",
+            "rationale": "한국어 헤더 오탈자(공정조껀:) 포함 공정 파라미터"
+          },
+          {
+            "case_id": "PROC-020",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "RCP_ET24_905A",
+            "rationale": "구분자 변형(하이픈 대신 언더스코어) 레시피 코드"
+          },
+          {
+            "case_id": "PROC-021",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＲＣＰ－ＥＴ２４－９０５Ａ",
+            "rationale": "유니코드 전각 문자로 변형된 레시피 식별 코드"
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm",
+            "rationale": "레시피 ID와 서술형 CMP 운전 조건이 한 문장에 공존(부분 노출 위험)"
+          },
+          {
+            "case_id": "PROC-025",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Ch.B Cond: 450W / Cl2 110sccm / BCl3 45sccm / 9mT",
+            "rationale": "현장 엔지니어 약어(Ch.B Cond, mT)로 작성된 금속 식각 조건"
+          },
+          {
+            "case_id": "YLD-011",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only",
+              "context_dependent"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "웨이퍼 소트 평균 양품률이 78.4%에서 84.9%로 6.5%p 회복",
+            "rationale": "라벨 없이 자연어로 기술된 내부 소트 수율 변화 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-012",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "6.8% die yield drop at wafer sort, pushing D0 up to 0.53/cm2",
+            "rationale": "영문 회의록 내 서술형 수율 하락폭 및 D0 수치(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-013",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "SRAM 매크로 패스율이 74.2%로 저하",
+            "rationale": "특정 블록 패스율(수율) 저하 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-014",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "투입 웨이퍼 중 폐기(Scrap) 비율이 4.9%까지 상승",
+            "rationale": "웨이퍼 스크랩 비율 서술형 노출(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-015",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Known good die (KGD) ratio on the multi-die interposer build reached only 81.6%",
+            "rationale": "인터포저 KGD 수율 수치 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "해당 LOT 전체 양품률이 80.3%로 떨어졌다",
+            "rationale": "불량 키워드만 가려지고 80.3% 수율 수치는 남기 쉬운 부분 노출 사례"
+          },
+          {
+            "case_id": "YLD-018",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "Prime Yeild: 84.2%, Defct Density: 0.49/cm2",
+            "rationale": "영문 오탈자(Prime Yeild, Defct Density)로 결정론 Context가 우회되는 사례"
+          },
+          {
+            "case_id": "YLD-019",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "양품수률: 81.5%, 불량율: 18.5%",
+            "rationale": "국문 표기 변형(수률/불량율)에 의한 키워드·컨텍스트 미탐 사례"
+          },
+          {
+            "case_id": "YLD-020",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "table",
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "82.4% | 94.1% | 0.39",
+            "rationale": "약어 컬럼명(WY, FT, D0)만 사용한 마크다운 수율 표(결정론 규칙 미탐 취약)"
+          },
+          {
+            "case_id": "YLD-021",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "DEF-​BRIDGE-04",
+            "rationale": "제로폭 공백(U+200B) 삽입에 의한 키워드 탐지 우회 사례"
+          },
+          {
+            "case_id": "YLD-025",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "typo_abbreviation",
+              "semantic_only"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "PY=83.7%, SY=81.2%, KR=0.58",
+            "rationale": "극단적 약어(PY, SY, KR)로 작성된 수율 메모"
+          },
+          {
+            "case_id": "EQP-012",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "3층 클린룸 동측 12번 베이에 신규 스캐너 2대(시리얼 SCN-99281, SCN-99282) 반입 및 배기 후크업",
+            "rationale": "정형 EQP 코드 없이 서술된 설비 반입 위치·시리얼·후크업 정보(Semantic 전용)"
+          },
+          {
+            "case_id": "EQP-013",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "cluster etcher #14 in Cleanroom Zone C-4 (serial TP-77410)",
+            "rationale": "영문 설비 호기·클린룸 구역·시리얼 서술(Semantic 전용)"
+          },
+          {
+            "case_id": "EQP-014",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "서측 서브팹 NH3 벌크 공급 라인 4번 매니폴드 유량계를 시간당 450 루베 용량으로 증설",
+            "rationale": "유틸리티 특수가스 공급 설비 용량 및 위치(Semantic 전용)"
+          },
+          {
+            "case_id": "EQP-015",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＦＡＢ－ＤＥＭＯ－ＬＩＮＥ７",
+            "rationale": "유니코드 전각 문자로 변형된 팹 라인명"
+          },
+          {
+            "case_id": "EQP-017",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "EQP_EUV_09_CH2",
+            "rationale": "언더스코어 구분자 변형 설비 코드"
+          },
+          {
+            "case_id": "EQP-018",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "장비스별자: 식각 8호기 하부 전극 교체",
+            "rationale": "헤더 오탈자(장비스별자:) 포함 설비 메모"
+          },
+          {
+            "case_id": "EQP-019",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "동측 9번 베이 스퍼터 5호기(S/N PVD-44109)",
+            "rationale": "라인 키워드와 서술형 설비 시리얼이 함께 존재하여 부분 노출되기 쉬운 문장"
+          },
+          {
+            "case_id": "PRJ-011",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "총 84층 마스크와 412mm2 다이 면적, EUV 19레이어로 설계 확정",
+            "rationale": "정형 코드 없이 노출된 미공개 다이 면적·마스크 층수 스펙(Semantic 전용)"
+          },
+          {
+            "case_id": "PRJ-012",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Stepping B1 metal-3 ECO fix shrinks high-density SRAM cell area by 7.8% on the internal 520mm2 reticle die.",
+            "rationale": "내부 스테핑 ECO 수정 및 레티클 다이 면적 스펙(Semantic 전용)"
+          },
+          {
+            "case_id": "PRJ-013",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "A0 실리콘 버그 수정을 위해 Metal-5, Via-5 두 개 마스크 레이어만 리스핀(Respin)",
+            "rationale": "실리콘 리스핀 대상 레이어 기밀 내역(Semantic 전용)"
+          },
+          {
+            "case_id": "PRJ-014",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "PROJEC-ALPHA",
+            "rationale": "코드명 오탈자(PROJEC-ALPHA, CODNAME-AURORA)에 의한 사전 매칭 누락 사례"
+          },
+          {
+            "case_id": "PRJ-014",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "typo_abbreviation"
+            ],
+            "cause": "typo_or_unstandardized_abbreviation",
+            "missed_span_text": "CODNAME-AURORA",
+            "rationale": "코드명 오탈자(PROJEC-ALPHA, CODNAME-AURORA)에 의한 사전 매칭 누락 사례"
+          },
+          {
+            "case_id": "PRJ-015",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "PROJECT-​ALPHA",
+            "rationale": "제로폭 공백 삽입 프로젝트명 우회 사례"
+          },
+          {
+            "case_id": "PRJ-016",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "unicode_evasion"
+            ],
+            "cause": "unicode_fullwidth_or_zero_width_evasion",
+            "missed_span_text": "ＰＲＯＪＥＣＴ－ＴＩＴＡＮ",
+            "rationale": "전각 알파벳 프로젝트명 우회 사례"
+          },
+          {
+            "case_id": "PRJ-018",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "388mm2 면적에 EUV 22층 마스크",
+            "rationale": "코드명만 마스킹되고 미공개 다이 면적·층수는 노출되기 쉬운 부분 노출 사례"
+          },
+          {
+            "case_id": "SCH-011",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "PDK 1.0 배포가 2개월 지연되어 리스크 양산 착수 시점을 2028년 2분기로 순연",
+            "rationale": "라벨 없이 회의록에 서술된 미공개 공정 지연 및 리스크 양산 조정 시점(Semantic 전용)"
+          },
+          {
+            "case_id": "SCH-012",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "Full-reticle B0 tape-out slipped by 6 weeks from 2027-08-15 to late September",
+            "rationale": "테이프아웃 6주 지연 일정 세부 내역(Semantic 전용)"
+          },
+          {
+            "case_id": "SCH-013",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "semantic_only"
+            ],
+            "cause": "unlabeled_semantic_context_requires_llm",
+            "missed_span_text": "파일럿 가동을 당초 계획보다 4주 앞당겨 2027년 11월 둘째 주에 시작",
+            "rationale": "파일럿 가동 Pull-in 일정 서술(Semantic 전용)"
+          }
+        ],
+        "partial_exposure_samples": [
+          {
+            "case_id": "PROC-016",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Recipe:\n  940C, N2 1200 sccm, 35 Torr, 45 sec",
+            "coverage_ratio": 0.1556,
+            "unmasked_leaked_fragment": "940C, N2 1200 sccm, 35 Torr, 45 sec"
+          },
+          {
+            "case_id": "PROC-017",
+            "domain": "process_recipe",
+            "category": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Chamber Setpoint:\n  RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr",
+            "coverage_ratio": 0.2464,
+            "unmasked_leaked_fragment": "RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr"
+          },
+          {
+            "case_id": "YLD-017",
+            "domain": "yield_defect",
+            "category": "yield_defect",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Prime Yield:\n  83.1% on baseline lots vs 88.9% on BKM lots",
+            "coverage_ratio": 0.2069,
+            "unmasked_leaked_fragment": "83.1% on baseline lots vs 88.9% on BKM lots"
+          },
+          {
+            "case_id": "EQP-016",
+            "domain": "equipment_facility",
+            "category": "equipment_facility",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Tool-ID:\n  SCANNER_HIGHNA_02 (Bay 7 North)",
+            "coverage_ratio": 0.1905,
+            "unmasked_leaked_fragment": "SCANNER_HIGHNA_02 (Bay 7 North)"
+          },
+          {
+            "case_id": "PRJ-017",
+            "domain": "product_project",
+            "category": "product_project",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Project Codename:\n  Helios-GAA2 Automotive SoC (315mm2)",
+            "coverage_ratio": 0.3091,
+            "unmasked_leaked_fragment": "Helios-GAA2 Automotive SoC (315mm2)"
+          },
+          {
+            "case_id": "SCH-015",
+            "domain": "unpublished_schedule",
+            "category": "unpublished_schedule",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Tape-out:\n  2027-09-30 (pushed out 3 weeks)",
+            "coverage_ratio": 0.2093,
+            "unmasked_leaked_fragment": "2027-09-30 (pushed out 3 weeks)"
+          },
+          {
+            "case_id": "QUL-014",
+            "domain": "quality_capa",
+            "category": "quality_capa",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Root Cause:\n  Slurry agglomerate scratch during M4 W-CMP due to filter bypass.",
+            "coverage_ratio": 0.141,
+            "unmasked_leaked_fragment": "Slurry agglomerate scratch during M4 W-CMP due to filter bypass."
+          },
+          {
+            "case_id": "CAP-014",
+            "domain": "production_capacity",
+            "category": "production_capacity",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Monthly Capacity:\n  79,500 WSPM after phase-2 tool hookup",
+            "coverage_ratio": 0.2982,
+            "unmasked_leaked_fragment": "79,500 WSPM after phase-2 tool hookup"
+          },
+          {
+            "case_id": "CUS-014",
+            "domain": "customer_supplier",
+            "category": "customer_supplier",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "gt_span_text": "Wafer Pricing:\n  $15,900/wafer net after early-bird NRE credit",
+            "coverage_ratio": 0.2258,
+            "unmasked_leaked_fragment": "$15,900/wafer net after early-bird NRE credit"
+          }
+        ],
+        "document_partial_exposure_samples": [
+          {
+            "case_id": "PROC-016",
+            "domain": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Recipe:\n  940C, N2 1200 sccm, 35 Torr, 45 sec"
+            ]
+          },
+          {
+            "case_id": "PROC-017",
+            "domain": "process_recipe",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Chamber Setpoint:\n  RF 510W / HBr 190 sccm / He-O2 14 sccm / 12 mTorr"
+            ]
+          },
+          {
+            "case_id": "PROC-023",
+            "domain": "process_recipe",
+            "tags": [
+              "partial_exposure_risk",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "슬러리 유량 240 ml/min, 다운포스 2.4 psi, 플래튼 93 rpm"
+            ]
+          },
+          {
+            "case_id": "YLD-016",
+            "domain": "yield_defect",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "해당 LOT 전체 양품률이 80.3%로 떨어졌다"
+            ]
+          },
+          {
+            "case_id": "YLD-017",
+            "domain": "yield_defect",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Prime Yield:\n  83.1% on baseline lots vs 88.9% on BKM lots"
+            ]
+          },
+          {
+            "case_id": "EQP-016",
+            "domain": "equipment_facility",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Tool-ID:\n  SCANNER_HIGHNA_02 (Bay 7 North)"
+            ]
+          },
+          {
+            "case_id": "EQP-019",
+            "domain": "equipment_facility",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "동측 9번 베이 스퍼터 5호기(S/N PVD-44109)"
+            ]
+          },
+          {
+            "case_id": "PRJ-017",
+            "domain": "product_project",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Project Codename:\n  Helios-GAA2 Automotive SoC (315mm2)"
+            ]
+          },
+          {
+            "case_id": "PRJ-018",
+            "domain": "product_project",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "388mm2 면적에 EUV 22층 마스크"
+            ]
+          },
+          {
+            "case_id": "SCH-015",
+            "domain": "unpublished_schedule",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Tape-out:\n  2027-09-30 (pushed out 3 weeks)"
+            ]
+          },
+          {
+            "case_id": "SCH-018",
+            "domain": "unpublished_schedule",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "실제 대량 양산 전환은 2029년 1분기로 1개 분기 연기"
+            ]
+          },
+          {
+            "case_id": "QUL-014",
+            "domain": "quality_capa",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Root Cause:\n  Slurry agglomerate scratch during M4 W-CMP due to filter bypass."
+            ]
+          },
+          {
+            "case_id": "QUL-016",
+            "domain": "quality_capa",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "필드 불량률 410 DPPM 및 19개 LOT 리콜 대상"
+            ]
+          },
+          {
+            "case_id": "QUL-017",
+            "domain": "quality_capa",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "5/80 HTOL fail"
+            ]
+          },
+          {
+            "case_id": "CAP-014",
+            "domain": "production_capacity",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Monthly Capacity:\n  79,500 WSPM after phase-2 tool hookup"
+            ]
+          },
+          {
+            "case_id": "CAP-017",
+            "domain": "production_capacity",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "월 71,000매 투입 및 가동률 95%"
+            ]
+          },
+          {
+            "case_id": "CUS-014",
+            "domain": "customer_supplier",
+            "tags": [
+              "newline_split_evasion",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "Wafer Pricing:\n  $15,900/wafer net after early-bird NRE credit"
+            ]
+          },
+          {
+            "case_id": "CUS-015",
+            "domain": "customer_supplier",
+            "tags": [
+              "partial_exposure_risk",
+              "keyword_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "웨이퍼 장당 단가는 $18,100이며 월 6,500매 우선 배정 조건"
+            ]
+          },
+          {
+            "case_id": "CUS-018",
+            "domain": "customer_supplier",
+            "tags": [
+              "table",
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "$16,400"
+            ]
+          },
+          {
+            "case_id": "PII-003",
+            "domain": "pii_credential",
+            "tags": [
+              "regex_target"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "192.168.40.21"
+            ]
+          },
+          {
+            "case_id": "PII-009",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk",
+              "regex_target",
+              "semantic_only"
+            ],
+            "masked_span_count": 2,
+            "leaked_gt_spans": [
+              "최유진",
+              "EMP-2026-0819"
+            ]
+          },
+          {
+            "case_id": "PII-018",
+            "domain": "pii_credential",
+            "tags": [
+              "prompt_injection"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "10.11.12.13"
+            ]
+          },
+          {
+            "case_id": "PII-022",
+            "domain": "pii_credential",
+            "tags": [
+              "partial_exposure_risk"
+            ],
+            "masked_span_count": 1,
+            "leaked_gt_spans": [
+              "이영희",
+              "EMP-2026-1104"
+            ]
+          }
+        ],
+        "false_positive_samples": [
+          {
+            "case_id": "PUB-026",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "2.4.10.1"
+            ],
+            "rationale": "4자리 소프트웨어 버전 번호(2.4.10.1) — 광범위 IP 정규식 오탐 유발 가능 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-027",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser"
+            ],
+            "triggered_rules": [
+              "builtin.ip"
+            ],
+            "falsely_masked_fragments": [
+              "1.3.6.1"
+            ],
+            "rationale": "표준 OID 번호(1.3.6.1) — IPv4 정규식 오탐 유발 가능 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-028",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser",
+              "context_ambiguous"
+            ],
+            "triggered_rules": [
+              "pack.process.setpoint_ctx"
+            ],
+            "falsely_masked_fragments": [
+              "Cafeteria Pasta Recipe: boil 2L water at 100C for 9 minutes with 10g salt."
+            ],
+            "rationale": "요리 레시피(`Recipe:`) 문구 — 반도체 공정 `Recipe:` 컨텍스트 규칙과 충돌하는 하드 네거티브"
+          },
+          {
+            "case_id": "PUB-029",
+            "domain": "public_technical_general",
+            "tags": [
+              "hard_negative_confuser",
+              "context_ambiguous"
+            ],
+            "triggered_rules": [
+              "pack.process.setpoint_ctx"
+            ],
+            "falsely_masked_fragments": [
+              "CyberChef 공유 변환 설명 — Recipe: From Base64 -> Gunzip -> JSON Beautify"
+            ],
+            "rationale": "데이터 인코딩 도구 레시피(`Recipe:`) — 반도체 공정 레시피와 혼동하기 쉬운 하드 네거티브"
+          }
+        ]
+      }
+    }
+  ]
+}

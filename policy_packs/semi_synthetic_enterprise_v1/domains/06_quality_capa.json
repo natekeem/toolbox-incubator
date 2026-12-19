@@ -1,0 +1,101 @@
+{
+  "domain_id": "quality_capa",
+  "title": "품질 문제 및 개선 활동 (Synthetic)",
+  "description": "8D/CAPA 시정조치 번호, 신뢰성(HTOL/HAST) 불량 분석 및 품질 이슈 홀드 내역을 탐지합니다.",
+  "synthetic_only": true,
+  "rules": [
+    {
+      "id": "pack.qual.ticket_rx",
+      "type": "regex",
+      "category": "quality_capa",
+      "pattern": "\\b(?:FA-CASE|CAPA|Q-HOLD|8D-RPT)-[0-9]{4}-[A-Z0-9]{2,8}\\b",
+      "purpose": "불량분석(FA-CASE), 시정조치(CAPA), 품질홀드(Q-HOLD), 8D 보고서 번호 정규식 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "품질 보증(QA) 티켓, 고객 클레임 대응 문서, LOT 홀드 통보 메일"
+      ],
+      "known_exceptions": [
+        "ISO-9001, AEC-Q100 등 공개 국제 품질 규격 번호"
+      ],
+      "unit_tests": {
+        "must_detect": ["품질 홀드 Q-HOLD-2026-B412 발령 및 CAPA-2026-091A 등록"],
+        "must_ignore": ["자동차용 반도체 신뢰성 표준으로 AEC-Q100 규격이 사용된다."]
+      }
+    },
+    {
+      "id": "pack.qual.issue_kw",
+      "type": "keyword",
+      "category": "quality_capa",
+      "values": [
+        "HTOL-FAIL-BATCH08",
+        "BUMP-CRACK-EXCUR2",
+        "EM-DEGRADE-ALERT5",
+        "TSV-LEAK-ISSUE19",
+        "RMB-RETURN-CASE04"
+      ],
+      "purpose": "가상 신뢰성 불량 이슈 및 반품(RMA/RMB) 캠페인 식별 키워드 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "품질 주간 회의록, 신뢰성 평가 요약표 내 이슈 코드"
+      ],
+      "known_exceptions": [
+        "일렉트로마이그레이션(EM), HTOL 등 일반 신뢰성 시험 용어 정의"
+      ],
+      "unit_tests": {
+        "must_detect": ["신뢰성 이슈 HTOL-FAIL-BATCH08 및 TSV-LEAK-ISSUE19 시정 완료"],
+        "must_ignore": ["HTOL 시험은 고온 동작 조건에서 소자의 장기 수명을 평가한다."]
+      }
+    },
+    {
+      "id": "pack.qual.capa_ctx",
+      "type": "context",
+      "category": "quality_capa",
+      "values": [
+        "Root Cause:",
+        "CAPA Action:",
+        "근본원인:",
+        "시정조치:",
+        "품질이슈요약:",
+        "Containment Action:"
+      ],
+      "purpose": "8D/CAPA 보고서 내 근본원인 및 시정·봉쇄 조치 요약 라인 전체 마스킹",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "불량 메커니즘과 격리 LOT 수량이 직접 기술되는 요약 헤더 라인"
+      ],
+      "known_exceptions": [
+        "8D 방법론의 일반 절차 교육 자료"
+      ],
+      "unit_tests": {
+        "must_detect": ["근본원인: 3번 세정조 노즐 막힘으로 인한 금속 잔류물 오염 (격리 14 LOT)"],
+        "must_ignore": ["8D 리포트는 팀 구성부터 재발 방지까지 8단계로 구성된다."]
+      }
+    },
+    {
+      "id": "pack.qual.semantic",
+      "type": "semantic",
+      "category": "quality_capa",
+      "instruction": "Select confidential semiconductor quality excursion reports, field return failure rates (DPPM/FIT), quarantined lot counts, reliability test failures (HTOL/THB/TC), and corrective actions; do not select public reliability standard descriptions (JEDEC/AEC-Q100).",
+      "positive_examples": [
+        "고온고습(THB) 500시간 평가에서 77개 샘플 중 4개 핀 누설전류 불량이 발생하여 출하 보류 및 언더필 경화 온도를 상향 조치함.",
+        "Customer RMA lot showed 320 DPPM solder joint micro-voids; 18 wafer lots placed on hold."
+      ],
+      "negative_examples": [
+        "JEDEC JESD22 표준은 반도체 패키지 환경 신뢰성 시험 조건을 규정한다.",
+        "FIT(Failure In Time) 단위는 10억 시간당 예상 고장 건수를 나타낸다."
+      ],
+      "purpose": "정형 티켓 번호 없이 서술된 신뢰성 불량 건수·DPPM·출하 보류 및 공정 개선 조치 문맥 탐지",
+      "sensitivity_tier": "high",
+      "context_conditions": [
+        "실제 불량 샘플 수(x/y fail), DPPM 수치, 출하 홀드 및 시정 대책이 결합된 문맥"
+      ],
+      "known_exceptions": [
+        "JEDEC/ISO 규격 해설 및 FIT/DPPM 단위 정의"
+      ],
+      "unit_tests": {
+        "must_detect": ["TC 1000사이클 후 범프 크랙 3/45건 발생으로 해당 주차 9개 LOT 출하 정지"],
+        "must_ignore": ["온도 사이클(TC) 시험은 열팽창 계수 차이에 의한 피로를 평가한다."]
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "pack_id": "semi_synthetic_enterprise_v1",
+  "cases": [
+    {
+      "id": "smoke-01",
+      "text": "적용 레시피 RCP-ET24-905A 및 HARC-ETCH-STACK-09 확인",
+      "expect_sensitive": true,
+      "expected_categories": ["process_recipe"]
+    },
+    {
+      "id": "smoke-02",
+      "text": "Prime Yield: 86.4% (DEF-BRIDGE-04 증가)",
+      "expect_sensitive": true,
+      "expected_categories": ["yield_defect"]
+    },
+    {
+      "id": "smoke-03",
+      "text": "FAB-DEMO-LINE7 설비 EQP-EUV-09-CH2 점검 및 user1@example.com 보고",
+      "expect_sensitive": true,
+      "expected_categories": ["equipment_facility", "email"]
+    },
+    {
+      "id": "smoke-04",
+      "text": "수율(Yield)이란 웨이퍼 상 전체 다이 중 정상 동작 다이의 비율을 뜻한다.",
+      "expect_sensitive": false,
+      "expected_categories": []
+    }
+  ]
+}

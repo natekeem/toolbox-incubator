@@ -115,9 +115,25 @@ class SemanticCompletionHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path.rstrip("/") in ("/health", "/v1/health"):
-            body = json.dumps({"status": "ok"}).encode("utf-8")
+            body = json.dumps({"status": "ok", "provider_kind": "deterministic_test_stub"}).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("X-Semantic-Provider-Kind", "deterministic-test-stub")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.rstrip("/") in ("/models", "/v1/models"):
+            body = json.dumps(
+                {
+                    "object": "list",
+                    "provider_kind": "deterministic_test_stub",
+                    "data": [{"id": "local-semantic-test-stub", "object": "model"}],
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("X-Semantic-Provider-Kind", "deterministic-test-stub")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -154,6 +170,7 @@ class SemanticCompletionHandler(BaseHTTPRequestHandler):
             out = json.dumps(resp_payload, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("X-Semantic-Provider-Kind", "deterministic-test-stub")
             self.send_header("Content-Length", str(len(out)))
             self.end_headers()
             self.wfile.write(out)
