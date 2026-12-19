@@ -102,7 +102,8 @@ def test_feedback_consent_and_expiry(client, monkeypatch):
     marker = "private-synthetic@example.test"
     fields = {"feedback_type":"false_negative", "category":"email", "ephemeral_token":marker,
               "minimized_context":{"prefix_label":marker,"column_header":marker}, "auto_generate_candidate":False,
-              "generalized_shape":marker}
+              "generalized_shape":marker, "related_rule_id":marker,
+              "policy_version":marker, "detector_engine":marker}
     for consent in (False, True):
         response = client.post("/api/masking-policies/learning/feedback", json={**fields, "explicit_consent":consent})
         assert response.status_code == 201
@@ -113,6 +114,10 @@ def test_feedback_consent_and_expiry(client, monkeypatch):
             assert row["encrypted_example_blob"].startswith("aesgcm1:")
         else:
             assert row["encrypted_example_blob"] is None
+    proposal = client.post("/api/masking-policies/learning/feedback", json={
+        **fields, "proposed_rule": {"id": "fixture", "type": "keyword", "values": [marker]},
+    })
+    assert proposal.status_code == 422
     purge_expired_examples("2099-01-01T00:00:00Z")
     assert execute_query("SELECT encrypted_example_blob FROM toolbox_masking_feedback WHERE id = ?",
                          (payload["id"],))[0]["encrypted_example_blob"] is None

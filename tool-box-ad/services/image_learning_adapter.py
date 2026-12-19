@@ -25,11 +25,10 @@ def record_image_feedback(user, event, claims):
         "feedback_type": EVENTS[event["event"]],
         "category": event["category"] if event.get("category") in CATEGORIES else "custom_sensitive",
         "policy_id": event.get("policy_id") or "",
-        "policy_version": claims["version"],
         "detector_engine": "image-layout",
         "minimized_context": {"grid_cell": event["grid_cell"]} if event.get("grid_cell") is not None else {},
         "scope": "personal",
         "generalized_shape": pattern if proposal else "",
         "auto_generate_candidate": proposal,
         "explicit_consent": False,
-    }, user)
+    }, user, policy_digest=claims["version"])

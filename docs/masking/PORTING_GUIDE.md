@@ -18,9 +18,9 @@
 
 ```powershell
 npm.cmd run build --prefix tool-box
-$env:TOOLBOX_PORT = '8301'
-$env:MASKING_PORT = '8302'
-$env:PAIRDROP_PORT = '3301'
+$env:TOOLBOX_PORT = '8331'
+$env:MASKING_PORT = '8332'
+$env:PAIRDROP_PORT = '3331'
 $env:TOOLBOX_ENV = 'development'
 $env:MASKING_WARMUP = '1'
 $env:TOOLBOX_SQLITE_PATH = Join-Path (Get-Location) '.local-runtime/phase3c/rc-local.sqlite'
@@ -48,6 +48,7 @@ ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev
 - 서버 발급 시 전용 Ed25519 개인 키를 `MASKING_BUNDLE_SIGNING_KEY`로 로드한다. Agent에 공개 키를 `MASKING_BUNDLE_VERIFY_KEY_FILE`로, 발급자와 허용 사용자를 `MASKING_BUNDLE_ISSUER`, `MASKING_BUNDLE_SUBJECT`로 배포한다. 기본 발급자 식별자는 `toolbox`다. 키 환경값은 32바이트 원시 키의 URL-safe Base64 표현이다.
 - 오프라인 Text 실행에는 현재 승인 정책의 `approval.policy_sha256`을 별도로 관리하는 `MASKING_BUNDLE_POLICY_SHA256` 설정으로 배포한다. 승인·롤백 후 Agent 핀과 번들을 함께 갱신한다. 폐쇄망 Agent는 마지막으로 배포된 핀과 만료 시각을 기준으로 판정한다. Image Agent는 동일 번들과 인증 사용자 및 현재 서버 스냅샷을 대조한다.
 - 서명 키, 토큰화 키 `MASKING_HMAC_SECRET`, 피드백 암호화 키 `MASKING_FEEDBACK_KEY`, 검토 키 `MASKING_REVIEW_SECRET`을 별도로 관리한다. 동의 예제는 AES-GCM 전용 키로 암호화한다. 만료·사용자 삭제 후에는 운영 백업과 감사 로그의 보존 정책도 적용한다. 이전 버전 피드백 필드와 후보 이력은 운영 이식 전 별도 검토가 필요하다.
+- 학습 피드백에서는 카탈로그 범주, 규칙 식별자, 서버 정책 버전과 추상 패턴만 저장한다. 직접 입력한 규칙의 리터럴·정규식은 규칙 만들기 화면에서 검토하고 저장한다.
 - 키 교체 시 신규 번들 발급을 잠시 중지하고 검증 공개 키를 배포한 뒤 신규 개인 키로 발급을 재개한다. 현재 Agent는 공개 키 하나를 신뢰한다. 기존 번들은 다시 발급하고, 키 유출 시 만료 전에도 구 공개 키를 신뢰 목록에서 제거한다.
 - CLI 배치 흐름은 Text의 `inspect → plan → execute --reviewed → verify`, Image의 `--plan → 검토 ID 또는 검토 Manifest → --reviewed/--reviews → --verify`다. 대상 파일과 기존 결과는 별도 경로에 둔다. JSON 배열은 레코드 단위, JSONL은 행 단위로 처리한다. 단일 JSON 값에는 메모리 상한이 적용된다. XLSX, PDF, DOCX는 이 런타임에서 차단한다.
 

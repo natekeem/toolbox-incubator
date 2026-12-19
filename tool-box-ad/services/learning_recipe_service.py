@@ -28,8 +28,10 @@ from fastapi import HTTPException
 
 from core.db import execute_insert, execute_query, execute_update, utc_now_iso
 from services.masking_core.compiler import _compile_rule_v2_to_v1_dict, detect_policy_conflicts
-from services.masking_core.recognizers.pii_recognizers import MANDATORY_PII_RULE_IDS
+from services.masking_core.operators import KOREAN_CATEGORY_LABELS
+from services.masking_core.recognizers.pii_recognizers import DEFAULT_PII_CATALOG, MANDATORY_PII_RULE_IDS
 from services.masking_core.types import RuleSpecV2
+from services.preset_catalog import ATOMIC_SHARED_RULES
 from services.rule_builder_service import (
     generalize_token_shape,
     induce_deterministic_regex,
@@ -45,6 +47,13 @@ VALID_FEEDBACK_TYPES = {
     "user_rule_proposal",
     "llm_rule_proposal",
 }
+FEEDBACK_CATEGORIES = (
+    {"custom_sensitive", "qr_code", "barcode"} | set(KOREAN_CATEGORY_LABELS)
+    | {item["category"] for item in DEFAULT_PII_CATALOG}
+    | {rule.category for rule in ATOMIC_SHARED_RULES.values()}
+)
+FEEDBACK_RULE_IDS = set(ATOMIC_SHARED_RULES) | {item["id"] for item in DEFAULT_PII_CATALOG}
+FEEDBACK_ENGINES = {"fast", "balanced", "ai_precision", "image-layout"}
 
 
 def _encrypt_minimized_example(plaintext: str) -> str:
@@ -115,20 +124,29 @@ def _shape_similarity(a: str, b: str) -> float:
 # 1. Adaptive Learning: Feedback, Candidate Generation, Approval & Rollback
 # ============================================================================
 
-def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str, Any]:
+def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str], *, policy_digest: str = "") -> Dict[str, Any]:
     from services import masking_policy_service
 
     masking_policy_service.ensure_masking_policy_schema()
 
     fb_type = str(raw_body.get("feedback_type") or "").strip()
     if fb_type not in VALID_FEEDBACK_TYPES:
-        raise HTTPException(status_code=400, detail=f"유효하지 않은 피드백 유형입니다: '{fb_type}'")
+        raise HTTPException(status_code=400, detail="유효하지 않은 피드백 유형입니다.")
+    if raw_body.get("proposed_rule"):
+        raise HTTPException(422, "직접 작성한 규칙은 정책 관리의 규칙 만들기를 사용해 주세요.")
 
-    category = str(raw_body.get("category") or "custom_sensitive").strip()[:80]
-    related_rule_id = str(raw_body.get("related_rule_id") or "").strip()[:80]
+    category = str(raw_body.get("category") or "").strip()
+    if category not in FEEDBACK_CATEGORIES:
+        category = "custom_sensitive"
+    related_rule_id = str(raw_body.get("related_rule_id") or "").strip()
+    if related_rule_id not in FEEDBACK_RULE_IDS:
+        related_rule_id = ""
     policy_id = str(raw_body.get("policy_id") or "").strip()[:64]
-    policy_version = str(raw_body.get("policy_version") or "2.0.0").strip()[:40]
-    detector_engine = str(raw_body.get("detector_engine") or "balanced").strip()[:40]
+    target = masking_policy_service.get_user_policy(policy_id, user) if policy_id else None
+    policy_version = policy_digest[:40] or (str(target["version"]) if target else "2.0.0")
+    detector_engine = str(raw_body.get("detector_engine") or "").strip()
+    if detector_engine not in FEEDBACK_ENGINES:
+        detector_engine = "balanced"
     scope = str(raw_body.get("scope") or "personal").strip()
     if scope not in ("personal", "global_proposal"):
         scope = "personal"
@@ -186,10 +204,8 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str,
             related_rule_id=related_rule_id,
             target_policy_id=policy_id,
             target_scope="corporate_mandatory" if (scope == "global_proposal" and user.get("role") == "admin") else "personal",
-            ephemeral_sample=ephemeral_sample,
             generalized_shape=generalized_shape,
             min_ctx=min_ctx,
-            proposed_rule_dict=raw_body.get("proposed_rule"),
             positive_examples=raw_body.get("positive_examples") or ([ephemeral_sample] if (ephemeral_sample and fb_type != "false_positive") else []),
             negative_examples=raw_body.get("negative_examples") or ([ephemeral_sample] if (ephemeral_sample and fb_type == "false_positive") else []),
         )
@@ -208,8 +224,8 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str,
         (
             fb_id,
             user["id"],
-            user.get("name", user["id"]),
-            user.get("dept", ""),
+            user["id"],
+            "",
             scope,
             fb_type,
             category,
@@ -280,22 +296,15 @@ def _create_candidate_from_feedback(
     related_rule_id: str,
     target_policy_id: str,
     target_scope: str,
-    ephemeral_sample: str,
     generalized_shape: str,
     min_ctx: Dict[str, Any],
-    proposed_rule_dict: Optional[Dict[str, Any]],
     positive_examples: Sequence[str],
     negative_examples: Sequence[str],
 ) -> Optional[Dict[str, Any]]:
     short_id = uuid.uuid4().hex[:6]
     origin = "llm_assisted" if fb_type == "llm_rule_proposal" else "feedback_generalization"
 
-    if isinstance(proposed_rule_dict, dict) and proposed_rule_dict.get("type"):
-        r_dict = dict(proposed_rule_dict)
-        r_dict.setdefault("id", f"learn.{category}.{short_id}")
-        r_dict.setdefault("category", category)
-        rule_v2 = RuleSpecV2.from_dict(r_dict)
-    elif fb_type == "false_positive":
+    if fb_type == "false_positive":
         # Block any attempt to weaken mandatory PII rules
         if related_rule_id in MANDATORY_PII_RULE_IDS:
             return None
@@ -331,7 +340,7 @@ def _create_candidate_from_feedback(
         else:
             return None
 
-    # Never store raw positive/negative examples inside persisted `rule_v2_json` unless user explicitly put them in `proposed_rule`
+    # The rule comes from structural feedback. Sample values stay in candidate testing.
     persisted_rule = RuleSpecV2(
         **{
             **rule_v2.to_v2_dict(),
