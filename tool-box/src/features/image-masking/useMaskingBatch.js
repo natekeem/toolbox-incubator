@@ -85,6 +85,7 @@ export function useMaskingBatch(policyIds, settings, track) {
   const runVersion = useRef(null);
   const generation = useRef(0);
   const uploading = useRef(false);
+  const configKey = JSON.stringify([policyIds, settings]);
   const update = fn => {
     local.current = fn(local.current);
     setItems(local.current);
@@ -164,27 +165,28 @@ export function useMaskingBatch(policyIds, settings, track) {
     if (!local.current.length) runVersion.current = null;
   }
 
-  async function run(ids = null) {
+  async function run(ids = null, { rerun = false, keepManual = true } = {}) {
     if (active.current || !policyIds.length) return;
-    const queue = local.current.filter(item => ['ready', 'failed', 'cancelled'].includes(item.status) && (!ids || ids.includes(item.id)));
+    const queue = local.current.filter(item => (rerun || ['ready', 'failed', 'cancelled'].includes(item.status)) && (!ids || ids.includes(item.id)));
     if (!queue.length) return;
     const job = new AbortController();
     active.current = job;
+    runVersion.current = null;
     setBusy(true);
     setError('');
     const waiting = new Set(queue.map(item => item.id));
     update(list => list.map(item => waiting.has(item.id) ? { ...item, status: 'queued' } : item));
     for (const item of queue) {
       if (job.signal.aborted) return;
-      patch(item.id, current => ({ ...current, status: 'uploading', error: '' }));
+      patch(item.id, current => ({ ...current, status: 'uploading', reviewed: false, error: '' }));
       try {
         const result = await detectFile(item, policyIds, settings, runVersion.current, job.signal, status => {
           if (!job.signal.aborted) patch(item.id, current => ({ ...current, status }));
         });
         if (job.signal.aborted) return;
         runVersion.current = result.policy_version;
-        patch(item.id, current => ({ ...current, ...fresh, status: 'done', result,
-          regions: result.regions, required: result.regions.filter(region => region.mandatory) }));
+        patch(item.id, current => ({ ...current, ...fresh, status: 'done', result, configKey,
+          regions: [...result.regions, ...(keepManual ? current.regions.filter(region => !region.sources?.length) : [])], required: result.regions.filter(region => region.mandatory) }));
         track();
       } catch (error) {
         if (job.signal.aborted) return;
@@ -194,6 +196,6 @@ export function useMaskingBatch(policyIds, settings, track) {
     if (active.current === job) { active.current = null; setBusy(false); }
   }
 
-  return { items, item: items.find(i => i.id === activeId), setActive, caps, busy, adding, error, setError,
+  return { items, configKey, patchReviews: () => update(list => list.map(item => ({ ...item, reviewed: false }))), item: items.find(i => i.id === activeId), setActive, caps, busy, adding, error, setError,
     add, remove, clear, run, cancel, resetResults, patch };
 }

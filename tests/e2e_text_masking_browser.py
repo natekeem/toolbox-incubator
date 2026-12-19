@@ -134,11 +134,11 @@ def main() -> int:
                 page.get_by_role("button", name="User 1").click()
                 page.wait_for_url(f"{base_url}/")
 
-                page.get_by_role("heading", name="AI Text Masking").wait_for(state="visible", timeout=5000)
+                page.get_by_role("heading", name="Security Masking").wait_for(state="visible", timeout=5000)
                 snap("01_toolbox_home_phase3.png")
 
-                page.locator("header nav").get_by_role("link", name="AI Text Masking").click()
-                page.wait_for_url(f"{base_url}/tools/text-masking")
+                page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="Security Masking").click()
+                page.wait_for_url(f"{base_url}/tools/security-masking")
                 shell = page.get_by_test_id("text-masking-shell")
                 shell.wait_for(state="visible", timeout=5000)
 
@@ -182,6 +182,7 @@ def main() -> int:
                 input_ta.fill(synthetic_doc)
 
                 # Run masking with Category Label operator first
+                page.locator(".tm-result-settings summary").click()
                 page.get_by_test_id("operator-btn-category_label").click()
                 page.get_by_test_id("run-text-masking-btn").click()
 

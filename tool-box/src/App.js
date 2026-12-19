@@ -8,8 +8,7 @@ import PdfWrite from './features/pdf-write/PdfWrite';
 import CyberChef from './features/cyberchef/CyberChef';
 import RecipeRunner from './features/cyberchef/RecipeRunner';
 import FloatingDrop from './features/floating-drop/FloatingDrop';
-import ImageMasking from './features/image-masking/ImageMasking';
-import TextMasking from './features/text-masking/TextMasking';
+import SecurityMasking from './features/masking-policy/SecurityMasking';
 
 export default function App() {
   return (
@@ -18,7 +17,11 @@ export default function App() {
         <div className="tb-app-shell">
           <ToolBoxHeader />
           <Routes>
-            <Route path="/tools/image-masking" element={<ProtectedRoute><ImageMasking /></ProtectedRoute>} />
+            <Route element={<ProtectedRoute><SecurityMasking /></ProtectedRoute>}>
+              <Route path="/tools/security-masking" element={null} />
+              <Route path="/tools/text-masking" element={null} />
+              <Route path="/tools/image-masking" element={null} />
+            </Route>
             <Route path="/login" element={<LoginPage />} />
             <Route
               path="/"
@@ -57,14 +60,6 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <FloatingDrop />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/tools/text-masking"
-              element={
-                <ProtectedRoute>
-                  <TextMasking />
                 </ProtectedRoute>
               }
             />

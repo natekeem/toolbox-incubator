@@ -93,7 +93,7 @@ def main():
         try:
             page.goto(BASE + "/login")
             page.get_by_role("button", name="User 1", exact=False).click()
-            page.locator("nav").get_by_role("link", name="AI Text Masking", exact=False).click()
+            page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="Security Masking").click()
             page.get_by_test_id("tab-policies").click()
             page.get_by_test_id("pm-new-policy-btn").click()
             page.get_by_test_id("pm-title-input").fill("Phase 3C synthetic personal " + uuid4().hex[:6])
@@ -121,7 +121,7 @@ def main():
             page.get_by_test_id("confirm-save-recipe-btn").click()
             expect(page.get_by_test_id("save-recipe-modal")).not_to_be_visible()
 
-            page.locator("nav").get_by_role("link", name="AI Image Masking", exact=False).click()
+            page.get_by_test_id("tab-image").click()
             required_checkbox = page.locator(f'.im-policy input[value="{approved}"]')
             expect(required_checkbox).to_be_checked()
             expect(required_checkbox).to_be_disabled()

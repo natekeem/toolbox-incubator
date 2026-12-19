@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import PolicyManagerView from '../masking-policy/PolicyManagerView';
+import PolicyDetails from '../masking-policy/PolicyDetails';
 import RuleBuilderModal from '../masking-policy/RuleBuilderModal';
 import LearningManagerView from './LearningManagerView';
 import TabularMaskingPane from './TabularMaskingPane';
@@ -26,10 +27,13 @@ import {
 import './TextMasking.css';
 
 const TOOL_ID = 'text-masking';
+function detectionFingerprint({ operator, custom_char, custom_label, date_granularity, category_operators, ...analysis }) {
+  return JSON.stringify(analysis);
+}
 const DEFAULT_MAX_CHARS = 1000000;
 const UNSUPPORTED_EXT_RE = /\.(xlsx|xls|pdf|docx|doc|pptx|hwp|hwpx)$/i;
 
-export default function TextMasking() {
+export default function TextMasking({ activeTab, setActiveTab }) {
   const { trackToolRun } = useToolEvent(TOOL_ID);
   const { user } = useAuth();
   const currentUserId = user?.id || '';
@@ -40,10 +44,6 @@ export default function TextMasking() {
   const syncLockRef = useRef(false);
 
   // Top-level navigation tabs: 'workspace' | 'policies' | 'learning'
-  const [activeTab, setActiveTab] = useState(() => {
-    const tab = new URLSearchParams(window.location.search).get('tab');
-    return ['policies', 'learning'].includes(tab) ? tab : 'workspace';
-  });
   const [guideOpen, setGuideOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -111,10 +111,47 @@ export default function TextMasking() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [detectionSearch, setDetectionSearch] = useState('');
   const [focusedDetId, setFocusedDetId] = useState('');
+  const popoverRef = useRef(null);
+  const [syncScroll, setSyncScroll] = useState(true);
+  const [wrapLines, setWrapLines] = useState(true);
+
+  useEffect(() => { setFocusedDetId(''); }, [activeTab, inputText]);
+  useEffect(() => {
+    if (focusedDetId && !detections.some(hit => hit.id === focusedDetId)) setFocusedDetId('');
+  }, [detections, focusedDetId]);
+  useEffect(() => {
+    if (!focusedDetId) return;
+    const popover = popoverRef.current;
+    function position() {
+      if (!popover) return;
+      const anchor = popover.parentElement.getBoundingClientRect();
+      const edge = window.innerWidth - popover.offsetWidth - 8;
+      popover.style.left = Math.max(8, Math.min(anchor.left, edge)) + 'px';
+      popover.style.top = (anchor.bottom + popover.offsetHeight + 8 < window.innerHeight
+        ? anchor.bottom + 4 : Math.max(8, anchor.top - popover.offsetHeight - 4)) + 'px';
+    }
+    position();
+    const dismiss = event => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !event.target.closest('.tm-hit-wrap')) {
+        setFocusedDetId('');
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', dismiss);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', dismiss);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [focusedDetId]);
   const [manualPhrase, setManualPhrase] = useState('');
   const [manualCategory, setManualCategory] = useState('manual_redaction');
   const [humanReviewed, setHumanReviewed] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [operatorPreview, setOperatorPreview] = useState(null);
 
   // Undo / Redo history stack (`[{ detections, activeIds, directEditedText }]`)
   const [historyStack, setHistoryStack] = useState([]);
@@ -143,7 +180,9 @@ export default function TextMasking() {
   };
   const currentAnalysis = apiResult?.tableResult ? tableAnalysis : textAnalysis;
   const isStaleSinceRun = Boolean(apiResult && (analyzedText !== inputText
-    || (apiResult.analysis && JSON.stringify(currentAnalysis) !== JSON.stringify(apiResult.analysis))));
+    || (apiResult.analysis && (apiResult.tableResult
+      ? JSON.stringify(currentAnalysis) !== JSON.stringify(apiResult.analysis)
+      : detectionFingerprint(currentAnalysis) !== detectionFingerprint(apiResult.analysis)))));
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -249,12 +288,12 @@ export default function TextMasking() {
 
   // Synchronized scroll between Center Original pane & Right Result pane (proportional ratio handles length diffs)
   const handleSyncScroll = (sourceEl, targetEl) => {
-    if (syncLockRef.current || !sourceEl || !targetEl) return;
+    if (!syncScroll || syncLockRef.current || !sourceEl || !targetEl) return;
     const maxSrc = sourceEl.scrollHeight - sourceEl.clientHeight;
     const maxTgt = targetEl.scrollHeight - targetEl.clientHeight;
-    if (maxSrc <= 0 || maxTgt <= 0) return;
     syncLockRef.current = true;
-    const ratio = sourceEl.scrollTop / maxSrc;
+    const ratio = maxSrc > 0 ? sourceEl.scrollTop / maxSrc : 0;
+    targetEl.scrollLeft = sourceEl.scrollLeft;
     targetEl.scrollTop = Math.round(ratio * maxTgt);
     requestAnimationFrame(() => {
       syncLockRef.current = false;
@@ -489,6 +528,7 @@ export default function TextMasking() {
       setCenterViewMode('table');
     }
     showToast(`Recipe '${rec.title}' 설정을 작업 화면에 적용했습니다.`);
+    setActiveTab('workspace');
   };
 
   const handleSaveRecipe = async () => {
@@ -522,22 +562,54 @@ export default function TextMasking() {
   };
 
   // Recompute masked output string from active spans (unless user edited output text directly)
+  const renderOptions = useMemo(() => ({
+    operator, custom_char: customChar, custom_label: customLabel,
+    date_granularity: dateGranularity, category_operators: categoryOperators,
+  }), [operator, customChar, customLabel, dateGranularity, categoryOperators]);
+  const renderKey = JSON.stringify(renderOptions);
+  const operatorsChanged = apiResult?.analysis && !apiResult.tableResult &&
+    Object.keys(renderOptions).some(name => JSON.stringify(renderOptions[name]) !== JSON.stringify(apiResult.analysis[name]));
+  const needsTransform = Boolean(operatorsChanged && apiResult?.review_receipt && detections.some(hit => !hit.mandatory));
+  const transformReady = !needsTransform || (operatorPreview?.analysis === apiResult && operatorPreview?.spans === detections &&
+    operatorPreview?.key === renderKey);
+  useEffect(() => {
+    if (!needsTransform) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const spans = detections.filter(hit => !hit.mandatory).map(({ id, category, utf16_start, utf16_end }) =>
+          ({ id, category, utf16_start, utf16_end }));
+        const values = await textMaskingApi.transformText({
+          analysis: apiResult.analysis, review_receipt: apiResult.review_receipt, spans, ...renderOptions,
+        });
+        if (current) setOperatorPreview({ analysis: apiResult, spans: detections, key: renderKey, values });
+      } catch (error) {
+        if (current) setRunError(error.message || '변환 결과를 갱신할 수 없습니다.');
+      }
+    }, 180);
+    return () => { current = false; clearTimeout(timer); };
+  }, [needsTransform, apiResult, detections, renderKey, renderOptions]);
+  const displayedDetections = useMemo(() => {
+    if (!needsTransform || !transformReady) return detections;
+    return detections.map(hit => Object.hasOwn(operatorPreview.values, hit.id) ?
+      { ...hit, replacement: operatorPreview.values[hit.id], applied_operator: undefined } : hit);
+  }, [needsTransform, transformReady, detections, operatorPreview]);
   const maskingEdits = useMemo(() => (
-    collectMaskingEdits(analyzedText, detections, activeIdSet, operator, {
+    collectMaskingEdits(analyzedText, displayedDetections, activeIdSet, operator, {
       customChar,
       customLabel,
       categoryOperators,
     })
-  ), [analyzedText, detections, activeIdSet, operator, customChar, customLabel, categoryOperators]);
+  ), [analyzedText, displayedDetections, activeIdSet, operator, customChar, customLabel, categoryOperators]);
 
   const computedMaskedText = apiResult ? applyMaskingEdits(analyzedText, maskingEdits) : '';
   const finalMaskedOutput = directEditedText !== null ? directEditedText : computedMaskedText;
   const readOnlyResult = Boolean(apiResult?.tableResult || detections.some((d) => d.mandatory));
-  const canExport = Boolean(apiResult?.review_receipt && humanReviewed && finalMaskedOutput && !isStaleSinceRun);
+  const canExport = Boolean(apiResult?.review_receipt && humanReviewed && transformReady && finalMaskedOutput && !isStaleSinceRun);
 
   const highlightFragments = useMemo(
-    () => buildHighlightFragments(analyzedText, detections, activeIdSet),
-    [analyzedText, detections, activeIdSet]
+    () => buildHighlightFragments(analyzedText, displayedDetections, activeIdSet),
+    [analyzedText, displayedDetections, activeIdSet]
   );
 
   // Category counts & restricted mandatory categories (where partial_mask is prohibited)
@@ -630,37 +702,8 @@ export default function TextMasking() {
     <ToolLayout toolId={TOOL_ID} superWide>
       <div className="tm-shell" data-testid="text-masking-shell">
         {/* Top Navigation Subbar */}
-        <header className="tm-topbar">
-          <div className="tm-topbar-left">
-            <h1 className="tm-app-title">AI Text Masking</h1>
-            <nav className="tm-main-tabs" aria-label="Text Masking 주요 메뉴">
-              <button
-                type="button"
-                data-testid="tab-workspace"
-                className={`tm-main-tab ${activeTab === 'workspace' ? 'active' : ''}`}
-                onClick={() => setActiveTab('workspace')}
-              >
-                마스킹 작업
-              </button>
-              <button
-                type="button"
-                data-testid="tab-policies"
-                className={`tm-main-tab ${activeTab === 'policies' ? 'active' : ''}`}
-                onClick={() => setActiveTab('policies')}
-              >
-                정책 관리
-              </button>
-              <button
-                type="button"
-                data-testid="tab-learning"
-                className={`tm-main-tab ${activeTab === 'learning' ? 'active' : ''}`}
-                onClick={() => setActiveTab('learning')}
-              >
-                학습 및 개선
-              </button>
-            </nav>
-          </div>
-
+        <header className="tm-topbar" hidden={!["workspace", "recipes"].includes(activeTab)}>
+          <strong>{activeTab === "recipes" ? "마스킹 레시피" : "텍스트 작업"}</strong>
           <div className="tm-topbar-right">
             <select
               aria-label="Masking Recipe 불러오기"
@@ -711,7 +754,7 @@ export default function TextMasking() {
         )}
 
         {/* TAB 1: WORKSPACE (Collapsible Left Policy Panel + Center Original + Right Direct Result Editor) */}
-        {activeTab === 'workspace' && (
+        <div hidden={activeTab !== "workspace"}>
           <div className={`tm-workspace ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
             {/* Left Collapsible Sidebar */}
             <aside className="tm-sidebar" aria-label="정책 및 실행 설정">
@@ -738,6 +781,28 @@ export default function TextMasking() {
                     value={policySearch}
                     onChange={(e) => setPolicySearch(e.target.value)}
                   />
+                  <div className="tm-row-between">
+                    <button type="button" className="tm-text-btn" onClick={() => {
+                      const saved = [...new Set([...selectedPolicyIds, ...visibleSavedPolicies.map(policy => policy.id)])];
+                      if (saved.length > 30) {
+                        setRunError('개인 정책은 최대 30개까지 선택할 수 있습니다.');
+                        return;
+                      }
+                      setSelectedPolicyIds(saved);
+                      setSelectedPresetIds([...new Set([...selectedPresetIds,
+                        ...businessPresets.map(policy => policy.id), ...semiPresets.map(policy => policy.id)])]);
+                      setIncludeUserDefaults(true);
+                      setEnableDefaultPii(true);
+                      setDisabledOptionalPii([]);
+                    }}>전체 선택</button>
+                    <button type="button" className="tm-text-btn" onClick={() => {
+                      setSelectedPresetIds([]);
+                      setSelectedPolicyIds([]);
+                      setIncludeUserDefaults(false);
+                      setEnableDefaultPii(false);
+                    }}>전체 해제</button>
+                    <span>{selectedPresetIds.length + selectedPolicyIds.length}개 선택</span>
+                  </div>
 
                   {/* 1) Default PII */}
                   <div className="tm-side-section">
@@ -820,7 +885,7 @@ export default function TextMasking() {
                               )
                             }
                           />
-                          <span>{p.title}</span>
+                          <span>{p.title}</span><PolicyDetails policy={p} />
                         </label>
                       ))}
                     </div>
@@ -860,7 +925,7 @@ export default function TextMasking() {
                               )
                             }
                           />
-                          <span>{p.title}</span>
+                          <span>{p.title}</span><PolicyDetails policy={p} />
                         </label>
                       ))}
                     </div>
@@ -888,7 +953,7 @@ export default function TextMasking() {
                     </label>
                     {corporatePolicies.filter((c) => c.enabled).map((cp) => (
                       <div key={cp.id} className="tm-muted-sm">
-                        🔒 전사 필수: {cp.title}
+                        🔒 전사 필수: {cp.title} <PolicyDetails policy={cp} catalog={catalog} mandatory />
                       </div>
                     ))}
                     <div className="tm-side-checklist" data-testid="sidebar-saved-policies">
@@ -906,7 +971,7 @@ export default function TextMasking() {
                           />
                           <span>
                             {sp.title} (v{sp.version})
-                          </span>
+                          </span><PolicyDetails policy={sp} catalog={catalog} />
                         </label>
                       ))}
                     </div>
@@ -967,121 +1032,7 @@ export default function TextMasking() {
                     <div className="tm-muted-xs">필수 보호 규칙은 민감도와 무관하게 상시 적용됩니다.</div>
                   </div>
 
-                  {/* 7) Transformation Operators (Primary 3 upfront + Advanced Drawer) */}
-                  <div className="tm-side-section">
-                    <div className="tm-row-between">
-                      <strong>변환 방식</strong>
-                      <button
-                        type="button"
-                        className="tm-text-btn"
-                        data-testid="toggle-advanced-operator-btn"
-                        onClick={() => setAdvancedOpOpen((v) => !v)}
-                      >
-                        {advancedOpOpen ? '기본만' : '고급 설정'}
-                      </button>
-                    </div>
-                    <div className="tm-op-pills">
-                      {PRIMARY_OPERATORS.map((op) => (
-                        <button
-                          key={op.id}
-                          type="button"
-                          data-testid={`operator-btn-${op.id}`}
-                          className={`tm-op-pill ${operator === op.id ? 'active' : ''}`}
-                          onClick={() => {
-                            setOperator(op.id);
-                            setHumanReviewed(false);
-                          }}
-                        >
-                          {op.shortLabel}
-                        </button>
-                      ))}
-                    </div>
 
-                    {advancedOpOpen && (
-                      <div className="tm-advanced-op-box" data-testid="advanced-operator-box">
-                        <select
-                          aria-label="전체 변환 Operator 선택"
-                          data-testid="advanced-operator-select"
-                          className="tm-full-select"
-                          value={operator}
-                          onChange={(e) => setOperator(e.target.value)}
-                        >
-                          {ALL_OPERATORS.filter((o) => o.id !== 'column_drop').map((op) => (
-                            <option key={op.id} value={op.id}>
-                              {op.label}
-                            </option>
-                          ))}
-                        </select>
-
-                        {operator === 'custom_char' && (
-                          <input
-                            className="tm-search-input"
-                            maxLength={2}
-                            value={customChar}
-                            onChange={(e) => setCustomChar(e.target.value)}
-                            placeholder="치환 문자 (예: █, #)"
-                          />
-                        )}
-                        {operator === 'custom_label' && (
-                          <input
-                            className="tm-search-input"
-                            maxLength={32}
-                            value={customLabel}
-                            onChange={(e) => setCustomLabel(e.target.value)}
-                            placeholder="사용자 라벨 (예: 대외비)"
-                          />
-                        )}
-                        {operator === 'date_generalize' && (
-                          <select
-                            className="tm-full-select"
-                            value={dateGranularity}
-                            onChange={(e) => setDateGranularity(e.target.value)}
-                          >
-                            <option value="month">연-월 (YYYY-MM)</option>
-                            <option value="quarter">연-분기 (YYYY-Q1)</option>
-                            <option value="year">연도 (YYYY)</option>
-                            <option value="decade">10년 단위 (1990년대)</option>
-                          </select>
-                        )}
-
-                        {Object.keys(categoryStats.counts).length > 0 && (
-                          <div className="tm-cat-op-overrides">
-                            <div className="tm-muted-xs">카테고리별 개별 변환 지정:</div>
-                            {Object.keys(categoryStats.counts).map((cat) => {
-                              const forbidPartial = categoryStats.restricted.has(cat);
-                              return (
-                                <div key={cat} className="tm-cat-op-row">
-                                  <span>{CATEGORY_KO_NAMES[cat] || cat}</span>
-                                  <select
-                                    value={categoryOperators[cat] || ''}
-                                    onChange={(e) =>
-                                      setCategoryOperators((prev) => {
-                                        const next = { ...prev };
-                                        if (!e.target.value) delete next[cat];
-                                        else next[cat] = e.target.value;
-                                        return next;
-                                      })
-                                    }
-                                  >
-                                    <option value="">기본 따름</option>
-                                    {ALL_OPERATORS.filter(
-                                      (o) =>
-                                        o.id !== 'column_drop' &&
-                                        (!forbidPartial || o.id !== 'partial_mask')
-                                    ).map((op) => (
-                                      <option key={op.id} value={op.id}>
-                                        {op.shortLabel || op.label}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
                 </div>
               )}
 
@@ -1099,7 +1050,7 @@ export default function TextMasking() {
             </aside>
 
             {/* Center + Right Split Workspace */}
-            <div className="tm-split-panes">
+            <div className={'tm-split-panes' + (wrapLines ? '' : ' tm-no-wrap')}>
               {/* CENTER PANE: Original Editor / Table Mode */}
               <section className="tm-editor-pane" aria-label="원본 텍스트 편집기">
                 <div className="tm-pane-toolbar">
@@ -1284,6 +1235,7 @@ export default function TextMasking() {
                     ref={origScrollRef}
                     aria-label="마스킹할 원본 텍스트"
                     data-testid="text-masking-input"
+                    wrap={wrapLines ? 'soft' : 'off'}
                     className="tm-main-textarea"
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
@@ -1303,6 +1255,8 @@ export default function TextMasking() {
                 <div className="tm-pane-toolbar">
                   <div className="tm-badge-row">
                     <strong>마스킹 결과</strong>
+                    <label><input type="checkbox" checked={syncScroll} onChange={event => setSyncScroll(event.target.checked)} /> 스크롤 동기화</label>
+                    <label><input type="checkbox" checked={wrapLines} onChange={event => setWrapLines(event.target.checked)} /> 줄바꿈</label>
                     <div className="tm-pill-tabs compact">
                       <button
                         type="button"
@@ -1373,6 +1327,125 @@ export default function TextMasking() {
                   </div>
                 </div>
 
+                <details className="tm-result-settings">
+                  <summary>변환 방식 · {ALL_OPERATORS.find(item => item.id === operator)?.shortLabel}</summary>
+                  {/* 7) Transformation Operators (Primary 3 upfront + Advanced Drawer) */}
+                  <div className="tm-side-section">
+                    <div className="tm-row-between">
+                      <strong>변환 방식</strong>
+                      <button
+                        type="button"
+                        className="tm-text-btn"
+                        data-testid="toggle-advanced-operator-btn"
+                        onClick={() => setAdvancedOpOpen((v) => !v)}
+                      >
+                        {advancedOpOpen ? '기본만' : '고급 설정'}
+                      </button>
+                    </div>
+                    <div className="tm-op-pills">
+                      {PRIMARY_OPERATORS.map((op) => (
+                        <button
+                          key={op.id}
+                          type="button"
+                          data-testid={`operator-btn-${op.id}`}
+                          className={`tm-op-pill ${operator === op.id ? 'active' : ''}`}
+                          onClick={() => {
+                            setOperator(op.id);
+                            setHumanReviewed(false);
+                          }}
+                        >
+                          {op.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+
+                    {advancedOpOpen && (
+                      <div className="tm-advanced-op-box" data-testid="advanced-operator-box">
+                        <select
+                          aria-label="전체 변환 Operator 선택"
+                          data-testid="advanced-operator-select"
+                          className="tm-full-select"
+                          value={operator}
+                          onChange={(e) => setOperator(e.target.value)}
+                        >
+                          {ALL_OPERATORS.filter((o) => o.id !== 'column_drop').map((op) => (
+                            <option key={op.id} value={op.id}>
+                              {op.label}
+                            </option>
+                          ))}
+                        </select>
+
+                        {operator === 'custom_char' && (
+                          <input
+                            className="tm-search-input"
+                            maxLength={2}
+                            value={customChar}
+                            onChange={(e) => setCustomChar(e.target.value)}
+                            placeholder="치환 문자 (예: █, #)"
+                          />
+                        )}
+                        {operator === 'custom_label' && (
+                          <input
+                            className="tm-search-input"
+                            maxLength={32}
+                            value={customLabel}
+                            onChange={(e) => setCustomLabel(e.target.value)}
+                            placeholder="사용자 라벨 (예: 대외비)"
+                          />
+                        )}
+                        {operator === 'date_generalize' && (
+                          <select
+                            className="tm-full-select"
+                            value={dateGranularity}
+                            onChange={(e) => setDateGranularity(e.target.value)}
+                          >
+                            <option value="month">연-월 (YYYY-MM)</option>
+                            <option value="quarter">연-분기 (YYYY-Q1)</option>
+                            <option value="year">연도 (YYYY)</option>
+                            <option value="decade">10년 단위 (1990년대)</option>
+                          </select>
+                        )}
+
+                        {Object.keys(categoryStats.counts).length > 0 && (
+                          <div className="tm-cat-op-overrides">
+                            <div className="tm-muted-xs">카테고리별 개별 변환 지정:</div>
+                            {Object.keys(categoryStats.counts).map((cat) => {
+                              const forbidPartial = categoryStats.restricted.has(cat);
+                              return (
+                                <div key={cat} className="tm-cat-op-row">
+                                  <span>{CATEGORY_KO_NAMES[cat] || cat}</span>
+                                  <select
+                                    value={categoryOperators[cat] || ''}
+                                    onChange={(e) =>
+                                      setCategoryOperators((prev) => {
+                                        const next = { ...prev };
+                                        if (!e.target.value) delete next[cat];
+                                        else next[cat] = e.target.value;
+                                        return next;
+                                      })
+                                    }
+                                  >
+                                    <option value="">기본 따름</option>
+                                    {ALL_OPERATORS.filter(
+                                      (o) =>
+                                        o.id !== 'column_drop' &&
+                                        (!forbidPartial || o.id !== 'partial_mask')
+                                    ).map((op) => (
+                                      <option key={op.id} value={op.id}>
+                                        {op.shortLabel || op.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </details>
+                {!transformReady && !runError && <span role="status">변환 결과 갱신 중</span>}
                 {/* Warnings & Stale Notice */}
                 {isStaleSinceRun && (
                   <div className="tb-alert warn tm-inline-alert" role="status">
@@ -1475,7 +1548,6 @@ export default function TextMasking() {
                             className={`tm-hit-token ${frag.isActive ? 'masked' : 'unmasked'} ${
                               det.mandatory ? 'mandatory' : ''
                             }`}
-                            aria-disabled={det.mandatory || undefined}
                             title={det.mandatory ? `[${catLabel}] 필수 마스킹` : `[${catLabel}] 클릭하여 마스킹 ${
                               frag.isActive ? '해제(원문 표시)' : '적용'
                             } · 규칙: ${(det.rule_ids || []).join(', ')}`}
@@ -1495,10 +1567,11 @@ export default function TextMasking() {
                             {frag.isActive ? frag.maskedText || '[삭제됨]' : frag.text}
                           </span>
                           {focusedDetId === det.id && (
-                            <span className="tm-hit-popover" data-testid={`hit-actions-${det.id}`}>
+                            <span ref={popoverRef} role="group" aria-label="영역 작업" className="tm-hit-popover" data-testid={`hit-actions-${det.id}`}>
                               <button
                                 type="button"
-                                onClick={() => toggleSameValueDetections(frag.text, !frag.isActive)}
+                                disabled={det.mandatory && frag.isActive}
+                                onClick={() => { toggleSameValueDetections(frag.text, !frag.isActive); setFocusedDetId(''); }}
                               >
                                 동일값 전체{frag.isActive ? '해제' : '적용'}
                               </button>
@@ -1508,6 +1581,7 @@ export default function TextMasking() {
                               >
                                 오탐 신고
                               </button>
+                              <button type="button" onClick={() => setFocusedDetId('')}>닫기</button>
                             </span>
                           )}
                         </span>
@@ -1519,6 +1593,7 @@ export default function TextMasking() {
                     ref={resScrollRef}
                     aria-label="마스킹된 결과 직접 편집기"
                     data-testid="text-masking-output"
+                    wrap={wrapLines ? 'soft' : 'off'}
                     className="tm-main-textarea tm-output-textarea"
                     value={finalMaskedOutput}
                     readOnly={readOnlyResult}
@@ -1536,7 +1611,7 @@ export default function TextMasking() {
                     <input
                       type="checkbox"
                       data-testid="human-review-checkbox"
-                      disabled={(!apiResult && directEditedText === null) || isStaleSinceRun}
+                      disabled={(!apiResult && directEditedText === null) || isStaleSinceRun || !transformReady}
                       checked={humanReviewed}
                       onChange={(e) => setHumanReviewed(e.target.checked)}
                     />
@@ -1567,7 +1642,7 @@ export default function TextMasking() {
               </section>
             </div>
           </div>
-        )}
+        </div>
 
         {/* TAB 2: SHARED POLICY MANAGER & 7-MODE RULE BUILDER */}
         {activeTab === 'policies' && (

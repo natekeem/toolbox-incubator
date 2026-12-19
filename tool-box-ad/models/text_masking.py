@@ -97,6 +97,24 @@ class TextEdit(StrictPolicyModel):
     replacement: str = Field(max_length=1_000_000)
 
 
+class TextPreviewSpan(StrictPolicyModel):
+    id: str = Field(max_length=128)
+    category: str = Field(max_length=80)
+    utf16_start: int = Field(ge=0)
+    utf16_end: int = Field(gt=0)
+
+
+class TextTransformRequest(StrictPolicyModel):
+    analysis: TextMaskRequest
+    review_receipt: str = Field(max_length=1_500_000)
+    spans: List[TextPreviewSpan] = Field(max_length=4000)
+    operator: OperatorLiteral
+    category_operators: Dict[str, OperatorLiteral] = Field(default_factory=dict)
+    custom_char: str = Field(default="█", max_length=4)
+    custom_label: str = Field(default="REDACTED", max_length=40)
+    date_granularity: Literal["month", "quarter", "year", "decade"] = "month"
+
+
 class TextExportRequest(StrictPolicyModel):
     analysis: TextMaskRequest
     review_receipt: str = Field(max_length=1_500_000)

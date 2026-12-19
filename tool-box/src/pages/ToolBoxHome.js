@@ -1,3 +1,4 @@
+import { maskingMenu } from '../features/masking-policy/SecurityMasking';
 // DEV HARNESS — 이식 시 복사 대상이 아님 (이식 대상 ToolBox의 홈/로그인 페이지 사용)
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -83,6 +84,7 @@ export function LoginPage() {
 
 export default function ToolBoxHome() {
   const { user, tools, refreshTools } = useAuth();
+  const menu = maskingMenu(tools);
   const [toggling, setToggling] = useState('');
 
   const handleToggle = async (toolId, currentStatus) => {
@@ -99,7 +101,7 @@ export default function ToolBoxHome() {
   return (
     <div className="tb-container">
       <div className="tool-layout-header">
-        <span className="tb-badge ok">ToolBox Incubator · {tools.length}종 도구</span>
+        <span className="tb-badge ok">ToolBox Incubator · {menu.length}종 도구</span>
         <h1 className="tool-layout-title">Tool Box 워크스페이스</h1>
         <p className="tool-layout-desc">
           카탈로그는 DB(`tool_registry`)에서 조회되며, 각 도구는 이식 대상 표준 계약(ToolLayout + useToolEvent + 라이트 테마)을 따릅니다.
@@ -113,7 +115,7 @@ export default function ToolBoxHome() {
           gap: 16,
         }}
       >
-        {tools.map((tool) => {
+        {menu.map((tool) => {
           const id = tool.tool_id || tool.slug;
           const isActive = tool.status === 'active' || tool.enabled;
           return (
@@ -146,17 +148,15 @@ export default function ToolBoxHome() {
                   </button>
                 )}
 
-                {user?.role === 'admin' && (
-                  <button
-                    type="button"
-                    className={`tb-btn ${isActive ? 'tb-btn-danger' : ''}`}
-                    disabled={toggling === id}
-                    onClick={() => handleToggle(id, isActive ? 'active' : 'inactive')}
-                    title="도구 상태 전환"
-                  >
-                    {isActive ? '비활성화' : '재활성화'}
-                  </button>
-                )}
+                 {user?.role === 'admin' && (tool.masking || [tool]).map(entry => {
+                  const active = entry.status === 'active' || entry.enabled;
+                  return <button key={entry.tool_id} type="button" className="tb-btn"
+                    disabled={toggling === entry.tool_id}
+                    onClick={() => handleToggle(entry.tool_id, active ? 'active' : 'inactive')}>
+                    {tool.masking && (entry.tool_id === 'text-masking' ? '텍스트 ' : '이미지 ')}
+                    {active ? '비활성화' : '재활성화'}
+                  </button>;
+                })}
               </div>
             </article>
           );

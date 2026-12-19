@@ -78,7 +78,7 @@ def browser_flow(folder):
         page.get_by_role("button", name="User 1", exact=False).click()
         policy_id, text_rules = saved_policy(page)
         try:
-            page.locator("nav").get_by_role("link", name="AI Image Masking", exact=False).click()
+            page.goto(BASE + "/tools/image-masking")
             expect(page).to_have_url(BASE + "/tools/image-masking")
             page.locator(f'.im-policy input[value="{policy_id}"]').check()
             page.get_by_text("의료 양식 탐지", exact=True).click()
@@ -147,8 +147,14 @@ def browser_flow(folder):
             expect(regions).to_have_count(initial)
             page.get_by_role("button", name="다시 실행").click()
             expect(regions).to_have_count(initial + 1)
+            page.locator(".im-region-list summary").click()
             page.locator(".im-panel li button").last.click()
             coord = lambda: page.locator(".im-panel li").last.locator("small").first.inner_text()
+            page.get_by_role("button", name="실제 크기").click()
+            page.get_by_label("이미지 편집기").focus()
+            initial_x = int(coord().split(", ")[0])
+            page.keyboard.press("ArrowRight")
+            assert int(coord().split(", ")[0]) == initial_x + 1
             before_move = coord()
             selected = page.locator(".im-region.selected").last
             location = selected.bounding_box()

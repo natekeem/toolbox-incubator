@@ -2,6 +2,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { maskingMenu } from '../features/masking-policy/SecurityMasking';
 
 export default function ToolBoxHeader() {
   const { user, tools, devAuthEnabled, devAccounts, loginDevAccount, logout } = useAuth();
@@ -19,13 +20,14 @@ export default function ToolBoxHeader() {
           <Link to="/" className={`tb-nav-link ${location.pathname === '/' ? 'active' : ''}`}>
             홈
           </Link>
-          {tools
+          {maskingMenu(tools)
             .filter((t) => t.status === 'active' || t.enabled)
             .map((t) => {
               const id = t.tool_id || t.slug;
               const active =
                 location.pathname.startsWith(t.route_path) ||
-                (id === 'cyberchef' && location.pathname.startsWith('/tools/recipe/'));
+                (id === 'cyberchef' && location.pathname.startsWith('/tools/recipe/')) ||
+                t.masking?.some(tool => location.pathname === tool.route_path);
               return (
                 <Link key={id} to={t.route_path} className={`tb-nav-link ${active ? 'active' : ''}`}>
                   <span aria-hidden="true">{t.icon}</span>

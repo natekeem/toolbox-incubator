@@ -35,6 +35,7 @@ export async function exportText(payload) {
 }
 
 const textMaskingApi = {
+  transformText: async payload => unwrap(await post('/api/text-masking/transform', payload)),
   getCapabilities,
   maskText,
   detectText,

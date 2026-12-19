@@ -251,10 +251,12 @@ export function collectMaskingEdits(
     return [];
   }
 
+  const mandatory = detections.filter(hit => hit.mandatory);
   const active = detections
     .filter(
       (d) =>
-        (d.mandatory || activeIdSet.has(d.id)) &&
+        (d.mandatory || (activeIdSet.has(d.id) && !mandatory.some(hit =>
+          hit.utf16_start < d.utf16_end && hit.utf16_end > d.utf16_start))) &&
         typeof d.utf16_start === 'number' &&
         typeof d.utf16_end === 'number' &&
         d.utf16_start >= 0 &&

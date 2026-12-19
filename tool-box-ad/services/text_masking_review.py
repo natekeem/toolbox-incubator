@@ -46,13 +46,18 @@ def text_review(user_id, analysis, resolved, result, *, table=False):
     }, KEY)
 
 
-def reviewed_text(user_id, payload, resolved, allow_partial):
+def validated_text_claims(user_id, payload, resolved):
     claims = verify_token(payload.review_receipt, KEY, AUDIENCE)
     if claims is None or claims["sub"] != user_id:
         raise HTTPException(422, "유효한 검토 기록이 필요합니다.")
     if (claims["analysis"] != _digest(payload.analysis.model_dump_json())
             or claims["policy"] != text_policy_snapshot(resolved)):
         raise HTTPException(409, "원본 또는 정책이 변경되었습니다. 다시 탐지하고 검토해 주세요.")
+    return claims
+
+
+def reviewed_text(user_id, payload, resolved, allow_partial):
+    claims = validated_text_claims(user_id, payload, resolved)
     if claims["partial"] and not allow_partial:
         raise HTTPException(409, "부분 탐지 결과의 저장이 비활성화되어 있습니다.")
     if (payload.edits is None) == (payload.edited_text is None):

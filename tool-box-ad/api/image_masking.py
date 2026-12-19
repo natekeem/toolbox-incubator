@@ -125,7 +125,7 @@ def resolve_option(user, option):
     options = list(dict.fromkeys([option] if isinstance(option, str) else option))
     bundle = "preset.semi-all-bundle" in options
     presets = list(PRESET_MAP) if bundle else [item for item in options if item in PRESET_MAP]
-    reserved = {"policy.default", "preset.semi-all-bundle", *PRESET_MAP}
+    reserved = {"policy.default", "policy.mandatory", "preset.semi-all-bundle", *PRESET_MAP}
     resolved = PolicyResolver().resolve_full(
         user, preset_ids=presets, policy_ids=[item for item in options if item not in reserved],
         include_user_defaults=bundle or "policy.default" in options,
