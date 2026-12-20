@@ -1,8 +1,8 @@
 # ToolBox 마스킹 사내 이식 가이드
 
-Phase 4A+ 로컬 통합은 Gateway 8351, LiteIDP OCR 8352, PairDrop 3351을 사용한다. SQLite와 로컬 키 파일은 별도 런타임 디렉터리에 둔다. 이식 ZIP은 검증 커밋의 소스, Shared Core wheel, SQL 마이그레이션과 실행·검증 문서를 포함한다. 이전 Phase 3 ZIP은 보존한다.
+로컬 통합 예시는 Gateway 8351, LiteIDP OCR 8352, PairDrop 3351을 사용한다. SQLite와 로컬 키 파일은 별도 런타임 디렉터리에 둔다. 현재 이식 대상은 `integration/masking-phase3`의 검증 커밋을 기준으로 고정한다. 이식 ZIP을 만들 때 해당 커밋의 소스, Shared Core wheel, SQL 마이그레이션과 실행·검증 문서를 함께 묶는다. 이전 ZIP은 당시 검증 커밋의 산출물이다.
 
-[ToolBox 기존 이식 기준](../PORTING_PACKAGE.md)과 [정적 자산 및 OSS 고지](../THIRD_PARTY_LICENSES.md)를 함께 적용한다. 이 패키지는 통합 소스와 공통 탐지 wheel을 담는다. 조직 환경 설치와 승인에 앞서 [출시 체크리스트](RELEASE_CHECKLIST.md)를 확인한다.
+[ToolBox 기존 이식 기준](../PORTING_PACKAGE.md)과 [정적 자산 및 OSS 고지](../THIRD_PARTY_LICENSES.md)를 함께 적용한다. 조직 환경 설치와 승인에 앞서 [출시 체크리스트](RELEASE_CHECKLIST.md)를 확인한다. 브라우저 조작은 [작업 가이드](WORKSPACE_GUIDE.md)를 참조한다.
 
 ## 적용 범위
 
@@ -16,9 +16,11 @@ Phase 4A+ 로컬 통합은 Gateway 8351, LiteIDP OCR 8352, PairDrop 3351을 사�
 
 이전 ToolBox Image `/mask`에서 `masked_image_base64`를 읽던 클라이언트는 탐지 결과의 검토 영수증과 편집 계획을 `/api/image-masking/export`에 제출하도록 이식한다. v1 정책 JSON 형식은 유지하며 필수 정책의 실행은 v2 연결이 필요하다.
 
+OCR 좌표는 원본 이미지 기준으로 반환한다. 새 웹 편집기는 `settings.include_ocr_text=true`로 OCR 인식값도 요청하므로 Gateway와 LiteIDP를 함께 갱신한다. 설정을 생략하면 좌표와 점수만 반환한다. 단어 좌표를 제공하지 않는 OCR 공급자는 텍스트 블록 좌표를 반환한다. 옵션을 켠 응답에는 가려질 영역의 OCR 문자열이 포함될 수 있다. 결과 카드에서 해당 인식값을 숨기는 표시와 별개로 운영 프록시·응답 추적에서 탐지 본문을 기록하지 않도록 검증한다.
+
 ## SQLite 검증 환경
 
-기존 서버와 DB에 영향을 주지 않도록 새 디렉터리와 사용하지 않는 포트를 선택한다. 저장하는 데이터는 합성 샘플을 사용한다. 아래 Windows 예시는 통합 worktree에 있고 두 가상환경에 해당 requirements를 설치한 경우다.
+기존 서버와 DB에 영향을 주지 않도록 새 디렉터리와 사용하지 않는 포트를 선택한다. 합성 문서로 검증한다. 아래 Windows 예시는 저장소 루트에서 실행한다. 먼저 [이미지 로컬 실행 문서](../IMAGE_INTEGRATION.md)에 따라 Gateway와 OCR 두 가상환경을 준비하고 OCR 가중치를 받는다.
 
 ```powershell
 npm.cmd run build --prefix tool-box
@@ -30,9 +32,8 @@ $env:TOOLBOX_ENV = 'development'
 $env:MASKING_WARMUP = '1'
 $env:TOOLBOX_SQLITE_PATH = Join-Path (Get-Location) '.local-runtime/phase4aplus/phase4aplus-local.sqlite'
 $env:MASKING_BUNDLE_PUBLIC_KEY_OUT = Join-Path (Get-Location) '.local-runtime/phase4aplus/phase4aplus-public-key.txt'
-$env:MASKING_RUNTIME_DIR = (Resolve-Path '..\image-masking').Path
-$env:MASKING_PYTHON = (Resolve-Path '..\..\..\LiteIDPplus_v3_local_handoff\.venv-paddle\Scripts\python.exe').Path
-& ..\..\.venv\Scripts\python.exe scripts/image_masking_stack.py
+$env:MASKING_PYTHON = (Resolve-Path '.local-runtime/ocr-env/Scripts/python.exe').Path
+& .venv/Scripts/python.exe scripts/image_masking_stack.py
 ```
 
 ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev.txt`, OCR 서비스는 `liteidp/masking-kit/requirements-ocr.txt`와 플랫폼에 맞는 PaddlePaddle 런타임을 사용한다. 모델 경로 `MASKING_DET_MODEL_DIR`과 `MASKING_REC_MODEL_DIR`은 기존 PaddleOCR 탐지·한국어 인식 모델의 `inference.yml`이 있는 디렉터리다. OCR 상태는 로그인 후 `GET /api/image-masking/ready`에서 확인한다. [기존 모델 준비 절차](../IMAGE_INTEGRATION.md)

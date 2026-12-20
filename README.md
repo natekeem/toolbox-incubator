@@ -5,6 +5,8 @@
 
 > **최종 이식 산출물 가이드**: 복사 대상 파일 목록, 예외 승인 자료, 배포 파라미터 및 이식 측 체크리스트는 **[docs/PORTING_PACKAGE.md](docs/PORTING_PACKAGE.md)** 를 참고하세요.
 
+마스킹 테이프는 [작업 가이드](docs/masking/WORKSPACE_GUIDE.md), [로컬 OCR 실행](docs/IMAGE_INTEGRATION.md), [사내 이식 가이드](docs/masking/PORTING_GUIDE.md)를 참고하세요.
+
 ---
 
 ## 1. 대상 도구 3종 및 확정 카테고리

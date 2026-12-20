@@ -46,3 +46,17 @@
 - 기본 정책 읽기 전용 상세, 개인 복제, 전사 공유 승인과 정책 버전 기록을 통합했다. 기본 제공 개선 요청은 별도 보완 규칙으로만 반영할 수 있다. 승인으로 변환되는 것은 탐지 규칙이며 모델 학습은 수행하지 않는다.
 - 정책 모음과 작업 템플릿은 기존 Recipe API의 추가 메타데이터로 구분한다. 조합을 적용해도 작업 중인 원본은 유지된다. 브라우저 열 번호 계획과 Agent의 기존 열 이름 계획은 이식 단계에서 매핑한다.
 - 기존 8341 스택, 기존 데이터베이스와 Phase 3 이식 ZIP을 보존했다. 새 로컬 주소는 http://127.0.0.1:8351/tools/security-masking 이다. 브랜치 및 작업 트리는 [Git 상태 보고서](GIT_STATUS_PHASE4APLUS.md)를 참조한다.
+
+## 마스킹 테이프 작업 화면 후속 통합
+
+현재 동작은 [작업 가이드](WORKSPACE_GUIDE.md)에 정리한다. 브라우저 작업 화면과 정책 관리 변경의 검증 기준은 제품 커밋 `a9de267`이다. 실행 문서를 갱신한 `be2ea92`까지 `origin/integration/masking-phase3`에 푸시했다. `main` 작업 트리에 남아 있던 이전 이미지 구현 사본과 초기 문서는 이름이 `Archive original image masking worktree drafts after integration`인 로컬 stash로 보관했다.
+
+| 검증 | 범위 |
+| --- | --- |
+| `npm.cmd run build --prefix tool-box` | 제품 커밋 프런트엔드 빌드 |
+| `python -m pytest -q tool-box-ad/tests/test_image_masking.py tests/test_phase4aplus.py tests/test_phase4a_transform.py` | 로컬 백엔드 22개 |
+| `python tests/e2e_phase4a.py` | 텍스트와 이미지 자동 정책 선택, OCR 단어 인식값, 편집 이력·초기화와 PNG 복사, 정책 상세, 계정 분리 |
+| `python tests/e2e_phase4aplus.py` | 구조화 표 출력, 전사 공유, 정책 모음 수정·저장 및 적용, 사용자 요청과 관리자 검토 |
+| `python tests/e2e_image_masking.py` | 실제 OCR 5장, 재시도·취소·부분 재탐지, PNG·ZIP과 CLI 회귀 |
+
+서버 기본 포트가 아닌 통합 스택에서 브라우저 검증을 실행할 때 `IMAGE_MASKING_TEST_URL=http://127.0.0.1:8351`을 지정한다. 로컬 Edge를 사용하려면 `MASKING_BROWSER_EXE`를 지정한다. 브라우저 결과는 `.local-runtime/phase4a/`, `.local-runtime/phase4aplus/evidence/`, `.local-runtime/image-masking/phase3-e2e/`에 저장된다. 위 결과는 합성 데이터와 로컬 CPU OCR 기준이며 기존 Phase 3 성능 수치는 이후 작업에서 재측정하지 않았다.

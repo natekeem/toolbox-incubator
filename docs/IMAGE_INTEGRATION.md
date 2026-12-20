@@ -1,5 +1,7 @@
 # Image Masking 로컬 실행
 
+텍스트·이미지의 공통 조작과 정책 선택은 [마스킹 테이프 작업 가이드](masking/WORKSPACE_GUIDE.md)를 참조한다.
+
 ## 시작
 
 Windows CPU에서 Python 3.11, PaddlePaddle 3.2.1, PaddleOCR 3.7.0, PaddleX 3.7.2로 실행했다. 기존 ToolBox 가상환경과 Node 의존성을 사용한다. OCR 의존성은 별도 가상환경에 설치하거나 이미 설치된 Python을 지정한다. 아래 명령은 저장소 루트의 PowerShell에서 실행한다.

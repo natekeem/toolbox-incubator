@@ -2,6 +2,8 @@
 
 > **범위**: `text-masking` (`Category: security`, `Route: /tools/text-masking`), 순수 Python 공통 탐지 코어(`services/masking_core/`), 공통 Policy Manager, 7-모드 Rule Builder, Adaptive Learning, Masking Recipe, 대용량 스트리밍 Runtime(`services/large_file_runtime.py`), Agent CLI(`mask_text.py`), 그리고 `image-masking`과의 공통 계약(`contracts/policy.schema.json` v1.0 동결 호환 + v2 확장 계약)을 포괄합니다.
 
+현재 통합 화면과 조작은 [마스킹 테이프 작업 가이드](masking/WORKSPACE_GUIDE.md), 운영 연결과 키 구성은 [사내 이식 가이드](masking/PORTING_GUIDE.md)를 참조한다.
+
 ---
 
 ## 1. 아키텍처 및 보안 불변식 (Phase 3)
@@ -30,7 +32,7 @@
 | **원자적 프리셋·서비스** | `tool-box-ad/services/preset_catalog.py`<br>`tool-box-ad/services/rule_builder_service.py`<br>`tool-box-ad/services/learning_recipe_service.py`<br>`tool-box-ad/services/large_file_runtime.py`<br>`tool-box-ad/services/masking_policy_service.py`<br>`tool-box-ad/services/text_masking_service.py` | 중복 없는 35개 원자 규칙 기반 반도체 7종 + 업무 13종 프리셋, 7-모드 Rule Builder(50ms ReDoS 검사), 원문 무저장 Adaptive Learning & Recipe, 대용량 로컬 스트리밍 Runtime |
 | **백엔드 모델·라우터** | `tool-box-ad/models/masking_policy.py`<br>`tool-box-ad/models/text_masking.py`<br>`tool-box-ad/api/masking_policies.py`<br>`tool-box-ad/api/text_masking.py` | 정책 버전·비교·복원·번들, Rule Builder, Learning, Recipe, 텍스트/표 마스킹 API |
 | **DB 마이그레이션** | `tool-box-ad/migrations/20261219_add_text_masking_tool.sql`<br>`tool-box-ad/migrations/20261219_add_masking_policies.sql`<br>`tool-box-ad/migrations/20261220_add_phase3_policy_learning_recipes.sql` | MySQL 8.0 정책 버전 이력, 원문 무저장 피드백, 규칙 개선 후보, Masking Recipe 테이블 및 `policy_v2_json` 확장 |
-| **프론트엔드 UI** | `tool-box/src/api/{maskingPolicyApi,textMaskingApi}.js`<br>`tool-box/src/features/masking-policy/{PolicyManagerView,RuleBuilderModal,WithMaskingPolicies,useMaskingPolicyOptions}.js`<br>`tool-box/src/features/text-masking/{TextMasking,TabularMaskingPane,LearningManagerView,textMaskingUtils}.js`<br>`tool-box/src/features/text-masking/TextMasking.css` | 전체 너비 3분할(접이식 좌측 정책 패널 + 원본/표 편집기 + 하이라이트 직접 클릭 결과 편집기), 공통 Policy Manager, Rule Builder, 학습 및 개선 탭 |
+| **프론트엔드 UI** | `tool-box/src/api/{maskingPolicyApi,textMaskingApi}.js`<br>`tool-box/src/features/masking-policy/`<br>`tool-box/src/features/text-masking/` | 공통 탭과 정책 선택, 좌우 원본·결과 비교, 결과 옵션과 작업 로그, 정책 관리, 규칙 빌더, 학습 및 개선 |
 | **Agent Skill CLI** | `tool-box-ad/skills/text-masking/mask_text.py`<br>`tool-box-ad/skills/text-masking/SKILL.md` | `inspect`, `plan`, `execute`, `verify`, `scan`, `mask`, `policy-export`, `recipe` 서브커맨드 및 기존 위치 인자 완벽 하위 호환 |
 
 ### 2.2 공통 등록 파일 변경 사항 (독립 커밋 분리)
@@ -42,7 +44,7 @@
 
 ## 3. Image Masking (Codex) 연동 및 공통 계약 소비 방법
 
-Image Masking 전용 파일이나 LiteIDP 코드를 전혀 수정하지 않고 즉시 연동됩니다(상세 명세: `docs/SHARED_MASKING_CONTRACT.md`, 검증 픽스처: `tests/fixtures/shared_masking_contracts/codex_contract_fixtures.json`).
+통합 환경에서 Gateway와 LiteIDP에 같은 Shared Core를 배치한다. API와 OCR 호환 범위는 [이미지 연동 문서](IMAGE_INTEGRATION.md)를, 규칙·결과 계약은 [공통 마스킹 계약](SHARED_MASKING_CONTRACT.md)을 참조한다.
 
 1. **기존 v1.0 동결 계약 무수정 호환**:
    - 프론트엔드 `WithMaskingPolicies` / `GET /api/masking-policies/options` 및 백엔드 `PolicyResolver` / `resolve_policy_json_for_upstream()`은 20종 이상의 프리셋과 v2 확장 규칙을 자동으로 `<= 50 rules`, `<= 64 KB`, `version: "1.0"` JSON으로 패킹(`compile_policy_v2_to_v1_dict`)하여 반환합니다.
@@ -54,12 +56,12 @@ Image Masking 전용 파일이나 LiteIDP 코드를 전혀 수정하지 않고 �
 ## 4. 사내 운영 환경(Production) 이식 체크리스트
 
 1. **MySQL 8.0 마이그레이션 순차 적용**:
-   - `20261219_add_text_masking_tool.sql` → `20261219_add_masking_policies.sql` → `20261220_add_phase3_policy_learning_recipes.sql`
+   - [사내 이식 가이드](masking/PORTING_GUIDE.md)의 통합 적용 순서에 따라 텍스트·이미지 등록, 정책, 학습·템플릿, 전사 공유 마이그레이션을 검증한다.
 2. **필수 보안 시크릿 환경변수 설정**:
    - `TOOLBOX_ENV=production` (로컬 SQLite 하네스 및 Dev 로그인 자동 비활성화)
-   - `MASKING_HMAC_SECRET`: HMAC 토큰화(`hmac_token`), Policy Bundle 서명 검증, 명시적 동의 피드백 암호화에 사용할 32자 이상 서버 전용 시크릿 볼트 키
+   - `MASKING_HMAC_SECRET`은 토큰화에 사용한다. Bundle 서명·검증, 명시적 동의 피드백 암호화, 결과 검토는 각각 [이식 가이드의 키 설정](masking/PORTING_GUIDE.md#bundle-키-및-agent)을 따로 적용한다.
    - 사내 실제 SSO 및 관리자 Role(`user.role == "admin"`) 의존성으로 `core.auth_dev.get_current_user` 교체 (전사 필수 정책 `corporate_mandatory` 수정은 관리자 Role에만 허용됨)
 3. **사내 승인 Semantic LLM 게이트웨이 연결 (선택적 AI 정밀 탐지용)**:
-   - `MASKING_LLM_BASE_URL` (사내 승인 엔드포인트만 허용), `MASKING_TEXT_MODEL`, `MASKING_LLM_KEY`, `MASKING_LLM_MAX_TOKENS_BUDGET`(기본 `6000`), `MASKING_LLM_TIMEOUT_SEC`(기본 `25`). 미설정 시 UI와 API가 정직하게 `LLM 미연결 (결정론 폴백)` 상태를 표시합니다.
+   - `MASKING_LLM_BASE_URL`, `MASKING_TEXT_MODEL`, `MASKING_LLM_KEY`를 승인된 모델 연결에 사용한다. 필요하면 `MASKING_LLM_TIMEOUT_SEC`를 설정한다. 모델 미설정 시 UI에서 결정론 폴백 상태를 표시한다.
 4. **합성 사전 → 사내 보안 사전 교체**:
    - `services/preset_catalog.py`의 모든 프로젝트명·설비 코드·고객사명은 공개 개발용 100% 합성 데이터이므로, 사내 반입 후 보안팀 승인 실제 코드 사전으로 교체하거나 관리자 전사 필수 정책으로 등록하십시오.
