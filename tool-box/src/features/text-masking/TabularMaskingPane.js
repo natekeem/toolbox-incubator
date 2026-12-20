@@ -8,15 +8,19 @@ import './StructuredTable.css';
 
 const PAGE_SIZE = 20;
 const DEFAULT_WIDTH = 145;
+const EMPTY_COLUMN_WIDTH = 68;
+const ROW_NUMBER_WIDTH = 34;
 
 export default function TabularMaskingPane({
   rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity, onApplyMaskedCsv,
-  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter, runContainer,
+  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter, runContainer, onReset,
 }) {
   const delimiter = inputDelimiter || guessDelimiter(rawText);
   const parsed = useMemo(() => {
-    try { return { rows: rawText ? parseGrid(rawText.replace(/^\uFEFF/, ''), delimiter) : emptyGrid() }; }
-    catch (error) { return { rows: emptyGrid(), error: error.message }; }
+    try {
+      const loaded = parseGrid(rawText.replace(/^\uFEFF/, ''), delimiter);
+      return { rows: loaded.length ? loaded : emptyGrid() };
+    } catch (error) { return { rows: emptyGrid(), error: error.message }; }
   }, [rawText, delimiter]);
   const [headers, ...rows] = parsed.rows;
   const columns = headers.length;
@@ -26,6 +30,8 @@ export default function TabularMaskingPane({
   const [anchor, setAnchor] = useState(null);
   const [columnEditor, setColumnEditor] = useState(null);
   const [widths, setWidths] = useState({});
+  const defaultWidths = useMemo(() => parsed.rows[0].map((_, col) =>
+    parsed.rows.some(row => row[col]?.trim()) ? DEFAULT_WIDTH : EMPTY_COLUMN_WIDTH), [parsed.rows]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -119,15 +125,35 @@ export default function TabularMaskingPane({
     pendingFocus.current = { row, col };
     setPage(Math.floor(Math.max(0, row) / PAGE_SIZE));
   }
-  function addRow() {
-    commit([...parsed.rows, Array(columns).fill('')], {
-      afterEdit: () => selectAfterEdit(rows.length, active?.col ?? 0),
+  function remapAxis(axis, mapIndex) {
+    const adjusted = Object.values(selectedCells).flatMap(cell => {
+      const index = mapIndex(cell[axis]);
+      return index == null ? [] : [{ ...cell, [axis]: index }];
     });
-  }
-  function addColumn() {
-    commit(parsed.rows.map(line => [...line, '']), { afterEdit: () => {
+    setSelectedCells(Object.fromEntries(adjusted.map(cell => [cell.row + ':' + cell.col, cell])));
+    if (axis === 'col') {
+      const remapColumns = entries => Object.fromEntries(Object.entries(entries).flatMap(([col, value]) => {
+        const index = mapIndex(Number(col));
+        return index == null ? [] : [[index, value]];
+      }));
+      setPlans(remapColumns(plans));
+      setWidths(remapColumns(widths));
       setColumnEditor(null);
-      selectAfterEdit(-1, columns);
+    }
+  }
+  function addRow(index) {
+    const next = [...parsed.rows];
+    next.splice(index + 1, 0, Array(columns).fill(''));
+    commit(next, { afterEdit: () => {
+      remapAxis('row', row => row < index ? row : row + 1);
+      selectAfterEdit(index, active?.col ?? 0);
+    } });
+  }
+  function addColumn(index) {
+    const next = parsed.rows.map(line => [...line.slice(0, index), '', ...line.slice(index)]);
+    commit(next, { afterEdit: () => {
+      remapAxis('col', col => col < index ? col : col + 1);
+      selectAfterEdit(-1, index);
     } });
   }
   function removeAxis(axis, removed) {
@@ -136,16 +162,7 @@ export default function TabularMaskingPane({
       ? parsed.rows.map(line => line.filter((_, col) => col !== removed))
       : parsed.rows.filter((_, index) => index !== removed + 1);
     commit(next, { afterEdit: () => {
-      const shift = index => index > removed ? index - 1 : index;
-      const adjusted = Object.values(selectedCells).filter(cell => cell[axis] !== removed)
-        .map(cell => ({ ...cell, [axis]: shift(cell[axis]) }));
-      setSelectedCells(Object.fromEntries(adjusted.map(cell => [cell.row + ':' + cell.col, cell])));
-      if (axis === 'col') {
-        const shiftColumns = entries => Object.fromEntries(Object.entries(entries)
-          .filter(([col]) => Number(col) !== removed).map(([col, value]) => [shift(Number(col)), value]));
-        setPlans(shiftColumns(plans));
-        setWidths(shiftColumns(widths));
-      }
+      remapAxis(axis, index => index === removed ? null : index > removed ? index - 1 : index);
       setColumnEditor(null);
       selectAfterEdit(axis === 'row' ? Math.min(removed, rows.length - 2) : active?.row ?? -1,
         axis === 'col' ? Math.min(removed, columns - 2) : active?.col ?? 0);
@@ -249,29 +266,51 @@ export default function TabularMaskingPane({
   }
   function pane(result) {
     return <section className="sg-pane" aria-label={result ? '결과 표' : '원본 표'}>
-      <h3>{result ? '마스킹 결과' : '원본'} <small>{result
-        ? (tableResult ? tableResult.masked_cell_count + '셀 처리' : '결과 없음')
-        : rows.length + '행 · ' + columns + '열'}</small></h3>
+      <header className="sg-pane-header">
+        <h3>{result ? '마스킹 결과' : '원본'}</h3>
+        <small>{result ? (tableResult ? tableResult.masked_cell_count + '셀 처리' : '결과 없음')
+          : rows.length + '행 · ' + columns + '열'}</small>
+        {!result && <div className="sg-header-actions" role="group" aria-label="원본 표 편집">
+          <button type="button" className="tb-btn" aria-label="실행 취소" title="실행 취소"
+            onClick={() => undo()} disabled={!history.current.past.length}>↶</button>
+          <button type="button" className="tb-btn" aria-label="다시 실행" title="다시 실행"
+            onClick={() => undo(true)} disabled={!history.current.future.length}>↷</button>
+          <button type="button" className="tb-btn" data-testid="clear-input-btn" aria-label="전체 삭제" title="전체 삭제"
+            onClick={onReset}>⌫</button>
+        </div>}
+      </header>
       <div className="sg-scroll" ref={result ? resultPane : sourcePane}
         onScroll={event => sync(event, result ? sourcePane : resultPane)} onCopy={result ? undefined : gridCopy}>
-        <table className="sg-grid" style={{ width: 42 + headers.reduce((sum, _, col) => sum + (widths[col] || DEFAULT_WIDTH), 0) }}>
-          <colgroup><col style={{ width: 42 }}/>{headers.map((_, col) => <col key={col} style={{ width: widths[col] || DEFAULT_WIDTH }}/>)}</colgroup>
-          <thead><tr><th>#</th>{headers.map((header, col) => {
+        <table className="sg-grid" style={{ width: ROW_NUMBER_WIDTH + headers.reduce((sum, _, col) => sum + (widths[col] ?? defaultWidths[col]), 0) }}>
+          <colgroup><col style={{ width: ROW_NUMBER_WIDTH }}/>{headers.map((_, col) => <col key={col} style={{ width: widths[col] ?? defaultWidths[col] }}/>)}</colgroup>
+          <thead><tr><th className="sg-grid-corner">#
+            {!result && <>
+              <button type="button" className="sg-insert sg-insert-first-col" aria-label="첫 열 앞에 열 추가"
+                title="첫 열 앞에 열 추가" onClick={() => addColumn(0)}>+</button>
+              <button type="button" className="sg-insert sg-insert-first-row" aria-label="첫 행 앞에 행 추가"
+                title="첫 행 앞에 행 추가" onClick={() => addRow(last)}>+</button>
+            </>}
+          </th>{headers.map((header, col) => {
             const output = outputs.get(col);
             const dropped = tableResult && output === undefined;
             return <th key={col} className={dropped ? 'sg-deleted' : (!result && columnEditor === col ? 'sg-selected' : '')}>
               {result ? <span title={tableResult?.headers?.[output]}>{dropped ? '삭제됨' : tableResult?.headers?.[output] || '—'}</span>
                 : <>{cellInput(-1, col, header)}
-                  <button type="button" className="sg-option" aria-label={(col + 1) + '열 옵션'} onClick={() => setColumnEditor(col)}>⋯</button></>}
+                  <button type="button" className="sg-option" aria-label={(col + 1) + '열 옵션'} onClick={() => setColumnEditor(col)}>⋯</button>
+                  <button type="button" className="sg-insert sg-insert-col" aria-label={(col + 1) + '열 뒤에 열 추가'}
+                    title={(col + 1) + '열 뒤에 열 추가'} onClick={() => addColumn(col + 1)}>+</button></>}
               {!result && plans[col]?.action && <small>{({ auto: '자동', mask: '전체', keep: '유지', drop: '삭제' })[plans[col].action]}</small>}
               {result && output !== undefined && tableResult?.headers?.[output] !== header && <small>이름 변경</small>}
             </th>;
           })}</tr></thead>
           <tbody>{rows.slice(last, last + PAGE_SIZE).map((row, index) => {
             const rowId = last + index;
-            return <tr key={rowId}><th scope="row">{result ? rowId + 1 :
+            return <tr key={rowId}><th scope="row">{result ? rowId + 1 : <>
               <button type="button" className="sg-axis" aria-label={rowId + 1 + '행 선택'}
-                onClick={() => focusCell(rowId, active?.col ?? 0, false)}>{rowId + 1}</button>}</th>{headers.map((_, col) => {
+                onClick={() => focusCell(rowId, active?.col ?? 0, false)}>{rowId + 1}</button>
+              <button type="button" className="sg-insert sg-insert-row" aria-label={rowId + 1 + '행 뒤에 행 추가'}
+                title={rowId + 1 + '행 뒤에 행 추가'} onClick={() => addRow(rowId + 1)}>+</button>
+            </>}</th>{headers.map((_, col) => {
               const output = outputs.get(col);
               const matching = active?.row === rowId && active?.col === col;
               const range = active && anchor && rowId >= Math.min(active.row, anchor.row) && rowId <= Math.max(active.row, anchor.row)
@@ -292,14 +331,6 @@ export default function TabularMaskingPane({
     </section>;
   }
   return <div className={'sg-workbench' + (wrapLines ? ' sg-wrap' : '')} data-testid="tabular-masking-pane">
-    <div className="sg-toolbar sg-edit-toolbar">
-      <button className="tb-btn" onClick={() => undo()} disabled={!history.current.past.length}>실행 취소</button>
-      <button className="tb-btn" onClick={() => undo(true)} disabled={!history.current.future.length}>다시 실행</button>
-      <button className="tb-btn" onClick={addRow}>행 추가</button>
-      <button className="tb-btn" aria-label="오른쪽에 열 추가" onClick={addColumn}>열 추가</button>
-      <button className="tb-btn" disabled={active?.row == null || active.row < 0 || rows.length < 2}
-        onClick={() => removeAxis('row', active.row)}>선택 행 삭제</button>
-    </div>
     {(error || parsed.error || rows.some(row => row.length !== columns)) && <p className="sg-error" role="alert">
       {error || parsed.error || '행마다 열 수가 다릅니다. 원본 파일의 구분자와 열 수를 확인해 주세요.'}
     </p>}
@@ -312,6 +343,8 @@ export default function TabularMaskingPane({
       <button className="tb-btn" disabled={!rowPage} onClick={() => setPage(rowPage - 1)}>이전 행</button>
       <span>{rowPage + 1} / {Math.max(1, Math.ceil(rows.length / PAGE_SIZE))}</span>
       <button className="tb-btn" disabled={(rowPage + 1) * PAGE_SIZE >= rows.length} onClick={() => setPage(rowPage + 1)}>다음 행</button>
+      <button className="tb-btn" disabled={active?.row == null || active.row < 0 || rows.length < 2}
+        onClick={() => removeAxis('row', active.row)}>선택 행 삭제</button>
       {tableResult && last >= tableResult.preview_rows.length && <span>결과 미리보기는 처음 100행까지 표시됩니다.</span>}
     </div>
     {runContainer && createPortal(
@@ -349,7 +382,7 @@ export default function TabularMaskingPane({
           <option key={item.id} value={item.id}>{item.label}</option>)}
       </select></label>
       <label>출력 열 이름 <input value={plans[columnEditor]?.header ?? ''} onChange={event => setPlan(columnEditor, { header: event.target.value || null })} /></label>
-      <label>열 너비 <input type="range" min="90" max="330" value={widths[columnEditor] || DEFAULT_WIDTH}
+      <label>열 너비 <input type="range" min={EMPTY_COLUMN_WIDTH} max="330" value={widths[columnEditor] ?? defaultWidths[columnEditor]}
         onChange={event => setWidths(previous => ({ ...previous, [columnEditor]: Number(event.target.value) }))} /></label>
       <button className="tb-btn" disabled={columns < 2} onClick={() => removeAxis('col', columnEditor)}>원본 열 삭제</button>
       <button className="tb-btn" onClick={() => setColumnEditor(null)}>닫기</button>

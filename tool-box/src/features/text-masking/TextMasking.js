@@ -873,6 +873,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     >
                       파일 열기
                     </button>
+                    {centerViewMode === 'text' && (
                     <button
                       type="button"
                       className="tb-btn"
@@ -881,6 +882,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     >
                       전체 삭제
                     </button>
+                    )}
                     <label><input type="checkbox" checked={syncScroll} onChange={event => setSyncScroll(event.target.checked)} /> 스크롤 동기화</label>
                     <label><input type="checkbox" checked={wrapLines} onChange={event => setWrapLines(event.target.checked)} /> 줄바꿈</label>
           </div>
@@ -1224,6 +1226,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     restoredPlan={restoredTablePlan}
                     optionsContainer={tableOptions}
                     runContainer={tableRunContainer}
+                    onReset={resetWorkspace}
                     inputDelimiter={tableDelimiter}
                     tableResult={isStaleSinceRun ? null : apiResult?.tableResult}
                     onEditText={(text, delimiter) => {

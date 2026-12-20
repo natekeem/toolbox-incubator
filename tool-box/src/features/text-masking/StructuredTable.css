@@ -3,12 +3,19 @@
 .sg-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; min-height: 0; }
 .sg-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .sg-pane + .sg-pane { border-left: 1px solid var(--border-color); }
-.sg-pane h3 { display: flex; justify-content: space-between; margin: 0; padding: 10px 12px; font-size: 13px; border-bottom: 1px solid var(--border-color); }
+.sg-pane-header {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; flex-shrink: 0;
+  padding: 6px 8px; border-bottom: 1px solid var(--border-color); white-space: nowrap;
+}
+.sg-pane-header h3 { margin: 0; font-size: 13px; }
+.sg-pane-header small { overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-size: 11px; }
+.sg-header-actions { display: flex; gap: 3px; margin-inline-start: auto; }
+.sg-header-actions .tb-btn { display: grid; place-items: center; width: 25px; height: 26px; padding: 0; font-size: 14px; line-height: 1; }
 .sg-scroll { overflow: auto; flex: 1; min-height: 0; background: var(--card-background); }
 .sg-grid { table-layout: fixed; border-spacing: 0; font-size: 12px; }
 .sg-grid thead { position: sticky; top: 0; z-index: 1; }
 .sg-grid th, .sg-grid td { box-sizing: border-box; height: 32px; overflow: hidden; border-right: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); padding: 0 5px; }
-.sg-grid thead th { height: 45px; position: relative; text-align: left; padding-right: 26px; }
+.sg-grid thead th { height: 45px; position: relative; text-align: left; padding-right: 20px; }
 .sg-grid th { background: var(--card-elevated); }
 .sg-grid td > span, .sg-grid th > span, .sg-grid small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sg-grid input { box-sizing: border-box; width: 100%; color: inherit; background: transparent; border: 1px solid transparent; min-height: 24px; }
@@ -20,7 +27,20 @@
 .sg-option { position: absolute; right: 2px; top: 8px; background: transparent; color: inherit; border: 0; cursor: pointer; }
 .sg-axis { width: 100%; padding: 2px; border: 0; background: none; color: inherit; cursor: pointer; }
 .sg-axis:hover { color: var(--primary-color); }
-.sg-pane h3 small { font-weight: 400; color: var(--text-secondary); }
+.sg-grid tbody th { position: relative; }
+.sg-grid tbody th .sg-axis { text-align: start; }
+.sg-insert {
+  position: absolute; display: grid; place-items: center; width: 16px; height: 16px;
+  padding: 0; border: 0; border-radius: 3px; font: inherit; font-weight: 700; line-height: 1;
+  color: #16449c; background: #e3edff; cursor: pointer; opacity: 0;
+}
+.sg-insert:is(:hover, :focus-visible) { color: white; background: #2563eb; opacity: 1; }
+.sg-insert-col { right: 1px; bottom: 1px; }
+.sg-insert-row { right: 1px; bottom: 1px; }
+.sg-insert-first-row { left: 1px; bottom: 1px; }
+.sg-insert-first-col { right: 1px; top: 1px; }
+.sg-grid thead th:hover .sg-insert, .sg-grid tbody tr:hover .sg-insert { opacity: 1; }
+@media (hover: none) { .sg-insert { opacity: 1; } }
 .sg-result-controls, .sg-column-options { display: grid; gap: 8px; }
 .sg-column-options { padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--border-color); }
 .sg-column-options label, .tm-option-field { display: grid; gap: 4px; font-size: 12px; }
