@@ -287,9 +287,9 @@ def main() -> int:
                         "EMP-319042,Lee Seojun,931125-2184710,LOT-2611-B192,Normal wafer inspection ok",
                     ]
                 )
-                page.get_by_test_id("center-mode-text").click()
-                page.get_by_test_id("text-masking-input").fill(csv_sample)
-                page.get_by_test_id("center-mode-table").click()
+                page.locator('input[type="file"][accept*=".csv"]').set_input_files({
+                    "name": "synthetic.csv", "mimeType": "text/csv", "buffer": csv_sample.encode("utf-8"),
+                })
 
                 tbl_pane = page.get_by_test_id("tabular-masking-pane")
                 tbl_pane.wait_for(state="visible", timeout=6000)

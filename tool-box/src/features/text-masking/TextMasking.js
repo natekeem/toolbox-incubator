@@ -5,13 +5,12 @@ import { useAuth } from '../../auth/AuthContext';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import PolicyManagerView from '../masking-policy/PolicyManagerView';
-import { ComparisonDivider, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
+import { ComparisonDivider, WorkspaceConfirm, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import RuleBuilderModal from '../masking-policy/RuleBuilderModal';
 import LearningManagerView from './LearningManagerView';
 import TabularMaskingPane from './TabularMaskingPane';
-import { prepareGridText } from './delimitedGrid';
 import {
   ADVANCED_OPERATORS,
   ALL_OPERATORS,
@@ -49,6 +48,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
   // Top-level navigation tabs: 'workspace' | 'policies' | 'learning'
   const guideRef = useRef(null);
+  const [confirmation, setConfirmation] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Catalog, capabilities, saved policies & recipes
@@ -102,7 +102,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [inputText, setInputText] = useState('');
   const [tableRunContainer, setTableRunContainer] = useState(null);
   const [centerViewMode, setCenterViewMode] = useState('text'); // 'text' | 'table'
-  const structuredInput = useRef(false);
   const [tableDelimiter, setTableDelimiter] = useState(null);
   const [tableOptions, setTableOptions] = useState(null);
   const [resetKey, setResetKey] = useState(0);
@@ -334,7 +333,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     fileReadEpoch.current++;
     setRestoredTablePlan(null);
     setResetKey(key => key + 1);
-    structuredInput.current = Boolean(sample.isTable);
     setTableDelimiter(sample.isTable ? ',' : null);
     setInputText(sample.text);
     if (Array.isArray(sample.presetIds)) {
@@ -388,10 +386,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setRestoredTablePlan(null);
     setResetKey(key => key + 1);
     const extension = file.name.split('.').pop().toLowerCase();
-    structuredInput.current = ['csv', 'tsv'].includes(extension) || looksLikeTabularText(content);
+    const isTableFile = ['csv', 'tsv'].includes(extension) || looksLikeTabularText(content);
     setTableDelimiter(extension === 'tsv' ? '\t' : extension === 'csv' ? ',' : null);
     setInputText(content);
-    setCenterViewMode(structuredInput.current ? 'table' : 'text');
+    setCenterViewMode(isTableFile ? 'table' : 'text');
     setApiResult(null);
     setDetections([]);
     setActiveIdSet(new Set());
@@ -552,12 +550,19 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   };
 
   // Apply or save Masking Recipe (Section 14)
-  const handleSelectRecipe = (recId) => {
-    setSelectedRecipeId(recId);
-    const rec = recipes.find((r) => r.id === recId);
-    if (!rec) return;
-    if (Array.isArray(rec.preset_ids)) setSelectedPresetIds(rec.preset_ids);
+  const handleSelectRecipe = (recId, confirmed = false) => {
+    const rec = recipes.find(recipe => recipe.id === recId);
+    if (!rec) { setSelectedRecipeId(recId); return; }
     const stored = rec.verify_conditions || {};
+    const switchesToTable = stored.kind !== 'policy_collection' && centerViewMode !== 'table' &&
+      ['csv', 'tsv'].includes(rec.input_format);
+    if (switchesToTable && !confirmed && (inputText || apiResult)) {
+      confirmTableSwitch(() => handleSelectRecipe(recId, true));
+      return;
+    }
+    if (switchesToTable) switchToEmptyTable();
+    setSelectedRecipeId(recId);
+    if (Array.isArray(rec.preset_ids)) setSelectedPresetIds(rec.preset_ids);
     setSelectedPolicyIds(stored.policy_ids || (rec.policy_id ? [rec.policy_id] : []));
     setHumanReviewed(false);
     if (stored.kind === 'policy_collection') {
@@ -571,7 +576,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     if (typeof rec.sensitivity === 'number') setSensitivity(rec.sensitivity);
     if (rec.default_operator) setOperator(rec.default_operator);
     if (rec.category_operators) setCategoryOperators(rec.category_operators);
-    if (rec.input_format === 'csv' || rec.input_format === 'tsv') openTable();
     showToast(`작업 템플릿 '${rec.title}'을 작업에 적용했습니다.`);
     setActiveTab('workspace');
   };
@@ -724,26 +728,40 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setRunError('');
   };
 
+  function confirmTableSwitch(onConfirm) {
+    setConfirmation({
+      title: '표 모드로 전환할까요?',
+      message: '현재 원본과 결과를 초기화하고 빈 표를 엽니다.',
+      confirmLabel: '초기화하고 전환',
+      onConfirm,
+    });
+  }
+
+  function switchToEmptyTable() {
+    clearWorkspace();
+    setCenterViewMode('table');
+  }
+
   const openTable = () => {
     if (centerViewMode === 'table') return;
-    if (!structuredInput.current) {
-      setInputText(prepareGridText(inputText));
-      setTableDelimiter(null);
-      structuredInput.current = true;
-    }
-    clearResult();
-    setCenterViewMode('table');
+    if (inputText || apiResult) confirmTableSwitch(switchToEmptyTable);
+    else switchToEmptyTable();
   };
 
-  const resetWorkspace = () => {
-    if ((inputText || apiResult) && !window.confirm('원본과 결과를 모두 초기화할까요?')) return;
+  const resetWorkspace = () => setConfirmation({
+    title: '전체 초기화할까요?',
+    message: '현재 원본과 마스킹 결과, 편집 내역을 모두 지웁니다.',
+    confirmLabel: '전체 초기화',
+    onConfirm: clearWorkspace,
+  });
+
+  function clearWorkspace() {
     fileReadEpoch.current++;
     if (fileInputRef.current) fileInputRef.current.value = '';
     setRestoredTablePlan(null);
     setResetKey(key => key + 1);
     setInputText('');
     setTableDelimiter(null);
-    structuredInput.current = centerViewMode === 'table';
     setOrigSearch('');
     setSelectedOrigText('');
     setManualPhrase('');
@@ -751,7 +769,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setCategoryFilter('all');
     setDetectionSearch('');
     clearResult();
-  };
+  }
 
   const handleExport = async (download) => {
     if (!canExport || exporting) return;
@@ -932,7 +950,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   disabled={busy || !inputText.trim()}
                   onClick={executeMasking}
                 >
-                  {sidebarCollapsed ? '🛡️' : busy ? '마스킹 분석 중…' : '마스킹 실행'}
+                  {busy ? '마스킹 분석 중…' : '마스킹 실행'}
                 </button>}
             </>}>
                   {/* Policy Search */}
@@ -1209,7 +1227,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     inputDelimiter={tableDelimiter}
                     tableResult={isStaleSinceRun ? null : apiResult?.tableResult}
                     onEditText={(text, delimiter) => {
-                      structuredInput.current = true;
                       setInputText(text);
                       setTableDelimiter(delimiter);
                       clearResult();
@@ -1329,7 +1346,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     wrap={wrapLines ? 'soft' : 'off'}
                     className="tm-main-textarea"
                     value={inputText}
-                    onChange={(e) => { structuredInput.current = false; setInputText(e.target.value); }}
+                    onChange={event => setInputText(event.target.value)}
                     onScroll={(e) => handleSyncScroll(e.currentTarget, resScrollRef.current)}
                     onSelect={(e) => {
                       const el = e.currentTarget;
@@ -1900,6 +1917,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
           </div>
         )}
 
+        <WorkspaceConfirm request={confirmation} onDismiss={() => setConfirmation(null)} />
         <WorkspaceGuide dialogRef={guideRef} title="텍스트 마스킹 가이드" testId="guide-modal">
                 <h3>1. 탐지 모드 및 민감도 기준</h3>
                 <ul>

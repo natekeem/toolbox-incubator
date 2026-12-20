@@ -53,16 +53,3 @@ export function emptyGrid() {
     ...Array.from({ length: 4 }, () => Array(4).fill('')),
   ];
 }
-
-export function prepareGridText(text) {
-  if (!text) return '';
-  const delimiter = guessDelimiter(text);
-  try {
-    const rows = parseGrid(text, delimiter);
-    if (rows[0]?.length > 1 && rows.every(row => row.length === rows[0].length)) return text;
-  } catch {
-    // Plain text may contain quote characters and cannot be parsed as structured CSV.
-  }
-  const lines = text.replace(/(?:\r\n|\r|\n)$/, '').split(/\r\n|\r|\n/);
-  return serializeGrid([[''], ...lines.map(line => [line])], ',');
-}

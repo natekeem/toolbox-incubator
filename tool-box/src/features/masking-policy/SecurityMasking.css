@@ -197,3 +197,28 @@
   .sm-card-layout .sm-comparison { grid-template-columns: minmax(0, 1fr); gap: var(--sm-card-gap); }
   .sm-comparison-divider { display: none; }
 }
+
+.sm-shell .sm-card-layout .tm-sidebar.tm-sidebar-collapsed {
+  align-self: start;
+  justify-self: start;
+  width: 52px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.tm-sidebar-collapsed .tm-sidebar-top {
+  justify-content: center;
+  padding: 0;
+  border: 0;
+}
+.tm-sidebar-collapsed .tm-collapse-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+}
+.sm-workspace-confirm { max-width: 420px; }
+.sm-workspace-confirm p { margin: 0; line-height: 1.55; }
+.sm-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

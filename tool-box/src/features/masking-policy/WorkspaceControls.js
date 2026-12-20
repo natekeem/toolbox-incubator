@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 const edge = 25;
 const clamp = value => Math.min(100 - edge, Math.max(edge, value));
@@ -38,5 +38,32 @@ export function WorkspaceGuide({ title, dialogRef, children, testId }) {
       <form method="dialog"><button className="tb-btn">닫기</button></form>
     </header>
     <div className="tm-guide-body">{children}</div>
+  </dialog>;
+}
+
+export function WorkspaceConfirm({ request, onDismiss }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (request && !dialog.open) {
+      dialog.returnValue = '';
+      dialog.showModal();
+    }
+  }, [request]);
+
+  return <dialog ref={dialogRef} className="sm-workspace-guide sm-workspace-confirm"
+    aria-label={request?.title} onClose={event => {
+      const accepted = event.currentTarget.returnValue === 'confirm';
+      onDismiss();
+      if (accepted) request?.onConfirm();
+    }}>
+    {request && <>
+      <header className="tm-modal-header"><h2 className="tm-modal-title">{request.title}</h2></header>
+      <p>{request.message}</p>
+      <form method="dialog" className="sm-confirm-actions">
+        <button value="cancel" className="tb-btn" autoFocus>취소</button>
+        <button value="confirm" className="tb-btn tb-btn-primary">{request.confirmLabel}</button>
+      </form>
+    </>}
   </dialog>;
 }

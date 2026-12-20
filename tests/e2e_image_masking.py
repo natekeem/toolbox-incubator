@@ -219,6 +219,12 @@ def browser_flow(folder):
             receipt = get_data(1)["review_receipt"]
             if not SEMANTIC:
                 page.get_by_role("button", name="전체 삭제").click()
+                reset = page.get_by_role("dialog", name="전체 초기화할까요?")
+                reset.get_by_role("button", name="취소").click()
+                expect(page.locator(".im-file")).to_have_count(5)
+                page.get_by_role("button", name="전체 삭제").click()
+                reset.get_by_role("button", name="전체 초기화").click()
+                expect(page.locator(".im-file")).to_have_count(0)
                 page.get_by_label("이미지 업로드").set_input_files({"name": "cancel.png", "mimeType": "image/png", "buffer": cases[1][1]})
                 with page.expect_request(lambda r: r.url.endswith("/api/image-masking/detect")):
                     page.get_by_role("button", name="자동 마스킹").click()

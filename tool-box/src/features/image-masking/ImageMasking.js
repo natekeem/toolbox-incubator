@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
-import { WorkspaceGuide } from '../masking-policy/WorkspaceControls';
+import { WorkspaceConfirm, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import ToolLayout from '../../components/common/ToolLayout';
@@ -62,6 +62,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
   const [catalog, setCatalog] = useState(null);
   const [savedDetails, setSavedDetails] = useState([]);
   const dialog = useRef(null);
+  const [resetRequested, setResetRequested] = useState(false);
   const input = useRef(null);
   const snapshots = useRef([]);
   const views = useRef(new Map());
@@ -207,10 +208,16 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
           <input ref={input} type="file" multiple aria-label="이미지 업로드" accept={TYPES.join(',')} hidden
             onChange={event => { batch.add(Array.from(event.target.files)); event.target.value = ''; }} />
           <button className="tb-btn" disabled={batch.adding} onClick={() => input.current.click()}>파일 열기</button>
-          <button className="tb-btn" disabled={!items.length} onClick={() => { setClipboardStatus(''); batch.clear(); }}>전체 삭제</button>
+          <button className="tb-btn" disabled={!items.length} onClick={() => setResetRequested(true)}>전체 삭제</button>
         </div>
         <button className="tb-btn" onClick={() => dialog.current.showModal()}>가이드</button>
       </header>
+      <WorkspaceConfirm request={resetRequested ? {
+        title: '전체 초기화할까요?',
+        message: '열린 이미지와 마스킹 결과, 편집 내역을 모두 지웁니다.',
+        confirmLabel: '전체 초기화',
+        onConfirm: () => { setClipboardStatus(''); batch.clear(); },
+      } : null} onDismiss={() => setResetRequested(false)} />
       <WorkspaceGuide dialogRef={dialog} title="이미지 마스킹 가이드">
         <p>정책을 선택하고 이미지를 추가한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
         <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
@@ -221,7 +228,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
       <div className={'tm-workspace im-body sm-card-layout' + (panel ? '' : ' sidebar-collapsed')}>
         <MaskingSidebar className="im-policy" collapsed={!panel} onToggle={() => setPanel(value => !value)} footer={
             <button className="tb-btn tb-btn-primary tm-run-cta" disabled={batch.busy || batch.adding || !items.length ||
-              policyIds.some(id => !policies.some(option => option.id === id))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{panel ? (ready || !items.length ? '자동 마스킹' : '전체 재탐지') : '▶'}</button>
+              policyIds.some(id => !policies.some(option => option.id === id))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready || !items.length ? '자동 마스킹' : '전체 재탐지'}</button>
         }>
             <input className="tm-search-input" type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
             {recipes.length > 0 && <label className="im-field">작업 템플릿 <select className="tm-full-select" value="" onChange={e => applyRecipe(e.target.value)}>
