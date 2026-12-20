@@ -142,7 +142,8 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str], *, policy_di
     if related_rule_id not in FEEDBACK_RULE_IDS:
         related_rule_id = ""
     policy_id = str(raw_body.get("policy_id") or "").strip()[:64]
-    target = masking_policy_service.get_user_policy(policy_id, user) if policy_id else None
+    builtin_id = policy_id if policy_id == "policy.default" or policy_id in masking_policy_service.PRESET_MAP else ""
+    target = masking_policy_service.get_user_policy(policy_id, user) if policy_id and not builtin_id else None
     policy_version = policy_digest[:40] or (str(target["version"]) if target else "2.0.0")
     detector_engine = str(raw_body.get("detector_engine") or "").strip()
     if detector_engine not in FEEDBACK_ENGINES:
@@ -150,6 +151,15 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str], *, policy_di
     scope = str(raw_body.get("scope") or "personal").strip()
     if scope not in ("personal", "global_proposal"):
         scope = "personal"
+
+    is_org_proposal = scope == "global_proposal"
+    if (builtin_id or (target and target["scope"].startswith("corporate_"))) and not is_org_proposal:
+        raise HTTPException(403, "회사 정책 또는 기본 제공 정책은 개선 요청으로 제출해 주세요.")
+    if is_org_proposal and target and not target["scope"].startswith("corporate_"):
+        raise HTTPException(400, "개인 정책을 공유하려면 정책 관리에서 공유를 요청해 주세요.")
+    target_scope = target["scope"] if is_org_proposal and target else (
+        "organization_proposal" if is_org_proposal else "personal"
+    )
 
     # Extract generalized shape in memory, then discard raw token immediately unless explicit_consent=True
     ephemeral_sample = str(raw_body.get("ephemeral_token") or "").strip()
@@ -202,8 +212,8 @@ def submit_feedback(raw_body: Dict[str, Any], user: Dict[str, str], *, policy_di
             fb_type=fb_type,
             category=category,
             related_rule_id=related_rule_id,
-            target_policy_id=policy_id,
-            target_scope="corporate_mandatory" if (scope == "global_proposal" and user.get("role") == "admin") else "personal",
+            target_policy_id=policy_id if target else "",
+            target_scope=target_scope,
             generalized_shape=generalized_shape,
             min_ctx=min_ctx,
             positive_examples=raw_body.get("positive_examples") or ([ephemeral_sample] if (ephemeral_sample and fb_type != "false_positive") else []),
@@ -302,7 +312,7 @@ def _create_candidate_from_feedback(
     negative_examples: Sequence[str],
 ) -> Optional[Dict[str, Any]]:
     short_id = uuid.uuid4().hex[:6]
-    origin = "llm_assisted" if fb_type == "llm_rule_proposal" else "feedback_generalization"
+    origin = "feedback_generalization"
 
     if fb_type == "false_positive":
         # Block any attempt to weaken mandatory PII rules
@@ -417,7 +427,7 @@ def get_candidate(cand_id: str, user: Dict[str, str]) -> Dict[str, Any]:
     if not rows:
         raise HTTPException(status_code=404, detail="규칙 개선 후보를 찾을 수 없습니다.")
     row = rows[0]
-    if row["owner_id"] != user["id"] and user.get("role") != "admin":
+    if row["owner_id"] != user["id"] and not (user.get("role") == "admin" and row["target_scope"] != "personal"):
         raise HTTPException(status_code=403, detail="본인의 규칙 개선 후보만 조회할 수 있습니다.")
     return _row_to_candidate(row)
 
@@ -432,15 +442,17 @@ def list_learning_dashboard(user: Dict[str, str]) -> Dict[str, Any]:
     fb_rows = execute_query(
         """
         SELECT * FROM toolbox_masking_feedback
-         WHERE owner_id = ?
+         WHERE owner_id = ? OR (? = 1 AND scope = 'global_proposal')
          ORDER BY created_at DESC LIMIT 100
         """,
-        (user["id"],),
+        (user["id"], int(is_admin)),
     )
     feedbacks = [
         {
             "id": r["id"],
             "feedback_type": r["feedback_type"],
+            "scope": r["scope"],
+            "can_delete": r["owner_id"] == user["id"],
             "category": r["category"],
             "related_rule_id": r["related_rule_id"],
             "policy_id": r["policy_id"],
@@ -459,7 +471,7 @@ def list_learning_dashboard(user: Dict[str, str]) -> Dict[str, Any]:
 
     if is_admin:
         cand_rows = execute_query(
-            "SELECT * FROM toolbox_masking_rule_candidates WHERE owner_id = ? OR target_scope = 'corporate_mandatory' ORDER BY updated_at DESC LIMIT 100",
+            "SELECT * FROM toolbox_masking_rule_candidates WHERE owner_id = ? OR target_scope IN ('corporate_mandatory', 'corporate_shared', 'organization_proposal') ORDER BY updated_at DESC LIMIT 100",
             (user["id"],),
         )
     else:
@@ -473,14 +485,14 @@ def list_learning_dashboard(user: Dict[str, str]) -> Dict[str, Any]:
         """
         SELECT policy_id, version, title, scope, editor_name, change_note, created_at
           FROM toolbox_masking_policy_versions
-         WHERE owner_id = ? OR (? = 1 AND scope = 'corporate_mandatory')
+         WHERE owner_id = ? OR (? = 1 AND scope IN ('corporate_shared', 'corporate_mandatory'))
          ORDER BY id DESC LIMIT 60
         """,
         (user["id"], 1 if is_admin else 0),
     )
 
     approved_cnt = sum(1 for c in candidates if c["status"] == "approved")
-    pending_cnt = sum(1 for c in candidates if c["status"] == "pending")
+    pending_cnt = sum(1 for c in candidates if c["status"] in {"pending", "in_review", "tested"})
     rolled_back_cnt = sum(1 for c in candidates if c["status"] == "rolled_back")
     fn_resolved = sum(1 for f in feedbacks if f["feedback_type"] in ("false_negative", "repeated_miss") and f["status"] == "approved")
 
@@ -506,6 +518,8 @@ def review_candidate(
     target_policy_id: Optional[str],
     review_note: str,
     user: Dict[str, str],
+    positive_examples: Sequence[str] = (),
+    negative_examples: Sequence[str] = (),
 ) -> Dict[str, Any]:
     """Approve or reject a rule candidate. Approval applies the rule to a saved policy and records a new version."""
     from services import masking_policy_service
@@ -513,10 +527,38 @@ def review_candidate(
     masking_policy_service.ensure_masking_policy_schema()
     cand = get_candidate(cand_id, user)
 
-    if cand["status"] != "pending":
+    is_org = cand["target_scope"] != "personal"
+    if is_org and user.get("role") != "admin":
+        raise HTTPException(403, "전사 개선 요청은 관리자 검토가 필요합니다.")
+    if cand["status"] not in {"pending", "in_review", "tested"}:
         raise HTTPException(status_code=400, detail=f"현재 상태('{cand['status']}')의 후보는 승인/거절할 수 없습니다.")
 
     now = utc_now_iso()
+    if action in {"start_review", "test"}:
+        status = "in_review"
+        report = cand["test_report"]
+        if action == "test":
+            if not positive_examples or not negative_examples or any(
+                not sample.strip() or len(sample) > 256 for sample in (*positive_examples, *negative_examples)
+            ):
+                raise HTTPException(422, "256자 이내의 합성 긍정·부정 예시를 각각 입력해 주세요.")
+            report = test_rule_candidate(
+                RuleSpecV2.from_dict(cand["rule_v2"]),
+                positive_examples=positive_examples,
+                negative_examples=negative_examples,
+            )
+            status = "tested"
+        updated = execute_update(
+            """UPDATE toolbox_masking_rule_candidates
+               SET status = ?, test_report_json = ?, reviewer_id = ?, updated_at = ?
+               WHERE id = ? AND status IN ('pending', 'in_review', 'tested')""",
+            (status, json.dumps(report, ensure_ascii=False), user["id"], now, cand_id),
+        )
+        if not updated:
+            raise HTTPException(409, "후보 상태가 변경되었습니다.")
+        if cand["feedback_id"]:
+            execute_update("UPDATE toolbox_masking_feedback SET status = ? WHERE id = ?", (status, cand["feedback_id"]))
+        return get_candidate(cand_id, user)
     if action == "reject":
         execute_update(
             "UPDATE toolbox_masking_rule_candidates SET status = 'rejected', reviewer_id = ?, review_note = ?, updated_at = ? WHERE id = ?",
@@ -527,11 +569,14 @@ def review_candidate(
         return get_candidate(cand_id, user)
 
     if action != "approve":
-        raise HTTPException(status_code=400, detail="action은 'approve' 또는 'reject'여야 합니다.")
+        raise HTTPException(status_code=400, detail="지원하지 않는 검토 작업입니다.")
 
-    # Governance check: personal feedback CANNOT auto-modify corporate mandatory policies without admin role
-    if cand["target_scope"] == "corporate_mandatory" and user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="전사 공통 필수 정책 반영은 관리자(admin) 권한이 필요합니다.")
+    if is_org:
+        report = cand["test_report"]
+        if not report.get("positive_total") or not report.get("negative_total") or (
+            report.get("positive_total") != report.get("positive_matched") or report.get("false_positive_count")
+        ):
+            raise HTTPException(422, "전사 반영 전에 합성 긍정·부정 예시가 모두 통과해야 합니다.")
 
     rule_v2 = RuleSpecV2.from_dict(cand["rule_v2"])
     if rule_v2.id in MANDATORY_PII_RULE_IDS or rule_v2.id.startswith("builtin."):
@@ -542,11 +587,23 @@ def review_candidate(
     if not recheck["redos_safe"]:
         raise HTTPException(status_code=422, detail=f"ReDoS 또는 정규식 검증 실패로 승인할 수 없습니다: {recheck['redos_status']}")
 
-    eff_policy_id = (target_policy_id or cand["target_policy_id"] or "").strip()
+    if cand["target_policy_id"] and target_policy_id and target_policy_id != cand["target_policy_id"]:
+        raise HTTPException(409, "제출할 때 선택한 정책을 검토해 주세요.")
+    eff_policy_id = (cand["target_policy_id"] or target_policy_id or "").strip()
     if eff_policy_id:
         saved = masking_policy_service.get_user_policy(eff_policy_id, user)
+        if is_org != saved["scope"].startswith("corporate_"):
+            raise HTTPException(403, "후보의 공유 범위와 정책의 공유 범위가 일치해야 합니다.")
+        if not is_org and saved["owner_id"] != user["id"]:
+            raise HTTPException(403, "본인의 개인 정책에만 반영할 수 있습니다.")
         pre_ver = int(saved["version"])
+        if cand["target_policy_id"] and cand["feedback_id"]:
+            recorded = execute_query("SELECT policy_version FROM toolbox_masking_feedback WHERE id = ?", (cand["feedback_id"],))
+            if recorded and recorded[0]["policy_version"].isdigit() and pre_ver != int(recorded[0]["policy_version"]):
+                raise HTTPException(409, "제출한 정책 버전이 변경되었습니다. 현재 버전으로 다시 제출해 주세요.")
         existing_v2_rules = [RuleSpecV2.from_dict(r) for r in (saved.get("rules_v2") or saved["policy"].get("rules", []))]
+        if any(r.id == rule_v2.id and r.mandatory for r in existing_v2_rules):
+            raise HTTPException(422, "필수 규칙은 개선 후보로 교체할 수 없습니다.")
         existing_v2_rules = [r for r in existing_v2_rules if r.id != rule_v2.id] + [rule_v2]
         conflicts = detect_policy_conflicts(existing_v2_rules)
         if any(c["severity"] == "error" for c in conflicts):
@@ -559,16 +616,17 @@ def review_candidate(
                 "change_note": review_note or f"적응형 학습 규칙 후보 승인 반영 ({rule_v2.id})",
             },
             user,
+            expected_version=pre_ver,
         )
         applied_ver = int(updated_pol["version"])
     else:
         # Create a new personal learning policy for this user so personal feedback remains strictly isolated!
         created_pol = masking_policy_service.create_user_policy(
             {
-                "title": "내 적응형 학습 개선 정책",
-                "description": "명시적 피드백 및 승인된 개선 규칙이 반영된 개인 정책",
-                "is_default": True,
-                "scope": "corporate_mandatory" if (cand["target_scope"] == "corporate_mandatory" and user.get("role") == "admin") else "personal",
+                "title": "전사 탐지 보완 정책" if is_org else "내 적응형 학습 개선 정책",
+                "description": "명시적 피드백에서 승인된 탐지 보완 규칙",
+                "is_default": not is_org,
+                "scope": "corporate_mandatory" if is_org else "personal",
                 "rules_v2": [rule_v2.to_v2_dict()],
                 "change_note": review_note or f"초기 적응형 학습 규칙 승인 ({rule_v2.id})",
             },
@@ -597,6 +655,8 @@ def rollback_candidate(cand_id: str, user: Dict[str, str]) -> Dict[str, Any]:
     from services import masking_policy_service
 
     cand = get_candidate(cand_id, user)
+    if cand["target_scope"] != "personal" and user.get("role") != "admin":
+        raise HTTPException(403, "전사 정책 롤백은 관리자만 할 수 있습니다.")
     if cand["status"] != "approved":
         raise HTTPException(status_code=400, detail="승인 반영된 규칙 후보만 롤백할 수 있습니다.")
 
@@ -605,6 +665,9 @@ def rollback_candidate(cand_id: str, user: Dict[str, str]) -> Dict[str, Any]:
     rule_id = cand["rule_v2"]["id"]
 
     if pid:
+        saved = masking_policy_service.get_user_policy(pid, user)
+        if saved["version"] != cand["applied_policy_version"]:
+            raise HTTPException(409, "후속 정책 버전이 있습니다. 정책 관리에서 변경을 비교해 주세요.")
         if pre_ver and int(pre_ver) >= 1:
             masking_policy_service.restore_policy_version(
                 pid,
@@ -613,7 +676,6 @@ def rollback_candidate(cand_id: str, user: Dict[str, str]) -> Dict[str, Any]:
                 change_note=f"규칙 후보 {cand_id} ({rule_id}) 롤백 복원 (-> v{pre_ver})",
             )
         else:
-            saved = masking_policy_service.get_user_policy(pid, user)
             rem_rules = [r for r in (saved.get("rules_v2") or saved["policy"].get("rules", [])) if r.get("id") != rule_id]
             masking_policy_service.update_user_policy(
                 pid,

@@ -10,6 +10,9 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
   const [catalog, setCatalog] = useState({ default_pii_catalog: [], presets: [], builtins: [] });
   const [savedPolicies, setSavedPolicies] = useState([]);
   const [corporatePolicies, setCorporatePolicies] = useState([]);
+  const [sharedPolicies, setSharedPolicies] = useState([]);
+  const [shareRequests, setShareRequests] = useState([]);
+  const [builtin, setBuiltin] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterScope, setFilterScope] = useState('all');
@@ -40,11 +43,14 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cat, listResp] = await Promise.all([
+      const [cat, listResp, share] = await Promise.all([
         maskingPolicyApi.getPolicyCatalog(),
         maskingPolicyApi.listSavedPolicies(),
+        maskingPolicyApi.listShareRequests(),
       ]);
       setCatalog(cat || { default_pii_catalog: [], presets: [], builtins: [] });
+      setSharedPolicies(listResp?.shared_policies || []);
+      setShareRequests(share?.requests || []);
       setSavedPolicies(Array.isArray(listResp?.policies) ? listResp.policies : []);
       setCorporatePolicies(Array.isArray(listResp?.corporate_policies) ? listResp.corporate_policies : []);
     } catch (err) {
@@ -63,6 +69,7 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
   };
 
   const handleSelectPolicyForEdit = async (pol) => {
+    setBuiltin(null);
     setEditingId(pol.id);
     setTitle(pol.title || '');
     setDescription(pol.description || '');
@@ -83,6 +90,7 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
   };
 
   const handleNewDraft = () => {
+    setBuiltin(null);
     setEditingId('');
     setTitle('');
     setDescription('');
@@ -299,6 +307,37 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
     }
   };
 
+  const submitShare = async () => {
+    setErrorMsg('');
+    try {
+      await maskingPolicyApi.submitShareRequest(editingId);
+      await loadAll();
+      setStatusMsg('관리자에게 현재 버전의 전사 공유를 요청했습니다.');
+    } catch (error) { setErrorMsg(error.message); }
+  };
+
+  const reviewShare = async (request, approved) => {
+    setErrorMsg('');
+    try {
+      await maskingPolicyApi.reviewShareRequest(request.id, approved);
+      await loadAll();
+      notifyParent();
+    } catch (error) { setErrorMsg(error.message); }
+  };
+
+  const cloneBuiltin = async () => {
+    try {
+      const saved = await maskingPolicyApi.createSavedPolicy({
+        title: builtin.title + ' 복제본', description: builtin.description,
+        preset_ids: builtin.id === 'policy.default' ? [] : [builtin.id],
+      });
+      await loadAll();
+      notifyParent();
+      await handleSelectPolicyForEdit(saved);
+    } catch (error) { setErrorMsg(error.message); }
+  };
+
+  const readOnly = Boolean(editingId && scope.startsWith('corporate_') && !isAdmin);
   const q = searchQuery.trim().toLowerCase();
   const filteredPersonal = useMemo(
     () =>
@@ -320,11 +359,18 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
     [corporatePolicies, filterScope, q]
   );
 
+  const baseline = {
+    id: 'policy.default', title: '기본 보안 정책', description: '기본 PII 및 인증정보 탐지 정책',
+    preset_version: catalog.extended_schema_version || '2.0',
+    rules_v2: [...(catalog.default_pii_catalog || []).map(rule => ({ type: '기본 탐지기', ...rule })),
+      ...(catalog.builtins || [])],
+  };
+
   const filteredPresets = useMemo(
     () =>
       catalog.presets.filter(
         (p) =>
-          (filterScope === 'all' || filterScope === p.group) &&
+          (filterScope === 'all' || filterScope === 'builtin') &&
           (!q || p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q))
       ),
     [catalog.presets, filterScope, q]
@@ -357,10 +403,10 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
         <div className="tm-pill-tabs compact">
           {[
             { id: 'all', label: '전체' },
-            { id: 'personal', label: '개인 정책' },
+            { id: 'personal', label: '내 정책' },
             { id: 'corporate', label: '전사 필수' },
-            { id: 'business', label: '업무 프리셋' },
-            { id: 'semiconductor', label: '반도체' },
+            { id: 'shared', label: '전사 공유' },
+            { id: 'builtin', label: '기본 제공' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -408,7 +454,24 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
             </div>
           )}
 
-          <div className="tm-list-group">
+          {(filterScope === 'all' || filterScope === 'shared') && <div className="tm-list-group">
+            <div className="tm-group-caption">전사 공유 정책</div>
+            {sharedPolicies.filter(policy => !q || (policy.title + ' ' + (policy.description || '')).toLowerCase().includes(q)).map(policy =>
+              <button type="button" className="tm-link-btn tm-policy-card" key={policy.id}
+                onClick={() => handleSelectPolicyForEdit(policy)}>{policy.title} · v{policy.version}</button>)}
+            <details>
+              <summary>전사 공유 요청 ({shareRequests.length})</summary>
+              {shareRequests.map(request => <div className="tm-policy-card" key={request.id}>
+                <strong>{request.title} · v{request.source_version}</strong>
+                <span> · {({ pending: '승인 대기', approved: '승인', rejected: '반려' })[request.status]}</span>
+                {isAdmin && request.status === 'pending' && <div className="tm-card-actions">
+                  <button type="button" className="tb-btn" onClick={() => reviewShare(request, true)}>공유 승인</button>
+                  <button type="button" className="tb-btn" onClick={() => reviewShare(request, false)}>반려</button>
+                </div>}
+              </div>)}
+            </details>
+          </div>}
+          <div className="tm-list-group" hidden={filterScope !== "all" && filterScope !== "personal"}>
             <div className="tm-group-caption">내 개인 정책 ({filteredPersonal.length})</div>
             {loading ? (
               <div className="tm-muted-sm">불러오는 중…</div>
@@ -468,14 +531,18 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
             )}
           </div>
 
-          <div className="tm-list-group">
+          <div className="tm-list-group" hidden={filterScope !== "all" && filterScope !== "builtin"}>
             <div className="tm-group-caption">시스템 기본 제공 프리셋 ({filteredPresets.length})</div>
+            {(!q || baseline.title.includes(q)) && <button type="button" className="tm-link-btn"
+              onClick={() => { setBuiltin(baseline); setErrorMsg(''); }}>{baseline.title}</button>}
             {filteredPresets.map((pr) => {
               const checked = presetIds.includes(pr.id);
               return (
-                <label key={pr.id} className={`tm-preset-row ${checked ? 'checked' : ''}`}>
+                <div key={pr.id} className={`tm-preset-row ${checked ? 'checked' : ''}`}>
                   <input
                     type="checkbox"
+                    disabled={readOnly || Boolean(builtin)}
+                    aria-label={pr.title + " 연결"}
                     checked={checked}
                     onChange={() =>
                       setPresetIds((prev) =>
@@ -484,10 +551,10 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
                     }
                   />
                   <div>
-                    <div className="tm-preset-name">{pr.title}</div>
+                    <button type="button" className="tm-link-btn tm-preset-name" onClick={() => { setBuiltin(pr); setErrorMsg(""); }}>{pr.title}</button>
                     <div className="tm-muted-sm">{pr.description}</div>
                   </div>
-                </label>
+                </div>
               );
             })}
           </div>
@@ -495,7 +562,30 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
       </aside>
 
       {/* Main Policy Editor, Versioning, Diff & Rule Builder */}
-      <section className="tm-manager-main">
+      {builtin ? <section className="tm-manager-main" aria-label="기본 제공 정책 상세">
+        <h2>{builtin.title}</h2>
+        <p>{builtin.description}</p>
+        <p>기본 제공 · 읽기 전용 · v{builtin.preset_version}</p>
+        <div className="tm-badge-row">
+          <button type="button" className="tb-btn" onClick={cloneBuiltin}>내 정책으로 복제</button>
+          <button type="button" className="tb-btn" onClick={() => {
+            const rule = builtin.rules_v2?.[0];
+            window.dispatchEvent(new CustomEvent('masking-policy-feedback', { detail: {
+              scope: 'global_proposal', policy_id: builtin.id, category: rule?.category,
+              related_rule_id: rule?.id || '', feedback_type: 'false_negative',
+            } }));
+          }}>개선 요청</button>
+        </div>
+        {errorMsg && <p role="alert">{errorMsg}</p>}
+        <h3>탐지 규칙</h3>
+        {(builtin.rules_v2 || []).map(rule => <details key={rule.id || rule.rule_id}>
+          <summary>{rule.title || rule.id || rule.rule_id} · {rule.category} · {rule.type}{rule.mandatory && ' · 필수'}</summary>
+          <p>{rule.description}</p>
+          <p>매체 {rule.applies_to?.join?.(', ') || '텍스트 · 이미지 OCR'}</p>
+          {rule.positive_examples?.length > 0 && <p>긍정 예시 {rule.positive_examples.join(', ')}</p>}
+          {rule.negative_examples?.length > 0 && <p>부정 예시 {rule.negative_examples.join(', ')}</p>}
+        </details>)}
+      </section> : <section className="tm-manager-main">
         <div className="tm-row-between tm-wrap">
           <div>
             <h2 className="tm-pane-heading">
@@ -506,10 +596,12 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
             </span>
           </div>
           <div className="tm-badge-row">
+            {editingId && scope === 'personal' && <button type="button" className="tb-btn" onClick={submitShare}>전사 공유 요청</button>}
             <button
               type="button"
               className="tb-btn"
               data-testid="pm-open-import-btn"
+              disabled={readOnly}
               onClick={() => setImportModalOpen(true)}
             >
               가져오기 (Import)
@@ -539,7 +631,7 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
               type="button"
               className="tb-btn tb-btn-primary"
               data-testid="pm-save-policy-btn"
-              disabled={busy || (scope === 'corporate_mandatory' && !isAdmin && Boolean(editingId))}
+              disabled={busy || readOnly}
               onClick={handleSavePolicy}
             >
               {editingId ? '변경사항 저장 (새 버전)' : '정책 저장'}
@@ -558,6 +650,7 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
           </div>
         )}
 
+        <fieldset disabled={readOnly} className="tm-policy-edit-fields">
         <div className="tm-three-col">
           <div className="tb-field">
             <label htmlFor="pm-title">정책 제목</label>
@@ -576,8 +669,9 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
               data-testid="pm-scope-select"
               value={scope}
               onChange={(e) => setScope(e.target.value)}
-              disabled={!isAdmin}
+              disabled={!isAdmin || (editingId && scope === 'corporate_shared')}
             >
+              {scope === "corporate_shared" && <option value="corporate_shared">전사 공유 정책</option>}
               <option value="personal">개인 정책 (본인 전용)</option>
               {isAdmin && <option value="corporate_mandatory">관리자 전사 공통 필수 정책</option>}
             </select>
@@ -762,7 +856,8 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
             ))}
           </div>
         </div>
-      </section>
+        </fieldset>
+      </section>}
 
       {ruleBuilderOpen && (
         <RuleBuilderModal

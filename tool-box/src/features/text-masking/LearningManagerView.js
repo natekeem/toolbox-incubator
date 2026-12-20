@@ -22,6 +22,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
     metrics: {},
   });
   const [savedPolicies, setSavedPolicies] = useState([]);
+  const [testDraft, setTestDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -32,7 +33,10 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
   const [ephemeralToken, setEphemeralToken] = useState(initialFeedbackDraft?.ephemeral_token || '');
   const [prefixLabel, setPrefixLabel] = useState(initialFeedbackDraft?.prefix_label || '');
   const [relatedRuleId, setRelatedRuleId] = useState(initialFeedbackDraft?.related_rule_id || '');
-  const [targetPolicyId, setTargetPolicyId] = useState('');
+  const [targetPolicyId, setTargetPolicyId] = useState(initialFeedbackDraft?.policy_id || '');
+  const [scope, setScope] = useState(initialFeedbackDraft?.scope || 'personal');
+  const [companyPolicies, setCompanyPolicies] = useState([]);
+  const isAdmin = user?.role === 'admin';
   const [explicitConsent, setExplicitConsent] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -44,13 +48,11 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
       setDashboard(dash || { feedbacks: [], candidates: [], policy_versions: [], metrics: {} });
       const pList = Array.isArray(pols?.policies) ? pols.policies : [];
       setSavedPolicies(pList);
-      if (pList.length > 0 && !targetPolicyId) {
-        setTargetPolicyId(pList[0].id);
-      }
+      setCompanyPolicies([...(pols?.shared_policies || []), ...(pols?.corporate_policies || [])]);
     } catch (err) {
       setErrorMsg(err.message || '학습 및 피드백 현황을 불러오지 못했습니다.');
     }
-  }, [targetPolicyId]);
+  }, []);
 
   useEffect(() => {
     loadAll();
@@ -63,6 +65,8 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
       setEphemeralToken(initialFeedbackDraft.ephemeral_token || '');
       setPrefixLabel(initialFeedbackDraft.prefix_label || '');
       setRelatedRuleId(initialFeedbackDraft.related_rule_id || '');
+      setTargetPolicyId(initialFeedbackDraft.policy_id || '');
+      setScope(initialFeedbackDraft.scope || 'personal');
     }
   }, [initialFeedbackDraft]);
 
@@ -74,6 +78,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
     try {
       const created = await maskingPolicyApi.submitLearningFeedback({
         feedback_type: feedbackType,
+        scope,
         category: category.trim() || 'custom_sensitive',
         related_rule_id: relatedRuleId.trim(),
         policy_id: targetPolicyId,
@@ -87,7 +92,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
       if (typeof onClearDraft === 'function') onClearDraft();
       await loadAll();
       setStatusMsg(
-        `피드백(${created.id})이 일반화 형태('${created.generalized_shape || '문맥 특징'}')로 저장되었으며 규칙 후보가 생성되었습니다.`
+        created.candidate ? '개선 요청을 접수하고 규칙 후보를 만들었습니다.' : '개선 요청을 접수했습니다.'
       );
     } catch (err) {
       setErrorMsg(err.message || '피드백 저장에 실패했습니다.');
@@ -103,15 +108,20 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
     try {
       const updated = await maskingPolicyApi.reviewLearningCandidate(cand.id, {
         action,
-        target_policy_id: targetPolicyId || cand.target_policy_id || null,
-        review_note: action === 'approve' ? '학습 탭에서 테스트 확인 후 승인' : '검토 후 거절',
+        target_policy_id: cand.target_policy_id || null,
+        review_note: action === 'approve' ? '학습 탭에서 테스트 확인 후 승인' : '',
+        ...(action === 'test' && {
+          positive_examples: testDraft.positive.split(/\r?\n/).map(value => value.trim()).filter(Boolean),
+          negative_examples: testDraft.negative.split(/\r?\n/).map(value => value.trim()).filter(Boolean),
+        }),
       });
+      if (action === 'test') setTestDraft(null);
       await loadAll();
       if (typeof onPoliciesChanged === 'function') onPoliciesChanged();
       setStatusMsg(
         action === 'approve'
           ? `규칙 후보 '${updated.rule_v2.id}'이(가) 승인되어 정책 v${updated.applied_policy_version}에 반영되었습니다.`
-          : `규칙 후보 '${updated.rule_v2.id}'을(를) 거절했습니다.`
+          : ({ reject: '후보를 반려했습니다.', start_review: '검토를 시작했습니다.', test: '합성 예시 테스트 결과를 기록했습니다.' })[action]
       );
     } catch (err) {
       setErrorMsg(err.message || '후보 처리에 실패했습니다.');
@@ -155,29 +165,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
 
   return (
     <div className="tm-learning-root" data-testid="learning-manager-view">
-      <div className="tm-learning-metrics">
-        <div className="tm-stat-card">
-          <span className="tm-muted-sm">내 누적 피드백</span>
-          <strong>{m.total_feedback || 0}건</strong>
-        </div>
-        <div className="tm-stat-card">
-          <span className="tm-muted-sm">승인 대기 후보</span>
-          <strong>{m.pending_candidates || 0}건</strong>
-        </div>
-        <div className="tm-stat-card">
-          <span className="tm-muted-sm">정책 반영 규칙</span>
-          <strong>{m.approved_rules || 0}건</strong>
-        </div>
-        <div className="tm-stat-card">
-          <span className="tm-muted-sm">미탐 개선 건수</span>
-          <strong>+{m.resolved_miss_cases || 0}건</strong>
-        </div>
-        <div className="tm-stat-card">
-          <span className="tm-muted-sm">롤백 이력</span>
-          <strong>{m.rolled_back_rules || 0}건</strong>
-        </div>
-      </div>
-
+      <p>{isAdmin ? '전사 개선 요청 검토' : '내 개선 요청'} · 접수 {m.total_feedback || 0}건 · 승인 대기 {m.pending_candidates || 0}건</p>
       {errorMsg && (
         <div className="tb-alert error" role="alert">
           {errorMsg}
@@ -213,6 +201,10 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
             </select>
           </div>
 
+          <label>제출 범위 <select value={scope} onChange={event => { setScope(event.target.value); setTargetPolicyId(''); }}>
+            <option value="personal">내 정책 개선</option>
+            <option value="global_proposal">관리자에게 전사 개선 요청</option>
+          </select></label>
           <div className="tm-two-col">
             <div className="tb-field">
               <label htmlFor="lf-cat">대상 카테고리</label>
@@ -225,15 +217,16 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
               />
             </div>
             <div className="tb-field">
-              <label htmlFor="lf-pol">반영 대상 개인 정책</label>
+              <label htmlFor="lf-pol">대상 정책</label>
               <select
                 id="lf-pol"
                 data-testid="lf-target-policy-select"
                 value={targetPolicyId}
                 onChange={(e) => setTargetPolicyId(e.target.value)}
               >
-                <option value="">(승인 시 새 개인 학습 정책 자동 생성)</option>
-                {savedPolicies.map((p) => (
+                <option value="">{scope === 'personal' ? '승인 시 내 보완 정책 생성' : '관리자 보완 정책 검토'}</option>
+                {(targetPolicyId.startsWith('preset.') || targetPolicyId === 'policy.default') && <option value={targetPolicyId}>{targetPolicyId}</option>}
+                {(scope === 'personal' ? savedPolicies : companyPolicies).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title} (v{p.version})
                   </option>
@@ -305,7 +298,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                 >
                   <div className="tm-row-between">
                     <div>
-                      <strong>{cand.rule_v2.id}</strong>{' '}
+                      <strong>{cand.rule_v2.id}</strong> · {cand.target_scope === 'personal' ? '개인' : '전사 제안'}{' '}
                       <span className="tb-badge">{cand.rule_v2.type}</span>{' '}
                       <span className="tb-badge warn">{cand.rule_v2.category}</span>
                     </div>
@@ -318,13 +311,8 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                           : 'danger'
                       }`}
                     >
-                      {cand.status === 'pending'
-                        ? '승인 대기'
-                        : cand.status === 'approved'
-                        ? `적용됨 (v${cand.applied_policy_version})`
-                        : cand.status === 'rolled_back'
-                        ? '롤백됨'
-                        : '거절됨'}
+                      {({ pending: '접수', in_review: '검토 중', tested: '테스트 완료',
+                        approved: `승인 · 반영 v${cand.applied_policy_version}`, rolled_back: '롤백', rejected: '반려' })[cand.status]}
                     </span>
                   </div>
 
@@ -344,9 +332,21 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                     </span>
                   </div>
 
+                  {testDraft?.id === cand.id && <div className="tm-subpanel">
+                    <label>합성 긍정 예시<textarea value={testDraft.positive} onChange={event =>
+                      setTestDraft({ ...testDraft, positive: event.target.value })} /></label>
+                    <label>합성 부정 예시<textarea value={testDraft.negative} onChange={event =>
+                      setTestDraft({ ...testDraft, negative: event.target.value })} /></label>
+                    <button type="button" className="tb-btn" disabled={busy || !testDraft.positive.trim() || !testDraft.negative.trim()}
+                      onClick={() => handleReviewCandidate(cand, 'test')}>테스트 실행</button>
+                  </div>}
                   <div className="tm-card-actions">
-                    {cand.status === 'pending' && (
+                    {['pending', 'in_review', 'tested'].includes(cand.status) && (cand.target_scope === 'personal' || isAdmin) && (
                       <>
+                        {cand.status === 'pending' && <button type="button" className="tb-btn" disabled={busy}
+                          onClick={() => handleReviewCandidate(cand, 'start_review')}>검토 시작</button>}
+                        <button type="button" className="tb-btn" disabled={busy}
+                          onClick={() => setTestDraft({ id: cand.id, positive: '', negative: '' })}>합성 예시 테스트</button>
                         <button
                           type="button"
                           className="tb-btn tb-btn-primary"
@@ -367,7 +367,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                         </button>
                       </>
                     )}
-                    {cand.status === 'approved' && (
+                    {cand.status === 'approved' && (cand.target_scope === 'personal' || isAdmin) && (
                       <button
                         type="button"
                         className="tb-btn tb-btn-danger"
@@ -389,7 +389,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
       {/* Feedback History & Policy Version Audit Trail */}
       <div className="tm-learning-grid">
         <div className="tm-subpanel">
-          <strong>내 피드백 기록 ({dashboard.feedbacks?.length || 0}건 — 원문 무저장)</strong>
+          <strong>{isAdmin ? "전사 개선 요청과 내 피드백" : "내 피드백 기록"} ({dashboard.feedbacks?.length || 0}건)</strong>
           <div className="tm-compact-list" data-testid="lf-feedback-history">
             {(dashboard.feedbacks || []).slice(0, 15).map((fb) => (
               <div key={fb.id} className="tm-compact-row">
@@ -397,9 +397,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                 <strong>{fb.category}</strong>
                 <code>{fb.generalized_shape || '(문맥 피드백)'}</code>
                 <span className="tm-muted-sm">{fb.status}</span>
-                <button type="button" className="tb-btn" disabled={busy} onClick={() => handleDeleteFeedback(fb.id)}>
-                  삭제
-                </button>
+                {fb.can_delete && <button type="button" className="tb-btn" disabled={busy} onClick={() => handleDeleteFeedback(fb.id)}>삭제</button>}
               </div>
             ))}
           </div>

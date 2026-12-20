@@ -82,7 +82,7 @@ class SavedPolicyUpdateRequest(StrictPolicyModel):
     preset_ids: Optional[List[str]] = Field(default=None, max_length=30)
     policy: Optional[Dict[str, Any]] = None
     rules_v2: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=200)
-    scope: Optional[Literal["personal", "team", "corporate_mandatory"]] = None
+    scope: Optional[Literal["personal", "team", "corporate_shared", "corporate_mandatory"]] = None
     enabled: Optional[bool] = None
     is_default: Optional[bool] = None
     change_note: Optional[str] = Field(default=None, max_length=500)
@@ -170,7 +170,9 @@ class FeedbackSubmitRequest(StrictPolicyModel):
 
 
 class CandidateReviewRequest(StrictPolicyModel):
-    action: Literal["approve", "reject"]
+    action: Literal["approve", "reject", "start_review", "test"]
+    positive_examples: List[str] = Field(default_factory=list, max_length=15)
+    negative_examples: List[str] = Field(default_factory=list, max_length=15)
     target_policy_id: Optional[str] = Field(default=None, max_length=64)
     review_note: str = Field(default="", max_length=500)
 

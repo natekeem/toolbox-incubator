@@ -62,6 +62,7 @@ def list_policies(response: Response, user: Dict[str, str] = Depends(get_current
         data={
             "policies": policies,
             "corporate_policies": corp_policies,
+            "shared_policies": masking_policy_service.list_shared_policies(user),
             "user_role": user.get("role", "employee"),
         },
         message=None,
@@ -239,6 +240,8 @@ def review_learning_candidate(
         target_policy_id=payload.target_policy_id,
         review_note=payload.review_note,
         user=user,
+        positive_examples=payload.positive_examples,
+        negative_examples=payload.negative_examples,
     )
     return CommonResponse(success=True, data=updated, message=None)
 
@@ -313,6 +316,24 @@ def delete_masking_recipe(
     response.headers["Cache-Control"] = "no-store"
     deleted = learning_recipe_service.delete_recipe(recipe_id, user)
     return CommonResponse(success=True, data=deleted, message=None)
+
+
+@router.get("/share-requests", response_model=CommonResponse)
+def list_share_requests(response: Response, user: Dict[str, str] = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return CommonResponse(success=True, data={"requests": masking_policy_service.list_share_requests(user)})
+
+
+@router.post("/share-requests/{request_id}/review", response_model=CommonResponse)
+def review_share_request(request_id: str, approved: bool, response: Response, user: Dict[str, str] = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return CommonResponse(success=True, data=masking_policy_service.review_share_request(request_id, approved, user))
+
+
+@router.post("/{policy_id}/share-request", response_model=CommonResponse)
+def submit_share_request(policy_id: str, response: Response, user: Dict[str, str] = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return CommonResponse(success=True, data=masking_policy_service.submit_share_request(policy_id, user))
 
 
 # ---- Saved Policy CRUD, Clone, Versioning & Diff ----

@@ -20,7 +20,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from core.config import get_sqlite_path
-from core.db import execute_insert, execute_query, execute_update, utc_now_iso
+from core.db import _get_connection, execute_insert, execute_query, execute_update, utc_now_iso
 from core.stats import record_complete
 from models.masking_policy import Policy, Rule
 from services.masking_core.compiler import (
@@ -81,6 +81,19 @@ def ensure_masking_policy_schema() -> None:
         try:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS toolbox_masking_share_requests (
+                  id TEXT PRIMARY KEY,
+                  owner_id TEXT NOT NULL,
+                  source_id TEXT NOT NULL,
+                  source_version INTEGER NOT NULL,
+                  title TEXT NOT NULL,
+                  status TEXT NOT NULL DEFAULT 'pending',
+                  published_id TEXT,
+                  reviewer_id TEXT,
+                  created_at TEXT NOT NULL,
+                  reviewed_at TEXT,
+                  UNIQUE(source_id, source_version)
+                );
                 CREATE TABLE IF NOT EXISTS toolbox_masking_policies (
                   id TEXT PRIMARY KEY,
                   owner_id TEXT NOT NULL,
@@ -407,8 +420,10 @@ def _record_policy_version_snapshot(
     rules_v2_dicts: Sequence[Dict[str, Any]],
     change_note: str,
     created_at: str,
+    connection: Optional[sqlite3.Connection] = None,
 ) -> None:
-    execute_insert(
+    insert = connection.execute if connection is not None else execute_insert
+    insert(
         """
         INSERT INTO toolbox_masking_policy_versions (
           policy_id, version, owner_id, editor_id, editor_name, scope, title, description,
@@ -439,7 +454,7 @@ def list_user_policies(user: Dict[str, str]) -> List[Dict[str, Any]]:
     rows = execute_query(
         """
         SELECT * FROM toolbox_masking_policies
-         WHERE owner_id = ? AND (scope IS NULL OR scope != 'corporate_mandatory')
+         WHERE owner_id = ? AND (scope IS NULL OR scope NOT IN ('corporate_shared', 'corporate_mandatory'))
          ORDER BY is_default DESC, updated_at DESC
         """,
         (user["id"],),
@@ -460,6 +475,84 @@ def list_corporate_policies() -> List[Dict[str, Any]]:
     return [_row_to_saved_policy(r) for r in rows]
 
 
+def list_shared_policies(user: Dict[str, str]) -> List[Dict[str, Any]]:
+    ensure_masking_policy_schema()
+    return [_row_to_saved_policy(row) for row in execute_query(
+        """SELECT * FROM toolbox_masking_policies
+           WHERE scope = 'corporate_shared' AND (enabled = 1 OR ? = 1)
+           ORDER BY updated_at DESC, id ASC""",
+        (int(user.get("role") == "admin"),),
+    )]
+
+
+def list_share_requests(user: Dict[str, str]) -> List[Dict[str, Any]]:
+    ensure_masking_policy_schema()
+    return execute_query(
+        """SELECT * FROM toolbox_masking_share_requests
+           WHERE owner_id = ? OR ? = 1 ORDER BY created_at DESC LIMIT 100""",
+        (user["id"], int(user.get("role") == "admin")),
+    )
+
+
+def submit_share_request(policy_id: str, user: Dict[str, str]) -> Dict[str, Any]:
+    policy = get_user_policy(policy_id, user)
+    if policy["scope"] != "personal" or policy["owner_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="내 개인 정책만 공유를 요청할 수 있습니다.")
+    request_id = f"share-{uuid.uuid4().hex}"
+    try:
+        execute_insert(
+            """INSERT INTO toolbox_masking_share_requests
+               (id, owner_id, source_id, source_version, title, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (request_id, user["id"], policy_id, policy["version"], policy["title"], utc_now_iso()),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="이미 이 버전의 공유 요청이 있습니다.") from exc
+    return {"id": request_id, "status": "pending"}
+
+
+def review_share_request(request_id: str, approved: bool, user: Dict[str, str]) -> Dict[str, Any]:
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="전사 공유 승인은 관리자만 할 수 있습니다.")
+    ensure_masking_policy_schema()
+    now = utc_now_iso()
+    published_id = f"pol-{uuid.uuid4().hex[:12]}" if approved else None
+    status = "approved" if approved else "rejected"
+    with _get_connection() as conn:
+        updated = conn.execute(
+            """UPDATE toolbox_masking_share_requests
+               SET status = ?, reviewer_id = ?, reviewed_at = ?, published_id = ?
+               WHERE id = ? AND status = 'pending'""",
+            (status, user["id"], now, published_id, request_id),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(status_code=409, detail="검토 가능한 공유 요청이 없습니다.")
+        if approved:
+            # Publish exactly the submitted version, and reject a changed source.
+            inserted = conn.execute(
+                """INSERT INTO toolbox_masking_policies
+                   (id, owner_id, owner_name, owner_dept, scope, enabled, title, description,
+                    preset_ids_json, policy_json, policy_v2_json, is_default, version, created_at, updated_at)
+                   SELECT ?, p.owner_id, p.owner_name, p.owner_dept, 'corporate_shared', 1,
+                          p.title, p.description, p.preset_ids_json, p.policy_json, p.policy_v2_json, 0, 1, ?, ?
+                   FROM toolbox_masking_policies p JOIN toolbox_masking_share_requests r ON r.source_id = p.id
+                   WHERE r.id = ? AND p.owner_id = r.owner_id AND p.scope = 'personal' AND p.version = r.source_version""",
+                (published_id, now, now, request_id),
+            )
+            if inserted.rowcount != 1:
+                raise HTTPException(status_code=409, detail="정책이 변경되었습니다. 최신 버전으로 다시 요청해 주세요.")
+            conn.execute(
+                """INSERT INTO toolbox_masking_policy_versions
+                   (policy_id, version, owner_id, editor_id, editor_name, scope, title, description,
+                    preset_ids_json, policy_json, policy_v2_json, change_note, created_at)
+                   SELECT id, version, owner_id, ?, ?, scope, title, description,
+                          preset_ids_json, policy_json, policy_v2_json, ?, ?
+                   FROM toolbox_masking_policies WHERE id = ?""",
+                (user["id"], user.get("name", user["id"]), f"전사 공유 승인 {request_id}", now, published_id),
+            )
+    return {"id": request_id, "status": status, "published_id": published_id}
+
+
 def get_user_policy(policy_id: str, user: Dict[str, str]) -> Dict[str, Any]:
     ensure_masking_policy_schema()
     rows = execute_query("SELECT * FROM toolbox_masking_policies WHERE id = ?", (policy_id,))
@@ -467,7 +560,9 @@ def get_user_policy(policy_id: str, user: Dict[str, str]) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="요청한 보안 정책을 찾을 수 없습니다.")
     row = rows[0]
     scope = row.get("scope") or "personal"
-    if scope == "corporate_mandatory":
+    if scope in ("corporate_shared", "corporate_mandatory"):
+        if scope == "corporate_shared" and not row["enabled"] and user.get("role") != "admin":
+            raise HTTPException(status_code=404, detail="공유 정책이 비활성화되었습니다.")
         return _row_to_saved_policy(row)
     if row["owner_id"] != user["id"]:
         raise HTTPException(status_code=403, detail="본인이 소유한 보안 정책만 조회할 수 있습니다.")
@@ -524,6 +619,8 @@ def create_user_policy(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[s
     scope = str(raw_body.get("scope") or "personal").strip()
     if scope == "corporate_mandatory" and user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="전사 공통 필수 정책은 관리자(admin) 권한으로만 생성할 수 있습니다.")
+    if scope == "corporate_shared":
+        raise HTTPException(status_code=403, detail="전사 공유는 승인 절차를 이용해 주세요.")
     if scope not in ("personal", "team", "corporate_mandatory"):
         scope = "personal"
 
@@ -588,7 +685,13 @@ def create_user_policy(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[s
     return get_user_policy(policy_id, user)
 
 
-def update_user_policy(policy_id: str, raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str, Any]:
+def update_user_policy(
+    policy_id: str,
+    raw_body: Dict[str, Any],
+    user: Dict[str, str],
+    *,
+    expected_version: Optional[int] = None,
+) -> Dict[str, Any]:
     ensure_masking_policy_schema()
     _reject_forbidden_content_keys(raw_body)
 
@@ -597,11 +700,14 @@ def update_user_policy(policy_id: str, raw_body: Dict[str, Any], user: Dict[str,
         raise HTTPException(status_code=404, detail="보안 정책을 찾을 수 없습니다.")
     row = rows[0]
     cur_scope = row.get("scope") or "personal"
-    if cur_scope == "corporate_mandatory":
+    if cur_scope in ("corporate_shared", "corporate_mandatory"):
         if user.get("role") != "admin":
             raise HTTPException(status_code=403, detail="전사 공통 필수 정책은 관리자만 수정할 수 있습니다.")
     elif row["owner_id"] != user["id"]:
         raise HTTPException(status_code=403, detail="본인이 소유한 보안 정책만 수정할 수 있습니다.")
+
+    if expected_version is not None and int(row["version"]) != expected_version:
+        raise HTTPException(409, "정책 버전이 변경되었습니다. 다시 검토해 주세요.")
 
     current = _row_to_saved_policy(row)
     title = str(raw_body["title"] if "title" in raw_body and raw_body["title"] is not None else current["title"]).strip()
@@ -619,6 +725,8 @@ def update_user_policy(policy_id: str, raw_body: Dict[str, Any], user: Dict[str,
     )
 
     next_scope = str(raw_body.get("scope") or cur_scope)
+    if "corporate_shared" in (cur_scope, next_scope) and cur_scope != next_scope:
+        raise HTTPException(status_code=403, detail="전사 공유는 승인 절차를 이용해 주세요.")
     if next_scope == "corporate_mandatory" and user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="관리자만 전사 공통 필수 정책으로 전환할 수 있습니다.")
 
@@ -647,41 +755,46 @@ def update_user_policy(policy_id: str, raw_body: Dict[str, Any], user: Dict[str,
     now = utc_now_iso()
     v1_dict = compiled_v1.model_dump()
 
-    execute_update(
-        """
-        UPDATE toolbox_masking_policies
-           SET scope = ?, enabled = ?, title = ?, description = ?, preset_ids_json = ?,
-               policy_json = ?, policy_v2_json = ?, is_default = ?, version = ?, updated_at = ?
-         WHERE id = ?
-        """,
-        (
-            next_scope,
-            enabled,
-            title,
-            description,
-            json.dumps(preset_ids, ensure_ascii=False),
-            json.dumps(v1_dict, ensure_ascii=False),
-            json.dumps(v2_dicts, ensure_ascii=False),
-            is_default,
-            next_version,
-            now,
-            policy_id,
-        ),
-    )
-    _record_policy_version_snapshot(
-        policy_id=policy_id,
-        version=next_version,
-        owner_id=row["owner_id"],
-        editor=user,
-        scope=next_scope,
-        title=title,
-        description=description,
-        preset_ids=preset_ids,
-        policy_v1_dict=v1_dict,
-        rules_v2_dicts=v2_dicts,
-        change_note=str(raw_body.get("change_note") or f"v{next_version} 정책 수정"),
-        created_at=now,
-    )
+    with _get_connection() as conn:
+        updated = conn.execute(
+            """
+            UPDATE toolbox_masking_policies
+               SET scope = ?, enabled = ?, title = ?, description = ?, preset_ids_json = ?,
+                   policy_json = ?, policy_v2_json = ?, is_default = ?, version = ?, updated_at = ?
+             WHERE id = ? AND version = ?
+            """,
+            (
+                next_scope,
+                enabled,
+                title,
+                description,
+                json.dumps(preset_ids, ensure_ascii=False),
+                json.dumps(v1_dict, ensure_ascii=False),
+                json.dumps(v2_dicts, ensure_ascii=False),
+                is_default,
+                next_version,
+                now,
+                policy_id,
+                next_version - 1,
+            ),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "정책 버전이 변경되었습니다. 다시 검토해 주세요.")
+        _record_policy_version_snapshot(
+            policy_id=policy_id,
+            version=next_version,
+            owner_id=row["owner_id"],
+            editor=user,
+            scope=next_scope,
+            title=title,
+            description=description,
+            preset_ids=preset_ids,
+            policy_v1_dict=v1_dict,
+            rules_v2_dicts=v2_dicts,
+            change_note=str(raw_body.get("change_note") or f"v{next_version} 정책 수정"),
+            created_at=now,
+            connection=conn,
+        )
     return get_user_policy(policy_id, user)
 
 
@@ -789,7 +902,7 @@ def delete_user_policy(policy_id: str, user: Dict[str, str]) -> Dict[str, Any]:
     if not rows:
         raise HTTPException(status_code=404, detail="보안 정책을 찾을 수 없습니다.")
     scope = rows[0].get("scope") or "personal"
-    if scope == "corporate_mandatory":
+    if scope in ("corporate_shared", "corporate_mandatory"):
         if user.get("role") != "admin":
             raise HTTPException(status_code=403, detail="전사 공통 필수 정책은 관리자만 삭제할 수 있습니다.")
         execute_update("DELETE FROM toolbox_masking_policies WHERE id = ?", (policy_id,))
@@ -902,7 +1015,7 @@ def resolve_effective_policy(
             """
             SELECT * FROM toolbox_masking_policies
              WHERE owner_id = ? AND is_default = 1 AND enabled = 1
-               AND (scope IS NULL OR scope != 'corporate_mandatory')
+               AND (scope IS NULL OR scope NOT IN ('corporate_shared', 'corporate_mandatory'))
              ORDER BY updated_at ASC
             """,
             (user["id"],),
@@ -1100,7 +1213,7 @@ def list_resolved_policy_options(user: Dict[str, str]) -> List[Dict[str, Any]]:
             }
         )
 
-    for saved in list_user_policies(user):
+    for saved in list_user_policies(user) + list_shared_policies(user):
         if not saved["enabled"]:
             continue
         resolved = resolve_effective_policy(
@@ -1109,12 +1222,15 @@ def list_resolved_policy_options(user: Dict[str, str]) -> List[Dict[str, Any]]:
             policy_ids=[saved["id"]],
         )
         default_tag = " [기본]" if saved["is_default"] else ""
+        is_shared = saved["scope"] == "corporate_shared"
+        scope_label = "전사 공유" if is_shared else "내 정책"
+        option_scope = "corporate_shared" if is_shared else "personal"
         options.append(
             {
                 "id": saved["id"],
-                "name": f"[내 정책] {saved['title']} (v{saved['version']}){default_tag}",
-                "source": "personal",
-                "group": "personal",
+                "name": f"[{scope_label}] {saved['title']} (v{saved['version']}){default_tag}",
+                "source": option_scope,
+                "group": option_scope,
                 "rule_count": resolved["custom_rule_count"],
                 "value": resolved["policy_dict"],
             }

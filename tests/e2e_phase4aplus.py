@@ -1,0 +1,215 @@
+
+import csv
+import io
+import json
+import os
+import uuid
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from PIL import Image, ImageDraw, ImageFont
+from image_masking_fixture import BASE, ROOT
+
+
+def make_image():
+    image = Image.new("RGB", (1000, 360), "white")
+    font = ImageFont.truetype("malgun.ttf", 52)
+    ImageDraw.Draw(image).text((55, 100), "010-1234-5678", fill="black", font=font)
+    output = io.BytesIO()
+    image.save(output, "PNG")
+    return output.getvalue()
+
+
+def main():
+    out = ROOT / ".local-runtime/phase4aplus/evidence"
+    out.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(headless=True, executable_path=os.getenv("MASKING_BROWSER_EXE"))
+        context = browser.new_context(viewport={"width": 1440, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+        page = context.new_page()
+        page.set_default_timeout(12000)
+        tag = uuid.uuid4().hex[:6]
+        template_title = "Synthetic Table " + tag
+        policy_title = "Synthetic Shared " + tag
+        collection_title = "Synthetic Collection " + tag
+        page.goto(BASE + "/login")
+        page.get_by_role("button", name="User 1", exact=False).click()
+        page.goto(BASE + "/tools/security-masking")
+        text = page.get_by_test_id("text-masking-input")
+        text.fill("Synthetic public summary and contact qa@example.test")
+        page.get_by_test_id("run-text-masking-btn").click()
+        result = page.get_by_test_id("highlight-preview-box")
+        expect(result).to_be_visible()
+        assert abs(text.bounding_box()["y"] - result.bounding_box()["y"]) < 2
+        page.screenshot(path=str(out / "text-1440.png"))
+        common = page.locator(".tm-common-toolbar")
+        expect(common.get_by_test_id("load-file-btn")).to_be_visible()
+        common.get_by_test_id("center-mode-table").click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        common.get_by_test_id("clear-input-btn").click()
+        original = page.get_by_role("region", name="원본 표")
+        masked = page.get_by_role("region", name="결과 표")
+        expect(original.locator("tbody td")).to_have_count(16)
+        expect(masked.locator("tbody td")).to_have_count(16)
+        original.get_by_label("열 1 이름", exact=True).fill("contact")
+        cell = original.get_by_label("1행 1열", exact=True)
+        cell.fill("synthetic")
+        cell.evaluate(r"""element => {
+          const data = new DataTransfer();
+          data.setData('text/plain', 'qa@example.test\t12.7\t정상\t"sample, checked"\t=1+1\nqa@example.test\t15.1\t확인\t""\tplain');
+          element.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+        }""")
+        expect(original.get_by_label("1행 5열", exact=True)).to_have_value("=1+1")
+        page.get_by_role("button", name="행 추가", exact=True).click()
+        expect(original.locator("tbody tr")).to_have_count(5)
+        original.get_by_label("5행 1열", exact=True).click()
+        page.get_by_role("button", name="선택 행 삭제").click()
+        expect(original.locator("tbody tr")).to_have_count(4)
+        page.get_by_role("button", name="오른쪽에 열 추가").click()
+        expect(original.locator("thead th")).to_have_count(7)
+        original.get_by_role("button", name="6열 옵션", exact=True).click()
+        page.get_by_role("button", name="원본 열 삭제").click()
+        expect(original.locator("thead th")).to_have_count(6)
+        original.get_by_role("button", name="1열 옵션", exact=True).click()
+        props = page.get_by_role("region", name="열 속성")
+        props.get_by_label("열 처리", exact=True).select_option("keep")
+        props.get_by_label("출력 열 이름").fill("masked-contact")
+        props.get_by_role("button", name="닫기").click()
+        original.get_by_role("button", name="3열 옵션", exact=True).click()
+        props.get_by_label("열 처리", exact=True).select_option("drop")
+        props.get_by_role("button", name="닫기").click()
+        with page.expect_response(lambda response: "/api/text-masking/" in response.url and response.url.endswith("/apply-table")) as applied:
+            page.get_by_test_id("table-apply-masking-btn").click()
+        assert applied.value.ok, applied.value.text()
+        expect(masked.get_by_text("삭제됨")).to_be_visible()
+        expect(masked.get_by_text("masked-contact")).to_be_visible()
+        expect(masked.get_by_test_id("table-result-cell-0-1")).to_have_text("12.7")
+        expect(masked.get_by_test_id("table-result-cell-0-0")).not_to_have_text("qa@example.test")
+        original.get_by_label("1행 2열", exact=True).click()
+        expect(masked.get_by_test_id("table-result-cell-0-1")).to_have_class("sg-selected")
+        page.screenshot(path=str(out / "table-1440.png"))
+        page.set_viewport_size({"width": 1280, "height": 768})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        source_scroll = original.locator(".sg-scroll")
+        source_scroll.evaluate("(element) => { element.scrollLeft = 150; element.dispatchEvent(new Event('scroll')); }")
+        assert masked.locator(".sg-scroll").evaluate("(element) => element.scrollLeft") > 0
+        page.screenshot(path=str(out / "table-1280.png"))
+        page.get_by_test_id("human-review-checkbox").check()
+        for name, delimiter in (("csv", ","), ("tsv", "\t"), ("txt", "\t")):
+            page.get_by_label("표 출력 형식").select_option(name)
+            with page.expect_download() as download:
+                page.get_by_test_id("download-masked-btn").click()
+            assert download.value.suggested_filename.endswith("." + name)
+            content = Path(download.value.path()).read_text(encoding="utf-8")
+            rows = list(csv.reader(io.StringIO(content), delimiter=delimiter))
+            assert rows[0][0] == "masked-contact" and len(rows[0]) == 4
+            assert rows[1][1] == "12.7" and rows[1][-1].startswith("'=")
+            with page.expect_response(lambda response: response.url.endswith("/api/text-masking/export")) as copied:
+                page.get_by_test_id("copy-masked-btn").click()
+            assert copied.value.ok
+        original.get_by_label("1행 2열", exact=True).fill("99")
+        expect(page.get_by_test_id("download-masked-btn")).to_be_disabled()
+        page.get_by_test_id("table-save-plan-recipe-btn").click()
+        page.get_by_test_id("recipe-title-input").fill(template_title)
+        with page.expect_response(lambda response: response.url.endswith("/recipes") and response.request.method == "POST") as saved:
+            page.get_by_test_id("confirm-save-recipe-btn").click()
+        assert saved.value.ok, saved.value.text()
+        page.get_by_test_id("tab-recipes").click()
+        page.get_by_role("button", name=template_title).click()
+        page.screenshot(path=str(out / "templates-1280.png"))
+        page.get_by_role("button", name="현재 작업에 적용").click()
+        expect(original.get_by_label("1행 2열", exact=True)).to_have_value("99")
+        page.get_by_test_id("tab-image").click()
+        page.get_by_label("이미지 업로드").set_input_files({"name": "synthetic.png", "mimeType": "image/png", "buffer": make_image()})
+        with page.expect_response(lambda response: response.url.endswith("/api/image-masking/detect")) as detected:
+            page.get_by_role("button", name="자동 마스킹").click()
+        assert detected.value.ok, detected.value.status
+        assert detected.value.json()["data"]["regions"], "OCR sample did not produce a masking region"
+        region = page.locator(".im-region").first
+        region.hover()
+        tooltip = page.get_by_role("tooltip")
+        expect(tooltip).to_be_visible()
+        assert not region.get_attribute("title")
+        assert tooltip.evaluate("(el) => getComputedStyle(el).pointerEvents") == "none"
+        page.screenshot(path=str(out / "image-tooltip-1280.png"))
+        page.keyboard.press("Escape")
+        expect(tooltip).to_have_count(0)
+        page.get_by_role("button", name="영역 설명").click()
+        region.hover()
+        expect(tooltip).to_have_count(0, timeout=1200)
+        page.get_by_test_id("tab-policies").click()
+        page.get_by_test_id("pm-new-policy-btn").click()
+        page.get_by_test_id("pm-title-input").fill(policy_title)
+        with page.expect_response(lambda response: response.url.endswith("/api/masking-policies") and
+                                  response.request.method == "POST") as created:
+            page.get_by_test_id("pm-save-policy-btn").click()
+        assert created.value.ok, created.value.text()
+        policy = created.value.json()["data"]
+        expect(page.get_by_role("button", name="전사 공유 요청")).to_be_visible()
+        with page.expect_response(lambda response: response.url.endswith("/share-request")) as requested:
+            page.get_by_role("button", name="전사 공유 요청").click()
+        assert requested.value.ok
+        page.get_by_label("SSO 테스트 계정 전환").select_option("user2")
+        page.get_by_test_id("tab-policies").click()
+        expect(page.get_by_test_id("pm-select-policy-" + policy["id"])).to_have_count(0)
+        page.get_by_label("SSO 테스트 계정 전환").select_option("admin")
+        page.get_by_test_id("tab-policies").click()
+        page.get_by_text("전사 공유 요청 (", exact=False).click()
+        pending = page.locator(".tm-policy-card").filter(has_text=policy_title)
+        with page.expect_response(lambda response: "/share-requests/" in response.url) as approved:
+            pending.get_by_role("button", name="공유 승인").click()
+        assert approved.value.ok, approved.value.text()
+        public_id = approved.value.json()["data"]["published_id"]
+        page.get_by_label("SSO 테스트 계정 전환").select_option("user2")
+        page.get_by_test_id("tab-policies").click()
+        page.get_by_role("button", name="전사 공유", exact=True).click()
+        page.get_by_role("button", name=policy_title, exact=False).click()
+        expect(page.get_by_test_id("pm-save-policy-btn")).to_be_disabled()
+        page.screenshot(path=str(out / "shared-policy-1280.png"))
+        page.get_by_test_id("tab-image").click()
+        expect(page.locator(".im-policy-options input[value='" + public_id + "']")).not_to_be_checked()
+        page.get_by_test_id("tab-workspace").click()
+        page.get_by_test_id("open-save-recipe-btn").click()
+        page.get_by_label("종류").select_option("policy_collection")
+        page.get_by_test_id("recipe-title-input").fill(collection_title)
+        with page.expect_response(lambda response: response.url.endswith("/recipes") and response.request.method == "POST") as collection:
+            page.get_by_test_id("confirm-save-recipe-btn").click()
+        assert collection.value.ok, collection.value.text()
+        page.get_by_test_id("tab-recipes").click()
+        page.get_by_role("button", name=collection_title).click()
+        page.get_by_role("button", name="현재 작업에 적용").click()
+        expect(page.get_by_test_id("text-masking-input")).to_be_visible()
+        page.get_by_test_id("tab-policies").click()
+        page.get_by_role("button", name="기본 제공", exact=True).click()
+        page.locator(".tm-preset-name").first.click()
+        expect(page.get_by_role("region", name="기본 제공 정책 상세")).to_be_visible()
+        page.screenshot(path=str(out / "built-in-1280.png"))
+        page.get_by_role("button", name="개선 요청", exact=True).click()
+        expect(page.get_by_test_id("feedback-form")).to_contain_text("관리자에게 전사 개선 요청")
+        page.get_by_test_id("lf-token-input").fill("SYN-3867")
+        with page.expect_response(lambda response: response.url.endswith("/learning/feedback")) as submitted:
+            page.get_by_test_id("lf-submit-feedback-btn").click()
+        assert submitted.value.ok, submitted.value.text()
+        page.screenshot(path=str(out / "learning-user-1280.png"))
+        page.get_by_label("SSO 테스트 계정 전환").select_option("admin")
+        page.get_by_test_id("tab-learning").click()
+        expect(page.get_by_text("전사 개선 요청 검토", exact=False)).to_be_visible()
+        organization_candidates = page.locator(".tm-candidate-item").filter(has_text="전사 제안")
+        candidate = organization_candidates.filter(has=page.get_by_role("button", name="검토 시작")).first
+        candidate.get_by_role("button", name="검토 시작").click()
+        reviewing = organization_candidates.filter(has_text="검토 중").first
+        reviewing.get_by_role("button", name="합성 예시 테스트").click()
+        reviewing.get_by_label("합성 긍정 예시").fill("SYN-3867")
+        reviewing.get_by_label("합성 부정 예시").fill("public")
+        with page.expect_response(lambda response: response.url.endswith("/review")) as tested:
+            reviewing.get_by_role("button", name="테스트 실행").click()
+        assert tested.value.ok, tested.value.text()
+        expect(organization_candidates.filter(has_text="테스트 완료").first).to_be_visible()
+        page.screenshot(path=str(out / "learning-admin-1280.png"))
+        browser.close()
+    print(json.dumps({"browser": "passed", "screenshots": str(out)}))
+
+
+if __name__ == "__main__":
+    main()

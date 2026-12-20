@@ -7,7 +7,7 @@ import './SecurityMasking.css';
 
 const tabs = [
   ['workspace', '텍스트 마스킹'], ['image', '이미지 마스킹'],
-  ['policies', '정책 관리'], ['learning', '학습 및 개선'], ['recipes', '레시피'],
+  ['policies', '정책 관리'], ['learning', '학습 및 개선'], ['recipes', '정책 모음 · 작업 템플릿'],
 ];
 
 export const maskingIds = ['text-masking', 'image-masking'];

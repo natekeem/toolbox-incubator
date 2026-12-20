@@ -135,6 +135,10 @@ const maskingPolicyApi = {
   getPolicyCatalog,
   getPolicyOptions,
   listSavedPolicies,
+  listShareRequests: async () => unwrap(await get('/api/masking-policies/share-requests')),
+  submitShareRequest: async id => unwrap(await post(`/api/masking-policies/${encodeURIComponent(id)}/share-request`, {})),
+  reviewShareRequest: async (id, approved) =>
+    unwrap(await post(`/api/masking-policies/share-requests/${encodeURIComponent(id)}/review?approved=${approved}`, {})),
   getSavedPolicy,
   createSavedPolicy,
   updateSavedPolicy,
