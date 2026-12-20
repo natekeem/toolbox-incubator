@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { clampBox, mandatoryCovered, renderMask, unionBox } from './maskingGeometry';
 import { post } from '../../api/client';
 import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
@@ -46,7 +47,7 @@ export async function exportPng(item) {
   return response.blob();
 }
 
-export default function MaskingWorkbench({ item, patch, policyIds, settings, download, busy, feedback, stale, view }) {
+export default function MaskingWorkbench({ item, patch, policyIds, settings, download, busy, feedback, stale, view, policies }) {
   const [bitmap, setBitmap] = useState(null);
   const [imageError, setImageError] = useState('');
   const [selected, setSelected] = useState([]);
@@ -54,6 +55,35 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   const [linked, setLinked] = useState(view.linked ?? true);
   const [sourceZoom, setSourceZoom] = useState(view.sourceZoom ?? null);
   const [tips, setTips] = useState(view.tips ?? true);
+  const [tooltip, setTooltip] = useState(null);
+  const tooltipTimer = useRef(null);
+  const hideTip = () => {
+    clearTimeout(tooltipTimer.current);
+    setTooltip(null);
+  };
+  useEffect(() => {
+    function dismiss(event) {
+      if (event.key !== 'Escape') return;
+      clearTimeout(tooltipTimer.current);
+      setTooltip(null);
+    }
+    window.addEventListener('keydown', dismiss);
+    return () => {
+      window.removeEventListener('keydown', dismiss);
+      clearTimeout(tooltipTimer.current);
+    };
+  }, []);
+  function showTip(event, region) {
+    hideTip();
+    if (!tips || hand || action.current || pan.current || tool !== 'select') return;
+    const target = event.currentTarget;
+    tooltipTimer.current = setTimeout(() => {
+      if (!target.isConnected || action.current || pan.current) return;
+      const rect = target.getBoundingClientRect();
+      setTooltip({ region, left: Math.max(8, Math.min(rect.left, window.innerWidth - 268)),
+        top: rect.bottom + 120 < window.innerHeight ? rect.bottom + 8 : Math.max(8, rect.top - 116) });
+    }, 240);
+  }
   const [hand, setHand] = useState(false);
   const spaceHeld = useRef(false);
   const pan = useRef(null);
@@ -161,6 +191,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
       Math.max(0, Math.min(height, Math.round((e.clientY-rect.top)*height/rect.height)))];
   }
   function begin(e, region, resize = false) {
+    hideTip();
     if (original || e.button !== 0) return;
     if (tool === 'polygon') {
       setVertices(points => [...points, point(e)]);
@@ -243,7 +274,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
-    else if (event.key === 'Escape') { setVertices([]); setTool('select'); setFocus(false); setSelected([]); }
+    else if (event.key === 'Escape') { hideTip(); setVertices([]); setTool('select'); setFocus(false); setSelected([]); }
     else if (event.key === 'Delete' && chosen.length) { event.preventDefault(); remove(); }
     else if (event.key === 'Enter' && tool === 'polygon') finishPolygon();
     else if (event.key === ' ') { event.preventDefault(); spaceHeld.current = true; }
@@ -352,19 +383,31 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
       <button aria-pressed={compare} onClick={() => setCompare(v => !v)}>나란히 비교</button>
       <button aria-pressed={linked} onClick={() => { if (linked) setSourceZoom(zoom); setLinked(!linked); }}>확대·이동 동기화</button>
       <button aria-pressed={hand} onClick={() => setHand(v => !v)}>화면 이동</button>
-      <button aria-pressed={tips} onClick={() => setTips(v => !v)}>영역 설명</button>
+      <button aria-pressed={tips} onClick={() => { hideTip(); setTips(v => !v); }}>영역 설명</button>
       <button aria-pressed={original} onClick={() => setOriginal(v => !v)}>{original ? '마스킹 보기' : '원본 보기'}</button>
       <button disabled={!chosen.length} onClick={zoomSelection}>선택 영역 확대</button>
       <button onClick={() => setFocus(v => !v)}>{focus ? '전체 화면 닫기' : '전체 화면'}</button>
     </div>
     {imageError && <p role="alert">{imageError}</p>}
     {item.result.status === 'partial' && <p className="im-notice" role="status">{item.result.warnings.map(w => label[w] || w).join(' ')}{!permitted && ' 현재 설정에서 파일 반출이 제한됩니다.'}</p>}
+    {tooltip && tips && createPortal(
+      <div role="tooltip" className="im-region-tip" style={{ left: tooltip.left, top: tooltip.top }}>
+        <strong>{CATEGORY_KO_NAMES[tooltip.region.category] || tooltip.region.category}</strong>
+        <div>{(tooltip.region.rule_ids || []).map(id =>
+          policies.find(policy => policy.rule_ids?.includes(id))?.name).filter(Boolean)
+          .filter((name, index, all) => all.indexOf(name) === index).join(', ')
+          || policies.filter(policy => policyIds.includes(policy.id)).map(policy => policy.name).join(', ')
+          || '기본 보안 정책'}</div>
+        <div>{(tooltip.region.sources || []).join(', ') || '수동 지정'}
+          {tooltip.region.confidence_score != null && ' · ' + tooltip.region.confidence_score.toFixed(2)}</div>
+        <div>{tooltip.region.mandatory ? '필수 마스킹' : '선택 마스킹'}</div>
+      </div>, document.body)}
     <div className="im-edit-grid">
       <div className={'im-previews' + (compare ? ' compare' : '')}>
         {compare && <div><h3>원본</h3><div className="im-viewport" ref={source} {...viewportEvents()} onScroll={event => sync(event.currentTarget, preview, 'sourceScroll')}>
           <div className="im-stage" style={{ width: linked ? displayWidth : sourceZoom === null ? '100%' : width * sourceZoom + 'px', aspectRatio: width/height }}><canvas ref={originalCanvas} aria-label="원본 이미지"/></div>
         </div></div>}
-        <div><h3>{original ? '원본 비교' : '마스킹 결과'}</h3><div className="im-viewport" ref={preview} {...viewportEvents()} onScroll={event => sync(event.currentTarget, source, 'resultScroll')}>
+        <div><h3>{original ? '원본 비교' : '마스킹 결과'}</h3><div className="im-viewport" ref={preview} {...viewportEvents()} onScroll={event => { hideTip(); sync(event.currentTarget, source, 'resultScroll'); }}>
           <div className={'im-stage tool-' + tool} ref={stage} style={{ width: displayWidth, aspectRatio: width/height }}
             onPointerDown={e => begin(e)} onPointerMove={move} onPointerUp={end}
             onPointerCancel={() => { action.current = null; setDraft(null); }}>
@@ -374,10 +417,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
               const [a,b,c,d] = current.bbox;
               const isSelected = selected.includes(region.id);
               return <div key={region.id} data-region-id={region.id}
-                title={tips ? [CATEGORY_KO_NAMES[region.category] || region.category,
-                  ...(region.rule_ids || []), ...(region.sources || []),
-                  region.confidence_score != null && '탐지 점수 ' + region.confidence_score.toFixed(2),
-                  region.mandatory && '필수'].filter(Boolean).join(' · ') : undefined}
+                onPointerEnter={event => showTip(event, region)} onPointerLeave={hideTip}
                 className={'im-region' + (isSelected ? ' selected' : '') + (region.applied === false ? ' uncovered' : '')}
                 style={{ left: a/width*100+'%', top: b/height*100+'%', width: (c-a)/width*100+'%', height: (d-b)/height*100+'%' }}
                 onPointerDown={e => { if (tool === 'select') begin(e, region); }}

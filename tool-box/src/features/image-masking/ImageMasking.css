@@ -77,3 +77,22 @@
 .im-region-properties { position: relative; }
 .im-region-properties > summary { cursor: pointer; }
 .im-region-properties > div { position: absolute; inset-inline: 0; z-index: 5; background: #fff; padding: 8px; border: 1px solid var(--border-color); border-radius: 7px; }
+
+.im-region-tip {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 16px));
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background, white);
+  color: var(--text-primary, #182235);
+  box-shadow: 0 6px 20px #18223540;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  max-height: 108px;
+  overflow: hidden;
+}

@@ -64,7 +64,7 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
     }).catch(() => {});
     maskingPolicyApi.getPolicyCatalog().then(data => { if (current) setCatalog(data); }).catch(() => {});
     maskingPolicyApi.listSavedPolicies().then(data => {
-      if (current) setSavedDetails([...(data?.policies || []), ...(data?.corporate_policies || [])]);
+      if (current) setSavedDetails([...(data?.policies || []), ...(data?.corporate_policies || []), ...(data?.shared_policies || [])]);
     }).catch(() => {});
     return () => { current = false; };
   }, [active, onRefreshPolicies]);
@@ -100,9 +100,14 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
     const recipe = recipes.find(entry => entry.id === recipeId);
     if (!recipe) return;
     const mode = recipe.processing_mode === 'ai_precision' ? 'semantic' : recipe.processing_mode;
-    const ids = [...new Set([...(recipe.preset_ids || []), ...(recipe.policy_id ? [recipe.policy_id] : [])])];
+    const configured = recipe.verify_conditions?.policy_ids || (recipe.policy_id ? [recipe.policy_id] : []);
+    const ids = [...new Set([...(recipe.preset_ids || []), ...configured])];
     if (ids.length > 8 || ids.some(id => !policies.some(option => option.id === id))) {
       batch.setError('이 레시피의 정책을 이미지 도구에서 사용할 수 없습니다.');
+      return;
+    }
+    if (recipe.verify_conditions?.kind === 'policy_collection') {
+      selectGroup(ids);
       return;
     }
     if (mode === 'semantic' && !caps.text_llm) {
@@ -237,7 +242,14 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
           {(batch.error || item?.error) && <p role="alert" className="im-error">{batch.error || item.error}</p>}
           {item?.result && item.configKey !== batch.configKey && <p role="status">탐지 설정이 변경되었습니다. 재탐지한 뒤 저장할 수 있습니다.</p>}
           {item?.result && <MaskingWorkbench key={item.id} view={views.current.get(item.id)} stale={item.configKey !== batch.configKey} item={item} patch={batch.patch}
-            settings={settings} policyIds={effectiveIds} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)}/>}
+            settings={settings} policyIds={effectiveIds} policies={policies.map(option => {
+              const details = catalog?.presets?.find(preset => preset.id === option.id) ||
+                savedDetails.find(policy => policy.id === option.id);
+              const inherited = (details?.preset_ids || []).flatMap(id =>
+                catalog?.presets?.find(preset => preset.id === id)?.rule_ids || []);
+              return { ...option, rule_ids: [...inherited, ...(details?.rule_ids || []),
+                ...(details?.rules_v2 || []).map(rule => rule.id)] };
+            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)}/>}
         </div>
       </div>
     </section>
