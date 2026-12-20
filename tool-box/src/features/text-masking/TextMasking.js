@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import PolicyManagerView from '../masking-policy/PolicyManagerView';
+import PolicySelection, { groupsForRules, policyGroupName, policyRuleIds } from '../masking-policy/PolicySelection';
 import { ComparisonDivider, WorkspaceConfirm, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
@@ -82,12 +83,15 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [disabledOptionalPii, setDisabledOptionalPii] = useState([]);
   const [piiDetailOpen, setPiiDetailOpen] = useState(false);
   const [includeUserDefaults, setIncludeUserDefaults] = useState(true);
-  const [selectedPresetIds, setSelectedPresetIds] = useState([
+  const [automatic, setAutomatic] = useState(true);
+  const [selectedPresetIds, setPresetIds] = useState([
     'preset.semi-project-equip',
     'preset.semi-process-recipe',
     'preset.semi-yield-defect',
   ]);
-  const [selectedPolicyIds, setSelectedPolicyIds] = useState([]);
+  const [selectedPolicyIds, setPolicyIds] = useState([]);
+  const setSelectedPresetIds = ids => { setAutomatic(false); setPresetIds(ids); };
+  const setSelectedPolicyIds = ids => { setAutomatic(false); setPolicyIds(ids); };
   const [inlineRulesV2, setInlineRulesV2] = useState([]);
 
   const [detectionMode, setDetectionMode] = useState('balanced');
@@ -146,9 +150,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       const inset = 6;
       popover.style.maxWidth = Math.max(0, panel.width - inset * 2) + 'px';
       const left = Math.max(panel.left + inset, Math.min(anchor.left, panel.right - popover.offsetWidth - inset));
-      const below = anchor.bottom + 4;
-      const top = below + popover.offsetHeight <= panel.bottom - inset
-        ? below : Math.max(panel.top + inset, anchor.top - popover.offsetHeight - 4);
+      const top = Math.max(panel.top + inset, anchor.top - popover.offsetHeight - 4);
       popover.style.left = left + 'px';
       popover.style.top = top + 'px';
     }
@@ -192,9 +194,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
   const maxChars = capabilities.max_web_chars || DEFAULT_MAX_CHARS;
   const inputCodePointLen = useMemo(() => countCodePoints(inputText), [inputText]);
+  const effectivePresetIds = automatic ? catalog.presets.map(preset => preset.id) : selectedPresetIds;
   const tableAnalysis = {
-    text: inputText, include_user_defaults: includeUserDefaults, preset_ids: selectedPresetIds,
-    policy_ids: selectedPolicyIds, sensitivity, operator,
+    text: inputText, include_user_defaults: includeUserDefaults, preset_ids: effectivePresetIds,
+    policy_ids: automatic ? [] : selectedPolicyIds, sensitivity, operator,
   };
   const textAnalysis = {
     ...tableAnalysis,
@@ -212,6 +215,41 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     || (apiResult.analysis && (apiResult.tableResult
       ? JSON.stringify(currentAnalysis) !== JSON.stringify(apiResult.analysis)
       : detectionFingerprint(currentAnalysis) !== detectionFingerprint(apiResult.analysis)))));
+
+  const groupPolicies = [
+    { id: 'policy.default', group: 'default' },
+    ...catalog.presets,
+    ...savedPolicies.filter(policy => policy.enabled !== false).map(policy => ({
+      ...policy, group: policy.scope === 'corporate_shared' ? 'corporate_shared' : 'personal',
+    })),
+    ...corporatePolicies.filter(policy => policy.enabled).map(policy => ({ ...policy, group: 'corporate_mandatory' })),
+  ];
+  const chosenPolicyOptions = [...selectedPresetIds, ...selectedPolicyIds, ...(enableDefaultPii ? ['policy.default'] : [])];
+  function selectPolicyGroup(ids) {
+    const picked = groupPolicies.filter(entry => ids.includes(entry.id) && entry.group !== 'corporate_mandatory');
+    const saved = picked.filter(entry => ['personal', 'corporate_shared'].includes(entry.group)).map(entry => entry.id);
+    if (saved.length > 30) {
+      setRunError('저장된 정책은 최대 30개까지 선택할 수 있습니다.');
+      return;
+    }
+    setSelectedPresetIds(picked.filter(entry => entry.id.startsWith('preset.')).map(entry => entry.id));
+    setSelectedPolicyIds(saved);
+    setEnableDefaultPii(ids.includes('policy.default'));
+    setIncludeUserDefaults(ids.includes('policy.default'));
+  }
+  const analyzedPresets = new Set(apiResult?.analysis?.preset_ids || []);
+  const analyzedPolicies = new Set(apiResult?.analysis?.policy_ids || []);
+  const rulePolicies = groupPolicies.filter(policy => analyzedPresets.has(policy.id) ||
+    analyzedPolicies.has(policy.id) || policy.group === 'corporate_mandatory' ||
+    (apiResult?.analysis?.include_user_defaults && policy.is_default)).map(policy => ({
+      ...policy, rule_ids: [...policyRuleIds(policy), ...(policy.preset_ids || []).flatMap(id =>
+        catalog.presets.find(preset => preset.id === id)?.rule_ids || [])],
+    }));
+  const hitGroups = hit => groupsForRules(hit.rule_ids || [hit.rule_id], rulePolicies).map(policyGroupName);
+  const detectedGroups = !isStaleSinceRun && apiResult ? groupsForRules(
+    apiResult.tableResult?.matched_rule_ids ||
+      (apiResult.detections || []).flatMap(hit => hit.rule_ids || [hit.rule_id]), rulePolicies,
+  ) : [];
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -237,7 +275,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   }, []);
 
   useEffect(() => {
-    setSelectedPolicyIds([]);
+    setPolicyIds([]);
+    setAutomatic(true);
     setInlineRulesV2([]);
     setApiResult(null);
     setDetections([]);
@@ -582,40 +621,66 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setActiveTab('workspace');
   };
 
+  function openLibraryEditor(kind, recipe) {
+    setRunError('');
+    setRecipeDraft(recipe ? {
+      ...recipe,
+      kind,
+      policy_ids: recipe.verify_conditions?.policy_ids || (recipe.policy_id ? [recipe.policy_id] : []),
+    } : {
+      title: '', description: '', kind, preset_ids: selectedPresetIds, policy_ids: selectedPolicyIds,
+    });
+    setRecipeModalOpen(true);
+  }
+
+  function toggleLibraryPolicy(field, id) {
+    setRecipeDraft(draft => {
+      const ids = draft[field] || (field === 'preset_ids' ? selectedPresetIds : selectedPolicyIds);
+      return { ...draft, [field]: ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id] };
+    });
+  }
+
   const handleSaveRecipe = async () => {
     if (!recipeDraft.title.trim()) {
       setRunError('저장할 이름을 입력해 주세요.');
       return;
     }
+    setRunError('');
+    const kind = recipeDraft.kind || 'work_template';
+    const collection = kind === 'policy_collection';
+    const policyIds = recipeDraft.policy_ids || selectedPolicyIds;
+    const { table_columns: previousColumns, ...previousConditions } = recipeDraft.verify_conditions || {};
+    const settings = {
+      title: recipeDraft.title.trim(),
+      description: recipeDraft.description.trim(),
+      policy_id: policyIds[0] || '',
+      preset_ids: recipeDraft.preset_ids || selectedPresetIds,
+      input_format: collection ? 'auto' : recipeDraft.input_format || (centerViewMode === 'table' ? 'csv' : 'auto'),
+      output_format: collection ? 'same' : recipeDraft.output_format || (centerViewMode === 'table' ? tableFormat : 'same'),
+      verify_conditions: {
+        ...previousConditions, block_on_residual: true, kind, policy_ids: policyIds,
+        ...(!collection && { table_columns: recipeDraft.table_columns || previousColumns || [] }),
+      },
+      processing_mode: recipeDraft.processing_mode || detectionMode,
+      sensitivity: recipeDraft.sensitivity ?? sensitivity,
+      default_operator: recipeDraft.default_operator || operator,
+    };
     try {
-      const created = await maskingPolicyApi.createMaskingRecipe({
-        title: recipeDraft.title.trim(),
-        description: recipeDraft.description.trim(),
-        policy_id: selectedPolicyIds[0] || '',
-        preset_ids: selectedPresetIds,
-        input_format: recipeDraft.kind === 'policy_collection' ? 'auto' : recipeDraft.input_format || (centerViewMode === 'table' ? 'csv' : 'auto'),
-        output_format: recipeDraft.kind !== 'policy_collection' && centerViewMode === 'table' ? tableFormat : 'same',
-        verify_conditions: {
-          block_on_residual: true,
-          kind: recipeDraft.kind || 'work_template',
-          policy_ids: selectedPolicyIds,
-          ...(recipeDraft.kind !== 'policy_collection' && { table_columns: recipeDraft.table_columns || [] }),
-        },
-        processing_mode: detectionMode,
-        sensitivity,
-        default_operator: operator,
-        category_operators: categoryOperators,
-        column_operators: recipeDraft.column_operators || {},
-        drop_columns: recipeDraft.drop_columns || [],
-        pseudonym_scope: 'document',
-      });
+      const saved = recipeDraft.id
+        ? await maskingPolicyApi.updateMaskingRecipe(recipeDraft.id, settings)
+        : await maskingPolicyApi.createMaskingRecipe({
+          ...settings, category_operators: categoryOperators,
+          column_operators: recipeDraft.column_operators || {},
+          drop_columns: recipeDraft.drop_columns || [],
+          pseudonym_scope: 'document',
+        });
       await loadMetadata();
-      setSelectedRecipeId(created.id);
-      setRecipeDetailId(created.id);
+      setSelectedRecipeId(saved.id);
+      setRecipeDetailId(saved.id);
       setRecipeModalOpen(false);
-      showToast(`'${created.title}'을 저장했습니다.`);
+      showToast(`'${saved.title}'을 저장했습니다.`);
     } catch (err) {
-      setRunError(err.message || '템플릿 저장에 실패했습니다.');
+      setRunError(err.message || '설정을 저장하지 못했습니다.');
     }
   };
 
@@ -975,7 +1040,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   type="button"
                   className="tb-btn tb-btn-primary tm-run-cta"
                   data-testid="run-text-masking-btn"
-                  disabled={busy || !inputText.trim()}
+                  disabled={busy || !inputText.trim() || (automatic && !catalog.presets.length)}
                   onClick={executeMasking}
                 >
                   {busy ? '마스킹 분석 중…' : '마스킹 실행'}
@@ -989,6 +1054,12 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     value={policySearch}
                     onChange={(e) => setPolicySearch(e.target.value)}
                   />
+                  <PolicySelection automatic={automatic} matchedGroups={detectedGroups} scanned={Boolean(apiResult && !isStaleSinceRun)}
+                    search={policySearch} options={groupPolicies}
+                    selected={chosenPolicyOptions} onSelect={selectPolicyGroup} onAutomatic={enabled => {
+                      setAutomatic(enabled);
+                      if (enabled) { setEnableDefaultPii(true); setIncludeUserDefaults(true); }
+                    }}>
                   <div className="tm-row-between">
                     <button type="button" className="tm-text-btn" onClick={() => {
                       const saved = [...new Set([...selectedPolicyIds, ...visibleSavedPolicies.map(policy => policy.id)])];
@@ -1020,7 +1091,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                           type="checkbox"
                           data-testid="enable-default-pii-checkbox"
                           checked={enableDefaultPii}
-                          onChange={(e) => setEnableDefaultPii(e.target.checked)}
+                          onChange={(e) => { setAutomatic(false); setEnableDefaultPii(e.target.checked); }}
                         />
                         <strong>기본 보안 정책</strong>
                       </label>
@@ -1155,7 +1226,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       <input
                         type="checkbox"
                         checked={includeUserDefaults}
-                        onChange={(e) => setIncludeUserDefaults(e.target.checked)}
+                        onChange={(e) => { setAutomatic(false); setIncludeUserDefaults(e.target.checked); }}
                       />
                       <span>내 기본 정책 자동 적용</span>
                     </label>
@@ -1184,6 +1255,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       ))}
                     </div>
                   </div>
+
+                  </PolicySelection>
 
                   {/* 5) Detection Mode & Honest Engine Status */}
                   <div className="tm-side-section">
@@ -1265,8 +1338,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     wrapLines={wrapLines}
                     syncScroll={syncScroll}
                     includeUserDefaults={includeUserDefaults}
-                    presetIds={selectedPresetIds}
-                    policyIds={selectedPolicyIds}
+                    presetIds={effectivePresetIds}
+                    policyIds={tableAnalysis.policy_ids}
                     defaultOperator={operator}
                     sensitivity={sensitivity}
                     onApplyMaskedCsv={(tableRes, analysis) => {
@@ -1429,6 +1502,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                         det.category.toLowerCase().includes(searchQ);
                       const dimmed = !catMatch || !searchMatch;
                       const catLabel = CATEGORY_KO_NAMES[det.category] || det.category;
+                      const groups = hitGroups(det);
 
                       return (
                         <span key={frag.key} className={`tm-hit-wrap ${dimmed ? 'dimmed' : ''}`}>
@@ -1439,7 +1513,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                             className={`tm-hit-token ${frag.isActive ? 'masked' : 'unmasked'} ${
                               det.mandatory ? 'mandatory' : ''
                             }`}
-                            title={frag.isActive ? (frag.maskedText || '삭제됨') : catLabel}
+                            title={[frag.isActive ? (frag.maskedText || '삭제됨') : catLabel, ...groups].join(' · ')}
                             aria-label={catLabel + (frag.isActive ? ' 마스킹됨' : ' 마스킹 해제됨')}
                             onClick={() => setFocusedDetId(det.id)}
                             onKeyDown={(e) => {
@@ -1458,6 +1532,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                           </span>
                           {focusedDetId === det.id && (
                             <span ref={popoverRef} role="group" aria-label="영역 작업" className="tm-hit-popover" data-testid={`hit-actions-${det.id}`}>
+                              {!!groups.length && <small className="sm-hit-policy-groups">탐지 정책 그룹 · {groups.join(', ')}</small>}
                               <button type="button" disabled={det.mandatory}
                                 onClick={() => toggleSingleDetection(det.id)}>
                                 {frag.isActive ? '이 항목 해제' : '이 항목 적용'}
@@ -1795,7 +1870,12 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 const entries = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind)
                   .sort((a, b) => Number(b.title.startsWith('[예시]')) - Number(a.title.startsWith('[예시]')));
                 return <div key={kind} className="tm-list-group">
-                  <h3 className="tm-group-caption">{kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}</h3>
+                  <div className="tm-row-between">
+                    <h3 className="tm-group-caption">{kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}</h3>
+                    <button type="button" className="tb-btn" onClick={() => openLibraryEditor(kind)}>
+                      {kind === 'policy_collection' ? '새 정책 모음' : '새 작업 템플릿'}
+                    </button>
+                  </div>
                   {entries.length === 0 && <span className="tm-muted-sm">저장한 항목 없음</span>}
                   {entries.map(recipe => <button type="button" className="tm-policy-entry" key={recipe.id}
                     aria-current={recipe.id === (recipes.find(item => item.id === recipeDetailId) || recipes[0])?.id ? 'true' : undefined}
@@ -1836,7 +1916,11 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       </li>)}</ul>
                     </>}
                   </>}
-                  <button type="button" className="tb-btn tb-btn-primary" onClick={() => handleSelectRecipe(recipe.id)}>현재 작업에 적용</button>
+                  <div className="tm-card-actions">
+                    <button type="button" className="tb-btn tb-btn-primary" onClick={() => handleSelectRecipe(recipe.id)}>현재 작업에 적용</button>
+                    <button type="button" className="tb-btn"
+                      onClick={() => openLibraryEditor(recipe.verify_conditions?.kind || 'work_template', recipe)}>설정 편집</button>
+                  </div>
                 </article>;
               })}
             </section>
@@ -1845,7 +1929,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
         {/* TAB 2: SHARED POLICY MANAGER & 7-MODE RULE BUILDER */}
         {activeTab === 'policies' && (
-          <PolicyManagerView onPoliciesChanged={loadMetadata} />
+          <PolicyManagerView onPoliciesChanged={loadMetadata} onOpenLibrary={() => setActiveTab('recipes')} />
         )}
 
         {/* TAB 3: ADAPTIVE LEARNING & FEEDBACK */}
@@ -1883,7 +1967,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 </button>
               </div>
               <p className="tm-muted-sm">
-                현재 선택한 정책·프리셋, 탐지 모드({detectionMode}), 민감도({sensitivity}), 변환 방식({operator}) 및 표 컬럼 계획을 하나의 재사용 가능한 Recipe로 저장합니다. UI와 Agent CLI에서 동일하게 사용할 수 있습니다.
+                정책 모음에는 함께 적용할 정책을 저장합니다. 작업 템플릿에는 탐지 설정, 변환 방식, 입력·출력 형식도 저장합니다.
               </p>
               <label>종류 <select value={recipeDraft.kind || 'work_template'}
                 onChange={event => setRecipeDraft(draft => ({ ...draft, kind: event.target.value }))}>
@@ -1891,7 +1975,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 <option value="policy_collection">정책 모음</option>
               </select></label>
               <div className="tb-field">
-                <label htmlFor="rc-title">Recipe 이름</label>
+                <label htmlFor="rc-title">이름</label>
                 <input
                   id="rc-title"
                   data-testid="recipe-title-input"
@@ -1910,6 +1994,42 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   placeholder="예: 사번 삭제 + 설비/LOT 가명처리 + 수율 구간화"
                 />
               </div>
+              <div className="sm-library-fields">
+                <fieldset>
+                  <legend>포함할 정책</legend>
+                  <div className="sm-library-options">
+                    {[...catalog.presets, ...savedPolicies.filter(policy => policy.enabled !== false)].map(policy => {
+                      const field = policy.id.startsWith('preset.') ? 'preset_ids' : 'policy_ids';
+                      const ids = recipeDraft[field] || (field === 'preset_ids' ? selectedPresetIds : selectedPolicyIds);
+                      return <label key={policy.id}><input type="checkbox" checked={ids.includes(policy.id)}
+                        onChange={() => toggleLibraryPolicy(field, policy.id)} />{policy.title}</label>;
+                    })}
+                  </div>
+                </fieldset>
+                {recipeDraft.kind !== 'policy_collection' && <div className="sm-template-settings">
+                  <label>탐지 방식 <select value={recipeDraft.processing_mode || detectionMode}
+                    onChange={event => setRecipeDraft(draft => ({ ...draft, processing_mode: event.target.value }))}>
+                    <option value="fast">빠른 탐지</option>
+                    <option value="balanced">균형 탐지</option>
+                    <option value="ai_precision">AI 정밀 탐지</option>
+                  </select></label>
+                  <label>변환 방식 <select value={recipeDraft.default_operator || operator}
+                    onChange={event => setRecipeDraft(draft => ({ ...draft, default_operator: event.target.value }))}>
+                    {ALL_OPERATORS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                  </select></label>
+                  <label>입력 형식 <select value={recipeDraft.input_format || (centerViewMode === 'table' ? 'csv' : 'auto')}
+                    onChange={event => setRecipeDraft(draft => ({ ...draft, input_format: event.target.value }))}>
+                    <option value="auto">자동 인식</option><option value="txt">텍스트</option>
+                    <option value="csv">CSV</option><option value="tsv">TSV</option>
+                  </select></label>
+                  <label>출력 형식 <select value={recipeDraft.output_format || (centerViewMode === 'table' ? tableFormat : 'same')}
+                    onChange={event => setRecipeDraft(draft => ({ ...draft, output_format: event.target.value }))}>
+                    <option value="same">입력과 동일</option><option value="txt">텍스트</option>
+                    <option value="csv">CSV</option><option value="tsv">TSV</option>
+                  </select></label>
+                </div>}
+              </div>
+              {runError && <p role="alert">{runError}</p>}
               <div className="tm-row-end">
                 <button
                   type="button"

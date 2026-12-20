@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
 
 const ruleTypes = {
@@ -98,7 +99,7 @@ export default function PolicyDetails({ policy, rules, catalog, mandatory }) {
   return <>
     <button type="button" className="sm-detail" aria-label={name + ' 상세 정보'}
       onClick={event => { event.preventDefault(); setOpen(true); dialog.current.showModal(); }}>상세</button>
-    <dialog ref={dialog} className="sm-policy-dialog" aria-labelledby={headingId} onClose={() => setOpen(false)}
+    {createPortal(<dialog ref={dialog} className="sm-policy-dialog" aria-labelledby={headingId} onClose={() => setOpen(false)}
       aria-describedby={description ? descriptionId : undefined}>
       <header>
         <h2 id={headingId}>{name}</h2>
@@ -130,6 +131,6 @@ export default function PolicyDetails({ policy, rules, catalog, mandatory }) {
         </dl> : <p>표시할 탐지 규칙이 없습니다.</p>}
       </div>}
       <form method="dialog"><button className="tb-btn" type="submit">닫기</button></form>
-    </dialog>
+    </dialog>, document.body)}
   </>;
 }

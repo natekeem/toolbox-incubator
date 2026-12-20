@@ -18,7 +18,7 @@ function PolicyField({ name, children }) {
   return <div className="tm-policy-field"><h3>{name}</h3><div>{children}</div></div>;
 }
 
-export default function PolicyManagerView({ onPoliciesChanged }) {
+export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
@@ -421,6 +421,7 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
           </button>
         </div>
 
+        <button type="button" className="tb-btn" onClick={onOpenLibrary}>정책 모음·작업 템플릿 관리</button>
         <input
           className="tm-search-input"
           data-testid="pm-search-input"
@@ -506,9 +507,12 @@ export default function PolicyManagerView({ onPoliciesChanged }) {
           {(filterScope === 'all' || filterScope === 'shared') && <div className="tm-list-group">
             <div className="tm-group-caption">전사 공유 정책</div>
             {sharedPolicies.filter(policy => !q || (policy.title + ' ' + (policy.description || '')).toLowerCase().includes(q)).map(policy =>
-              <button type="button" className="tm-link-btn tm-policy-card" key={policy.id}
-                onClick={() => handleSelectPolicyForEdit(policy)}>{policy.title} · v{policy.version}</button>)}
-            <details>
+              <button type="button" className="tm-policy-entry sm-shared-policy-entry" key={policy.id}
+                aria-current={editingId === policy.id ? 'true' : undefined}
+                onClick={() => handleSelectPolicyForEdit(policy)}>
+                <strong>{policy.title}</strong><small>v{policy.version}</small>
+              </button>)}
+            <details className="sm-share-requests">
               <summary>전사 공유 요청 ({shareRequests.length})</summary>
               {shareRequests.map(request => <div className="tm-policy-card" key={request.id}>
                 <strong>{request.title} · v{request.source_version}</strong>

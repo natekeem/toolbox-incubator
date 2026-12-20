@@ -265,8 +265,15 @@ def main():
         with page.expect_response(lambda response: response.url.endswith("/recipes") and response.request.method == "POST") as collection:
             page.get_by_test_id("confirm-save-recipe-btn").click()
         assert collection.value.ok, collection.value.text()
-        page.get_by_test_id("tab-recipes").click()
+        page.get_by_test_id("tab-policies").click()
+        page.get_by_role("button", name="정책 모음·작업 템플릿 관리", exact=True).click()
         page.get_by_role("button", name=collection_title).click()
+        page.get_by_role("button", name="설정 편집", exact=True).click()
+        page.get_by_test_id("recipe-desc-input").fill("합성 정책 모음 설정 검증")
+        with page.expect_response(lambda response: "/recipes/" in response.url and response.request.method == "PUT") as edited:
+            page.get_by_test_id("confirm-save-recipe-btn").click()
+        assert edited.value.ok, edited.value.text()
+        expect(page.get_by_text("합성 정책 모음 설정 검증", exact=True)).to_be_visible()
         page.get_by_role("button", name="현재 작업에 적용").click()
         expect(page.get_by_test_id("text-masking-input")).to_be_visible()
         page.get_by_test_id("tab-policies").click()

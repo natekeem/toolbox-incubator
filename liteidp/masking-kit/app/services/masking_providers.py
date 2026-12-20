@@ -11,17 +11,18 @@ class OCRProvider(Protocol):
     async def recognize(self, image: Image.Image) -> list[Block]: ...
 
 
-def valid_word_boxes(raw, width, height):
-    boxes = []
-    for coords in raw:
+def valid_words(raw, texts, width, height):
+    words = []
+    for index, coords in enumerate(raw):
         if len(coords) != 4 or not all(math.isfinite(float(value)) for value in coords):
             continue
         x1, y1, x2, y2 = coords
         box = (max(0, math.floor(x1)), max(0, math.floor(y1)),
                min(width, math.ceil(x2)), min(height, math.ceil(y2)))
         if box[0] < box[2] and box[1] < box[3]:
-            boxes.append(box)
-    return boxes
+            value = texts[index] if index < len(texts) else None
+            words.append((box, value if isinstance(value, str) else None))
+    return words
 
 
 def normalize_paddle(result,width,height):
@@ -35,6 +36,7 @@ def normalize_paddle(result,width,height):
     coords=polys if polys is not None else boxes
     if not len(texts)==len(scores)==len(coords): raise ValueError('unaligned OCR output')
     word_boxes = result.get('text_word_boxes')
+    word_texts = result.get('text_word') or []
     out=[]
     for i,(text,score,coord) in enumerate(zip(texts,scores,coords)):
         if polys is not None:
@@ -45,8 +47,11 @@ def normalize_paddle(result,width,height):
         if box[0]>=box[2] or box[1]>=box[3]: raise ValueError('invalid OCR geometry')
         polygon = [(max(0, min(width, float(x))), max(0, min(height, float(y))))
                    for x, y in coord] if polys is not None else None
-        words = valid_word_boxes(word_boxes[i], width, height) if word_boxes is not None and len(word_boxes) == len(texts) else []
-        out.append(Block(id=i+1, text=str(text), bbox=box, confidence=float(score), polygon=polygon, word_boxes=words))
+        words = valid_words(word_boxes[i], word_texts[i] if i < len(word_texts) else [], width, height) if (
+            word_boxes is not None and len(word_boxes) == len(texts)
+        ) else []
+        out.append(Block(id=i+1, text=str(text), bbox=box, confidence=float(score), polygon=polygon,
+                         word_boxes=[coords for coords, _ in words], word_texts=[value for _, value in words]))
     return out
 
 class PaddleProvider:

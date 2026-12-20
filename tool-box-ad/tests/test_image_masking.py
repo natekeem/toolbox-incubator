@@ -31,13 +31,15 @@ def client(monkeypatch, tmp_path):
     (["policy.default"], True),
     (["policy.mandatory"], False),
     (["preset.biz-finance-proof"], False),
+    (["group.business"], False),
+    (["preset.semi-all-bundle"], True),
     (["policy.default", "preset.biz-finance-proof"], True),
 ])
 def test_selection_controls_default_pii(client, monkeypatch, options, enabled):
     monkeypatch.setenv("LITEIDP_MASKING_SHARED_CORE", "1")
     _, shared_policy = image_masking.resolve_option({"id": "test"}, options)
     assert shared_policy["enable_default_pii"] is enabled
-    if "preset.biz-finance-proof" in options:
+    if set(options) & {"preset.biz-finance-proof", "group.business", "preset.semi-all-bundle"}:
         assert shared_policy["rules"]
 
 
@@ -74,6 +76,7 @@ def test_ocr_review_geometry_only(invalid):
         assert image_masking.checked_result(payload, raw, False)["ocr_blocks"] == [
             {"id": 1, "bbox": box, "confidence": 0.9, "kind": "word"},
         ]
+        assert image_masking.checked_result(payload, raw, False, include_ocr_text=True)["ocr_blocks"][0]["text"] == "private"
 
 
 def test_rejects_oversize(client):

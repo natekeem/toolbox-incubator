@@ -6,6 +6,7 @@ import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
 import { detectFile } from './useMaskingBatch';
 import ImageFeedbackDialog from './ImageFeedbackDialog';
 import ImageRegionTooltip from './ImageRegionTooltip';
+import { groupsForRules, policyGroupName } from '../masking-policy/PolicySelection';
 
 const toolTips = { rectangle: '끌어서 사각형 추가',
   ellipse: '끌어서 타원 추가', polygon: '꼭짓점을 클릭하고 Enter로 완성' };
@@ -76,6 +77,16 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       clearTimeout(tooltipTimer.current);
     };
   }, []);
+  function ocrTip(block) {
+    const [left, top, right, bottom] = block.bbox;
+    const matches = item.regions.filter(region => {
+      const [x, y, r, b] = region.bbox;
+      return left < r && right > x && top < b && bottom > y;
+    });
+    return { ...block, text: !original && matches.some(region => region.applied !== false) ? undefined : block.text,
+      rule_ids: matches.flatMap(region => region.rule_ids || []) };
+  }
+
   function showTip(event, region) {
     hideTip();
     if (action.current || pan.current || tool !== 'select') return;
@@ -518,6 +529,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) spaceHeld.current = false; }}
     aria-label="이미지 편집기">
     {tooltip && <ImageRegionTooltip region={tooltip.region} anchor={tooltip.anchor}
+      groupNames={groupsForRules(tooltip.region.rule_ids || [], policies).map(policyGroupName)}
       name={CATEGORY_KO_NAMES[tooltip.region.category] || tooltip.region.category || 'OCR 텍스트 영역'}
       policyNames={[...new Set((tooltip.region.rule_ids || []).map(id =>
         policies.find(policy => policy.rule_ids?.includes(id))?.name ||
@@ -553,7 +565,8 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
               className="im-ocr-block" data-testid="image-ocr-block"
               style={boxStyle(ocrBox(block.bbox))} aria-pressed={selectedBlock?.id === block.id}
               aria-label={'OCR 텍스트 영역 ' + (index + 1)}
-              onPointerEnter={event => showTip(event, block)} onPointerLeave={hideTip}
+              onPointerEnter={event => showTip(event, ocrTip(block))} onPointerLeave={hideTip}
+              onFocus={event => showTip(event, ocrTip(block))} onBlur={hideTip}
               onPointerDown={event => event.stopPropagation()}
               onClick={() => { setSelected([]); setOcrSelection({ id: block.id, result }); hideTip(); }} />)}
             {!original && item.regions.map(region => {

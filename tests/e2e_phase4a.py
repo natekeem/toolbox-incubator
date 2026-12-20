@@ -26,7 +26,9 @@ def main():
         optional = page.get_by_test_id("preset-checkbox-preset.biz-finance-proof")
         detail = optional.locator("..").get_by_role("button", name="상세 정보", exact=False)
         detail.click()
-        expect(page.get_by_role("dialog")).to_be_visible()
+        detail_dialog = page.get_by_role("dialog")
+        expect(detail_dialog).to_be_visible()
+        assert detail_dialog.evaluate("(el) => getComputedStyle(el).cursor") == "default"
         page.keyboard.press("Escape")
         with page.expect_response(lambda response: response.url.endswith("/api/text-masking/mask")):
             page.get_by_test_id("run-text-masking-btn").click()
@@ -38,6 +40,8 @@ def main():
         settings = page.get_by_role("complementary", name="결과 옵션")
         expect(settings).to_be_visible()
         expect(page.get_by_role("log")).to_contain_text("텍스트 탐지를 완료했습니다.")
+        expect(page.get_by_role("checkbox", name="기본 보안", exact=False).first).to_be_checked()
+        expect(page.get_by_text("탐지된 그룹", exact=False)).to_contain_text("기본 보안")
         source_box = original.bounding_box()
         result_geometry = page.get_by_test_id("highlight-preview-box").bounding_box()
         options_box = settings.bounding_box()
@@ -128,6 +132,7 @@ def main():
         assert editor.locator(".im-viewport.is-fit").count() == 0
         log = editor.get_by_role("log")
         expect(log).to_contain_text("탐지 완료")
+        page.get_by_role("button", name="개별 정책", exact=True).click()
         page.get_by_role("button", name="전체 해제").first.click()
         expect(log).to_contain_text("탐지 설정이 변경")
         expect(page.get_by_role("button", name="PNG 다운로드", exact=True)).to_be_disabled()
@@ -189,6 +194,7 @@ def main():
         assert "pii.contact.phone_landline" in rule_ids(before_regions)
         assert all(editor.locator(".im-viewport").evaluate_all(
             "(panes) => panes.map(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)"))
+        page.get_by_role("button", name="개별 정책", exact=True).click()
         page.get_by_role("button", name="전체 해제").first.click()
         with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")) as after:
             page.get_by_role("button", name="전체 재탐지").click()
@@ -197,7 +203,8 @@ def main():
         after_ids = rule_ids(after_data["regions"])
         geometry = after_data["ocr_blocks"]
         assert sum(block["kind"] == "word" for block in geometry if block["bbox"][1] > 475) >= 3, geometry
-        assert all(set(block) == {"id", "bbox", "confidence", "kind"} for block in geometry)
+        assert all(set(block) <= {"id", "bbox", "confidence", "kind", "text"} for block in geometry)
+        assert any("Unmasked" in block.get("text", "") for block in geometry)
         assert "pii.contact.email" in after_ids and "pii.contact.phone_landline" not in after_ids, after_ids
         expect(editor.locator(".im-region-list .im-region-row").first).to_be_enabled()
         editor.locator(".im-region-list .im-region-row").first.click()
@@ -211,6 +218,8 @@ def main():
         word.hover()
         tooltip = page.get_by_role("tooltip")
         expect(tooltip).to_contain_text("OCR 인식 점수")
+        expect(tooltip).to_contain_text(geometry[word_index]["text"])
+        assert tooltip.bounding_box()["y"] + tooltip.bounding_box()["height"] <= word.bounding_box()["y"]
         expect(tooltip.get_by_text("이미지 좌표", exact=True)).to_be_visible()
         assert tooltip.evaluate("(el) => el.clientHeight >= el.scrollHeight - 1")
         word.click()

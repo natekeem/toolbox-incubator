@@ -20,7 +20,9 @@ from core.auth_dev import get_current_user
 from core.stats import record_api_run
 from models.toolbox import CommonResponse
 from services.tool_registry_service import is_tool_active
-from services.masking_policy_service import PolicyResolver, PRESET_MAP, get_user_policy
+from services.masking_policy_service import (
+    PolicyResolver, PRESET_MAP, get_user_policy, list_shared_policies, list_user_policies,
+)
 from services.image_learning_adapter import record_image_feedback
 from services.image_masking_admission import ImageAdmission
 from services.image_masking_review import ExportReview, review_claims, sign_review, validated_review
@@ -110,6 +112,7 @@ class ImageSettings(BaseModel):
     vision: bool = False
     medical_layout: bool = False
     codes: bool = False
+    include_ocr_text: bool = False
     crop: list[int] | None = Field(default=None, min_length=4, max_length=4)
 
 
@@ -124,11 +127,19 @@ class ImageInfo(BaseModel):
 def resolve_option(user, option):
     options = list(dict.fromkeys([option] if isinstance(option, str) else option))
     bundle = "preset.semi-all-bundle" in options
-    presets = list(PRESET_MAP) if bundle else [item for item in options if item in PRESET_MAP]
-    reserved = {"policy.default", "policy.mandatory", "preset.semi-all-bundle", *PRESET_MAP}
+    groups = {"group.business": "business", "group.semiconductor": "semiconductor"}
+    chosen_groups = {groups[item] for item in options if item in groups}
+    presets = [key for key, preset in PRESET_MAP.items()
+               if bundle or key in options or preset["group"] in chosen_groups]
+    saved_groups = {"group.personal": list_user_policies, "group.corporate_shared": list_shared_policies}
+    reserved = {"policy.default", "policy.mandatory", "preset.semi-all-bundle", *PRESET_MAP, *groups, *saved_groups}
+    selected_policies = [item for item in options if item not in reserved]
+    for key, list_policies in saved_groups.items():
+        if key in options:
+            selected_policies.extend(policy["id"] for policy in list_policies(user) if policy["enabled"])
     enable_defaults = bundle or "policy.default" in options
     resolved = PolicyResolver().resolve_full(
-        user, preset_ids=presets, policy_ids=[item for item in options if item not in reserved],
+        user, preset_ids=presets, policy_ids=list(dict.fromkeys(selected_policies)),
         include_user_defaults=enable_defaults,
         enable_default_pii=enable_defaults,
     )
@@ -163,6 +174,7 @@ class OCRGeometry(BaseModel):
     bbox: list[int] = Field(min_length=4, max_length=4)
     confidence: float = Field(ge=0, le=1)
     kind: Literal["word", "block"] = "block"
+    text: str | None = Field(default=None, max_length=512)
 
 
 class Detection(BaseModel):
@@ -180,7 +192,7 @@ class Detection(BaseModel):
     base64_ms: int | None = None
 
 
-def checked_result(payload, raw, include_png, digest=None):
+def checked_result(payload, raw, include_png, digest=None, include_ocr_text=False):
     data = Detection.model_validate(payload)
     info = data.image
     if (payload.get("requires_review") is not True or info.sha256 != (digest or hashlib.sha256(raw).hexdigest())
@@ -193,6 +205,9 @@ def checked_result(payload, raw, include_png, digest=None):
         if not (0 <= x < right <= info.width and 0 <= y < bottom <= info.height):
             raise ValueError("invalid coordinates")
     result = data.model_dump()
+    for block in result["ocr_blocks"]:
+        if not include_ocr_text or block["text"] is None:
+            block.pop("text", None)
     if include_png:
         result["masked_image_base64"] = payload["masked_image_base64"]
     return result
@@ -276,7 +291,7 @@ async def process_image(request, user, raw, media_type, options, settings, polic
         payload = response.json()
         if v2 is not None and payload.get("effective_policy_digest") != policy_digest(policy, v2):
             raise ValueError("Shared Core policy application not confirmed")
-        result = checked_result(payload, raw, False, digest)
+        result = checked_result(payload, raw, False, digest, json.loads(settings).get("include_ocr_text", False))
         crop = json.loads(settings).get("crop")
         mandatory_semantic = v2 is not None and any(rule.get("mandatory") and rule["type"] == "semantic" for rule in v2["rules"])
         warnings = set(result["warnings"])

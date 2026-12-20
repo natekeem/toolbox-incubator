@@ -386,6 +386,7 @@ def apply_tabular_masking_plan(
     rows_processed = 0
     masked_cells = 0
     formula_sanitized = 0
+    matched_rule_ids: Set[str] = set()
 
     for r_idx, row in enumerate(reader):
         rows_processed += 1
@@ -424,6 +425,8 @@ def apply_tabular_masking_plan(
                 new_val, dets = _mask_scalar_text_sync(cell_val, policy_v2, op_cfg, sensitivity, pseudo_session)
                 if dets:
                     masked_cells += 1
+                    for det in dets:
+                        matched_rule_ids.update(det.get("rule_ids") or [det["rule_id"]])
 
             if neutralize_formulas:
                 new_val, was_san = sanitize_spreadsheet_formula(new_val)
@@ -454,6 +457,7 @@ def apply_tabular_masking_plan(
         "preview_changes": preview_changes,
         "rows_processed": rows_processed,
         "masked_cell_count": masked_cells,
+        "matched_rule_ids": sorted(matched_rule_ids),
         "formula_sanitized_count": formula_sanitized,
         "verification": ver,
     }

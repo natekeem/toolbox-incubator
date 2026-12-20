@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
 import { WorkspaceConfirm, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
 import WorkspaceLog, { useWorkspaceLog } from '../masking-policy/WorkspaceLog';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
+import PolicySelection, { autoPolicyIds, compressImageGroups, groupsForRules } from '../masking-policy/PolicySelection';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import { useAuth } from '../../auth/AuthContext';
@@ -61,6 +63,7 @@ function sampleImage(sample) {
 function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolicies, active }) {
   const { trackToolRun } = useToolEvent('image-masking');
   const [policyIds, setPolicyIds] = useState(['policy.default']);
+  const [automatic, setAutomatic] = useState(true);
   const [settings, setSettings] = useState(defaults);
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(true);
@@ -77,9 +80,26 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
   const snapshots = useRef([]);
   const views = useRef(new Map());
   const emptyView = useRef({});
-  const effectiveIds = policyIds.length ? policyIds : ['policy.mandatory'];
-  const batch = useMaskingBatch(effectiveIds, settings, trackToolRun);
+  const effectiveIds = automatic ? autoPolicyIds
+    : policyIds.length ? compressImageGroups(policyIds, policies) : ['policy.mandatory'];
+  const batch = useMaskingBatch(effectiveIds, { ...settings, include_ocr_text: true }, trackToolRun);
   const { item, items, caps } = batch;
+  const runIds = item?.configKey ? JSON.parse(item.configKey)[0] : effectiveIds;
+  const resolvedPolicies = policies.flatMap(option => {
+    const included = option.source === 'corporate_mandatory' || runIds.includes(option.id) ||
+      (option.source !== 'bundle' && runIds.includes('group.' + option.group)) ||
+      (option.source === 'preset' && runIds.includes(autoPolicyIds[0])) ||
+      (option.source === 'default' && runIds.includes(autoPolicyIds[0]));
+    if (!included) return [];
+    const details = catalog?.presets?.find(preset => preset.id === option.id) || savedDetails.find(policy => policy.id === option.id);
+    const inherited = (details?.preset_ids || []).flatMap(id =>
+      catalog?.presets?.find(preset => preset.id === id)?.rule_ids || []);
+    return [{ ...option, rule_ids: [...inherited, ...(details?.rule_ids || []),
+      ...(details?.rules_v2 || option.value?.rules || []).map(rule => rule.id)] }];
+  });
+  const matchedGroups = item?.configKey === batch.configKey
+    ? groupsForRules(item.regions.flatMap(region => region.rule_ids || []), resolvedPolicies) : [];
+
   const { add } = batch;
   const addFiles = useRef(add);
   addFiles.current = add;
@@ -165,19 +185,15 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
     setSettings(old => ({ ...old, ...changes }));
   }
   function selectPolicy(id) {
-    if (!policyIds.includes(id) && policyIds.length >= 8) {
-      batch.setError('정책은 최대 8개까지 선택할 수 있습니다.');
-      return;
-    }
-    batch.patchReviews();
-    setPolicyIds(ids => ids.includes(id) ? ids.filter(option => option !== id) : [...ids, id]);
+    selectGroup(policyIds.includes(id) ? policyIds.filter(option => option !== id) : [...policyIds, id]);
   }
   function selectGroup(ids) {
-    if (ids.length > 8) {
-      batch.setError('정책은 최대 8개까지 선택할 수 있습니다. 검색으로 범위를 좁혀 주세요.');
+    if (compressImageGroups(ids, policies).length > 8) {
+      batch.setError('한 번에 그룹과 개별 정책을 합해 최대 8개까지 선택할 수 있습니다.');
       return;
     }
     batch.patchReviews();
+    setAutomatic(false);
     setPolicyIds(ids);
   }
   function applyRecipe(recipeId) {
@@ -186,7 +202,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
     const mode = recipe.processing_mode === 'ai_precision' ? 'semantic' : recipe.processing_mode;
     const configured = recipe.verify_conditions?.policy_ids || (recipe.policy_id ? [recipe.policy_id] : []);
     const ids = [...new Set([...(recipe.preset_ids || []), ...configured])];
-    if (ids.length > 8 || ids.some(id => !policies.some(option => option.id === id))) {
+    if (compressImageGroups(ids, policies).length > 8 || ids.some(id => !policies.some(option => option.id === id))) {
       batch.setError('이 레시피의 정책을 이미지 도구에서 사용할 수 없습니다.');
       return;
     }
@@ -198,6 +214,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
       batch.setError('이 레시피는 연결된 문자 AI 모델이 필요합니다.');
       return;
     }
+    setAutomatic(false);
     setPolicyIds(ids.length ? ids : ['policy.default']);
     updateSettings({
       mode,
@@ -291,47 +308,52 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
       <div className={'tm-workspace im-body sm-card-layout' + (panel ? '' : ' sidebar-collapsed')}>
         <MaskingSidebar className="im-policy" collapsed={!panel} onToggle={() => setPanel(value => !value)} footer={
             <button className="tb-btn tb-btn-primary tm-run-cta" disabled={batch.busy || batch.adding || !items.length ||
-              policyIds.some(id => !policies.some(option => option.id === id))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready || !items.length ? '자동 마스킹' : '전체 재탐지'}</button>
+              (!automatic && policyIds.some(id => !policies.some(option => option.id === id)))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready || !items.length ? '자동 마스킹' : '전체 재탐지'}</button>
         }>
             <input className="tm-search-input" type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
-            {recipes.length > 0 && <label className="im-field">작업 템플릿 <select className="tm-full-select" value="" onChange={e => applyRecipe(e.target.value)}>
-              <option value="">불러오기</option>
-              {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
-            </select></label>}
+            {['policy_collection', 'work_template'].map(kind => {
+              const groupRecipes = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind);
+              const title = kind === 'policy_collection' ? '저장한 정책 모음' : '작업 템플릿';
+              return groupRecipes.length > 0 && <label key={kind} className="im-field">{title}
+                <select className="tm-full-select" value="" onChange={event => applyRecipe(event.target.value)}>
+                  <option value="">불러오기</option>
+                  {groupRecipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
+                </select>
+              </label>;
+            })}
+            <Link className="tm-text-btn" to="/tools/security-masking?tab=recipes">정책 모음·작업 템플릿 관리</Link>
             <section className="tm-side-section" aria-label="탐지 정책">
             <div className="tm-row-between">
               <strong>탐지 정책</strong>
-              <span className="tm-muted-sm">{policyIds.length}개 선택</span>
+              <span className="tm-muted-sm">{automatic ? '자동' : policyIds.length + '개 선택'}</span>
             </div>
-            <p className="im-policy-note">필수 규칙은 항상 적용됩니다. 기본 보안 정책은 선택할 때 기본 개인정보를 추가로 탐지합니다.</p>
-            <div className="im-policy-actions">
-              <button type="button" className="tm-text-btn" disabled={!options.length}
-                onClick={() => selectGroup([...new Set([...policyIds, ...selectable(options)])])}>전체 선택</button>
-              <button type="button" className="tm-text-btn" disabled={!policyIds.length} onClick={() => selectGroup([])}>전체 해제</button>
-            </div>
-            <details className="im-advanced"><summary>정책 그룹 변경</summary><label className="im-field">정책 그룹 <select className="tm-full-select" value="" onChange={event => {
-              const [intent, group] = event.target.value.split(':');
-              const ids = selectable(policies.filter(option => option.group === group));
-              selectGroup(intent === 'select' ? [...new Set([...policyIds, ...ids])] : policyIds.filter(id => !ids.includes(id)));
-            }}><option value="">그룹 선택·해제</option>{[...new Set(policies.map(option => option.group).filter(Boolean))].map(group =>
-              <optgroup label={group} key={group}>
-                <option value={'select:' + group}>전체 선택</option><option value={'clear:' + group}>전체 해제</option>
-              </optgroup>)}</select></label></details>
-            <div className="im-policy-options">
-              {options.map(option => {
-                const mandatory = option.source === 'corporate_mandatory';
-                const details = catalog?.presets?.find(preset => preset.id === option.id) ||
-                  savedDetails.find(policy => policy.id === option.id) || option;
-                return <label key={option.id} className="sm-policy-row">
-                  <input type="checkbox" value={option.id} disabled={mandatory}
-                    checked={mandatory || policyIds.includes(option.id)} onChange={() => selectPolicy(option.id)}/>
-                  <span className="sm-policy-name">{option.id === 'policy.default' ? '기본 보안 정책' : details.title || option.name}</span><PolicyDetails policy={details} catalog={catalog} mandatory={mandatory} />
-                </label>;
-              })}
-              {policiesLoading && !policies.length && <span className="tm-muted-sm" role="status">정책 불러오는 중…</span>}
-              {!policiesLoading && policiesError && <button type="button" className="tb-btn" onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
-              {policies.length > 0 && !options.length && <span className="tm-muted-sm">검색 결과 없음</span>}
-            </div>
+            <p className="im-policy-note">필수 규칙은 항상 적용됩니다.</p>
+            <PolicySelection automatic={automatic} matchedGroups={matchedGroups} scanned={item?.configKey === batch.configKey}
+              search={query} options={policies}
+              selected={policyIds} onSelect={selectGroup} onAutomatic={enabled => { batch.patchReviews(); setAutomatic(enabled); }}>
+              <div className="im-policy-actions">
+                <button type="button" className="tm-text-btn" disabled={!options.length}
+                  onClick={() => selectGroup([...new Set([...policyIds, ...selectable(options)])])}>전체 선택</button>
+                <button type="button" className="tm-text-btn" disabled={!policyIds.length && !automatic}
+                  onClick={() => selectGroup([])}>전체 해제</button>
+              </div>
+              <div className="im-policy-options">
+                {options.map(option => {
+                  const mandatory = option.source === 'corporate_mandatory';
+                  const details = catalog?.presets?.find(preset => preset.id === option.id) ||
+                    savedDetails.find(policy => policy.id === option.id) || option;
+                  return <label key={option.id} className="sm-policy-row">
+                    <input type="checkbox" value={option.id} disabled={mandatory}
+                      checked={mandatory || policyIds.includes(option.id)} onChange={() => selectPolicy(option.id)}/>
+                    <span className="sm-policy-name">{option.id === 'policy.default' ? '기본 보안 정책' : details.title || option.name}</span>
+                    <PolicyDetails policy={details} catalog={catalog} mandatory={mandatory} />
+                  </label>;
+                })}
+                {policiesLoading && !policies.length && <span className="tm-muted-sm" role="status">정책 불러오는 중…</span>}
+                {!policiesLoading && policiesError && <button type="button" className="tb-btn" onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
+                {policies.length > 0 && !options.length && <span className="tm-muted-sm">검색 결과 없음</span>}
+              </div>
+            </PolicySelection>
             </section>
             <section className="tm-side-section im-detection-settings" aria-label="탐지 설정">
             <label className="im-field">탐지 방식 <select aria-label="탐지 방식" className="tm-full-select" value={settings.mode} onChange={e => updateSettings({ mode: e.target.value })}>
@@ -382,14 +404,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
           </div>
           <MaskingWorkbench key={item?.id || 'empty'} view={item ? views.current.get(item.id) : emptyView.current}
             stale={stale} log={log} activity={<WorkspaceLog entries={entries} />} item={item} patch={batch.patch}
-            settings={settings} policyIds={effectiveIds} policies={policies.map(option => {
-              const details = catalog?.presets?.find(preset => preset.id === option.id) ||
-                savedDetails.find(policy => policy.id === option.id);
-              const inherited = (details?.preset_ids || []).flatMap(id =>
-                catalog?.presets?.find(preset => preset.id === id)?.rule_ids || []);
-              return { ...option, rule_ids: [...inherited, ...(details?.rule_ids || []),
-                ...(details?.rules_v2 || []).map(rule => rule.id)] };
-            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)} copy={copyResult}/>
+            settings={{ ...settings, include_ocr_text: true }} policyIds={effectiveIds} policies={resolvedPolicies} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)} copy={copyResult}/>
         </div>
       </div>
     </section>

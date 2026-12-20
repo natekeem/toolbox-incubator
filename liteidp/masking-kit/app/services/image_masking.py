@@ -82,7 +82,7 @@ def restore_ocr_boxes(blocks, working_size, output_size):
     }) for block in blocks]
 
 
-def review_geometry(blocks, dx, dy):
+def review_geometry(blocks, dx, dy, include_text=False):
     # Leave room for one box per OCR block if the engine yields many words.
     remaining = 2000 - len(blocks)
     geometry = []
@@ -90,13 +90,20 @@ def review_geometry(blocks, dx, dy):
         use_words = bool(block.word_boxes and len(block.word_boxes) - 1 <= remaining)
         boxes = block.word_boxes if use_words else [block.bbox]
         remaining -= len(boxes) - 1
-        for x, y, right, bottom in boxes:
-            geometry.append({
+        for index, (x, y, right, bottom) in enumerate(boxes):
+            entry = {
                 "id": len(geometry) + 1,
                 "bbox": [x + dx, y + dy, right + dx, bottom + dy],
                 "kind": "word" if use_words else "block",
                 "confidence": block.confidence,
-            })
+            }
+            if include_text:
+                value = block.word_texts[index] if use_words and index < len(block.word_texts) else (
+                    None if use_words else block.text
+                )
+                if value:
+                    entry["text"] = value[:512]
+            geometry.append(entry)
     return geometry
 
 
@@ -260,8 +267,7 @@ class MaskingEngine:
             'image': {'width': original.width, 'height': original.height, 'coordinate_system': 'pixel_xyxy_exclusive',
                       'sha256': hashlib.sha256(raw).hexdigest()},
             'regions': [region.model_dump() for region in regions],
-            # Keep recognized text within the OCR service. The editor only needs geometry.
-            'ocr_blocks': review_geometry(blocks, dx, dy),
+            'ocr_blocks': review_geometry(blocks, dx, dy, settings.include_ocr_text),
             'effective_policy_digest': hashlib.sha256(json.dumps(shared_policy, sort_keys=True).encode()).hexdigest() if shared else None,
             'warnings': sorted(set(warnings + (['crop_only'] if crop else []))),
             'elapsed_ms': round((time.monotonic()-start)*1000),
