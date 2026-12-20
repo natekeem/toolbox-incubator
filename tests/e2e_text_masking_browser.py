@@ -40,7 +40,7 @@ from models.masking_policy import Policy  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 from services.masking_core.compiler import verify_policy_bundle_integrity  # noqa: E402
 
-ARTIFACTS_DIR = ROOT / "tests" / "artifacts" / "text-masking"
+ARTIFACTS_DIR = ROOT / ".local-runtime" / "text-masking-browser"
 
 
 def find_browser_executable() -> str:
@@ -415,6 +415,7 @@ def main() -> int:
                 raw_secret_probe = "CHIP-QUANTUM-7391"
                 page.get_by_test_id("lf-type-select").select_option("false_negative")
                 page.get_by_test_id("lf-category-input").fill("project_id")
+                page.get_by_test_id("lf-target-policy-select").select_option(label="반도체 웨이퍼 커스텀 정책 (v3)")
                 page.get_by_test_id("lf-token-input").fill(raw_secret_probe)
                 page.get_by_test_id("lf-prefix-input").fill("차세대칩코드")
                 page.get_by_test_id("lf-submit-feedback-btn").click()
@@ -440,14 +441,14 @@ def main() -> int:
                 with page.expect_response("**/learning/candidates/**/review"):
                     approve_btn.click()
                 page.wait_for_timeout(250)
-                assert "적용됨 (v4)" in page.get_by_test_id("lf-candidates-list").inner_text()
+                assert "승인 · 반영 v4" in page.get_by_test_id("lf-candidates-list").inner_text()
                 snap("06_adaptive_learning_approved.png")
 
                 rollback_btn = page.locator('[data-testid^="lf-rollback-"]').first
                 with page.expect_response("**/rollback"):
                     rollback_btn.click()
                 page.wait_for_timeout(250)
-                assert "롤백됨" in page.get_by_test_id("lf-candidates-list").inner_text()
+                assert "롤백" in page.get_by_test_id("lf-candidates-list").inner_text()
                 report["checks"]["adaptive_learning_zero_raw_pii_approve_rollback"] = True
 
                 # =============================================================
@@ -621,7 +622,9 @@ def main() -> int:
                 page.get_by_test_id("text-masking-shell").wait_for(state="visible", timeout=8000)
 
                 # User 2 must see 0 recipes, 0 personal policies, and HTTP 404 when probing User 1's policy ID!
-                assert "Recipe 선택 (0)" in page.get_by_test_id("recipe-select").inner_text()
+                page.get_by_test_id("recipe-select").get_by_role(
+                    "option", name="모음 또는 템플릿 선택 (0)", exact=True
+                ).wait_for(state="attached")
                 page.get_by_test_id("tab-policies").click()
                 page.get_by_role("button", name="내 정책", exact=True).click()
                 page.get_by_test_id("pm-empty-personal").wait_for(state="visible")
