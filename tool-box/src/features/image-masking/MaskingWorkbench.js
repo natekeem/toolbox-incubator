@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ComparisonDivider } from '../masking-policy/WorkspaceControls';
-import { createPortal } from 'react-dom';
 import { clampBox, mandatoryCovered, renderMask, unionBox } from './maskingGeometry';
 import { post } from '../../api/client';
 import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
 import { detectFile } from './useMaskingBatch';
 import ImageFeedbackDialog from './ImageFeedbackDialog';
+import ImageRegionTooltip from './ImageRegionTooltip';
 
 const toolTips = { rectangle: '끌어서 사각형 추가',
   ellipse: '끌어서 타원 추가', polygon: '꼭짓점을 클릭하고 Enter로 완성' };
@@ -13,6 +13,13 @@ const emptyImage = { regions: [], required: [], past: [], future: [], receipts: 
 const manual = (bbox, shape = 'rectangle', points) => ({
   id: crypto.randomUUID(), category: '수동 영역', bbox, shape, points, sources: [], rule_ids: [],
 });
+function keepRequired(regions, required) {
+  const uncovered = required.filter(region => !mandatoryCovered([region], regions));
+  if (!uncovered.length) return regions;
+  const ids = new Set(uncovered.map(region => region.id));
+  return [...regions.filter(region => !ids.has(region.id)), ...uncovered];
+}
+
 const alter = (item, regions) => ({
   ...item, regions, reviewed: false, past: [...item.past.slice(-39), item.regions], future: [],
 });
@@ -75,9 +82,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
     const target = event.currentTarget;
     tooltipTimer.current = setTimeout(() => {
       if (!target.isConnected || action.current || pan.current) return;
-      const rect = target.getBoundingClientRect();
-      setTooltip({ region, left: Math.max(8, Math.min(rect.left, window.innerWidth - 268)),
-        top: rect.bottom + 120 < window.innerHeight ? rect.bottom + 8 : Math.max(8, rect.top - 116) });
+      setTooltip({ region, anchor: target.getBoundingClientRect() });
     }, 240);
   }
   const spaceHeld = useRef(false);
@@ -133,23 +138,60 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
   }, [bitmap, dimensionsMismatch, item.regions, draft, original, result]);
 
   const change = fn => patch(item.id, current => current.result === item.result ? fn(current) : current);
-  const commit = fn => change(current => {
-    const regions = fn(current.regions);
-    return mandatoryCovered(current.required, regions) ? alter(current, regions) : current;
-  });
+  const canEditHistory = Boolean(result && !dimensionsMismatch && !busy && !scanning);
+  const initialRegions = result ? keepRequired(item.initialRegions || result.regions, item.required) : [];
+  const canReset = canEditHistory && (initialRegions.length !== item.regions.length ||
+    initialRegions.some((region, index) => item.regions[index] !== region));
+
+  function applyEdit(update, message) {
+    let applied = false;
+    change(current => {
+      const next = update(current);
+      applied = next !== current;
+      return next;
+    });
+    if (applied) log('info', message);
+    return applied;
+  }
+
+  function commit(update, message) {
+    let blocked = false;
+    applyEdit(current => {
+      const regions = update(current.regions);
+      if (regions.length === current.regions.length && regions.every((region, index) => region === current.regions[index])) return current;
+      blocked = !mandatoryCovered(current.required, regions);
+      return blocked ? current : alter(current, regions);
+    }, message);
+    if (blocked) log('warning', '필수 탐지 영역이 가려지도록 모양과 범위를 유지해 주세요.');
+  }
+
   function updateSelected(changes) {
-    commit(regions => regions.map(r => selected.includes(r.id) ? { ...r, ...changes } : r));
+    commit(regions => regions.map(r => selected.includes(r.id) ? { ...r, ...changes } : r), '마스킹 표현을 변경했습니다.');
   }
   function undo() {
-    change(current => !current.past.length ? current : { ...current, reviewed: false,
-      regions: current.past.at(-1), past: current.past.slice(0, -1), future: [current.regions, ...current.future] });
+    if (!canEditHistory) return;
+    applyEdit(current => !current.past.length ? current : { ...current, reviewed: false,
+      regions: keepRequired(current.past.at(-1), current.required),
+      past: current.past.slice(0, -1), future: [current.regions, ...current.future] }, '마스킹 편집을 실행 취소했습니다.');
   }
   function redo() {
-    change(current => !current.future.length ? current : { ...current, reviewed: false,
-      regions: current.future[0], future: current.future.slice(1), past: [...current.past, current.regions] });
+    if (!canEditHistory) return;
+    applyEdit(current => !current.future.length ? current : { ...current, reviewed: false,
+      regions: keepRequired(current.future[0], current.required),
+      past: [...current.past, current.regions], future: current.future.slice(1) }, '마스킹 편집을 다시 실행했습니다.');
+  }
+  function resetEdits() {
+    if (!canReset) return;
+    applyEdit(current => alter(current, keepRequired(current.initialRegions || current.result.regions, current.required)),
+      '초기 마스킹 결과로 복원했습니다.');
+    clearSelection();
+    setDraft(null);
+    setVertices([]);
+    setTool('select');
+    setOriginal(false);
   }
   function remove() {
-    commit(regions => regions.filter(r => !selected.includes(r.id)));
+    commit(regions => regions.filter(r => !selected.includes(r.id)), '선택한 마스킹 영역을 삭제했습니다.');
     setSelected([]);
   }
   function duplicate() {
@@ -158,12 +200,12 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       const dx = Math.min(12, width-c), dy = Math.min(12, height-d);
       return { ...region, id: crypto.randomUUID(), bbox: [a+dx,b+dy,c+dx,d+dy] };
     });
-    commit(regions => [...regions, ...copies]);
+    commit(regions => [...regions, ...copies], '선택한 마스킹 영역을 복제했습니다.');
     setSelected(copies.map(r => r.id));
   }
   function merge() {
     const merged = { ...manual(unionBox(chosen)), category: chosen[0].category };
-    commit(regions => [...regions.filter(r => !selected.includes(r.id)), merged]);
+    commit(regions => [...regions.filter(r => !selected.includes(r.id)), merged], '선택한 마스킹 영역을 병합했습니다.');
     setSelected([merged.id]);
   }
   function selectAligned(axis) {
@@ -176,7 +218,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
   }
   function toggle() {
     const apply = chosen.some(r => r.applied === false);
-    commit(regions => regions.map(r => selected.includes(r.id) && !r.mandatory ? { ...r, applied: apply } : r));
+    commit(regions => regions.map(r => selected.includes(r.id) && !r.mandatory ? { ...r, applied: apply } : r), apply ? '선택 영역에 마스킹을 적용했습니다.' : '선택 영역의 마스킹을 해제했습니다.');
   }
 
   function point(e) {
@@ -221,14 +263,16 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
   function end(e) {
     if (action.current?.id !== e.pointerId) return;
     const next = displacement(e);
+    const { resize } = action.current;
     action.current = null;
     setDraft(null);
     if (!next) return;
-    if (next.id) commit(regions => regions.map(r => r.id === next.id ? next : r));
+    if (next.id) commit(regions => regions.map(r => r.id === next.id ? next : r),
+      resize ? '마스킹 영역의 크기를 변경했습니다.' : '마스킹 영역을 이동했습니다.');
     else addRegion(manual(next.bbox, next.shape));
   }
   function addRegion(region) {
-    commit(regions => [...regions, region]);
+    commit(regions => [...regions, region], '마스킹 영역을 추가했습니다.');
     setSelected([region.id]);
     setTool('select');
     setOcrSelection(null);
@@ -260,14 +304,19 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
 
   function ocrBox([left, top, right, bottom]) {
     const glyphHeight = bottom - top;
-    const horizontal = Math.max(3, Math.min(16, Math.ceil(glyphHeight * .14)));
-    const vertical = Math.max(2, Math.min(10, Math.ceil(glyphHeight * .10)));
+    const horizontal = Math.max(5, Math.min(28, Math.ceil(glyphHeight * .22)));
+    const vertical = Math.max(3, Math.min(16, Math.ceil(glyphHeight * .15)));
     return clampBox([left - horizontal, top - vertical, right + horizontal, bottom + vertical], width, height);
   }
 
-  function addOcrMask() {
-    setOriginal(false);
-    addRegion(manual(ocrBox(selectedBlock.bbox)));
+  function applySelectedMask() {
+    if (selectedBlock) {
+      setOriginal(false);
+      addRegion(manual(ocrBox(selectedBlock.bbox)));
+      return;
+    }
+    commit(regions => regions.map(region => region.id === feedbackRegion.id
+      ? { ...region, applied: true } : region), '선택한 마스킹 영역을 다시 적용했습니다.');
   }
 
   function selectDrawingTool(id) {
@@ -277,7 +326,14 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
   }
 
   function shortcut(event) {
-    if (!bitmap || dimensionsMismatch || event.target.closest('input,select,textarea,button,summary,dialog,[contenteditable="true"],.sm-work-log')) return;
+    if (!bitmap || dimensionsMismatch || event.target.closest('input,select,textarea,dialog,[contenteditable]:not([contenteditable="false"]),.sm-work-log')) return;
+    const key = event.key.toLowerCase();
+    if (result && (event.ctrlKey || event.metaKey) && !event.altKey && ['z', 'y'].includes(key)) {
+      event.preventDefault();
+      if (key === 'y' || event.shiftKey) redo(); else undo();
+      return;
+    }
+    if (event.target.closest('button,summary') && event.key !== 'Escape') return;
     if (event.key === '+' || event.key === '-' || event.key === '0' || event.key === '1') {
       event.preventDefault();
       if (event.key === '0') setViewZoom(null);
@@ -297,15 +353,11 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       const dx = direction[0] * step, dy = direction[1] * step;
       if (chosen.every(({ bbox: [x, y, r, b] }) => x + dx >= 0 && y + dy >= 0 && r + dx <= width && b + dy <= height)) {
         commit(regions => regions.map(region => selected.includes(region.id) ?
-          { ...region, bbox: region.bbox.map((value, i) => value + (i % 2 ? dy : dx)) } : region));
+          { ...region, bbox: region.bbox.map((value, i) => value + (i % 2 ? dy : dx)) } : region), '마스킹 영역을 이동했습니다.');
       }
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
-      event.preventDefault();
-      if (event.shiftKey) redo(); else undo();
-    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
-    else if (event.key === 'Escape') { hideTip(); setVertices([]); setTool('select'); clearSelection(); }
+    if (event.key === 'Escape') { hideTip(); setVertices([]); setTool('select'); clearSelection(); }
     else if (event.key === 'Delete' && chosen.length) { event.preventDefault(); remove(); }
     else if (event.key === 'Enter' && tool === 'polygon') finishPolygon();
     else if (event.key === ' ') { event.preventDefault(); spaceHeld.current = true; }
@@ -415,6 +467,9 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
   }
 
   const feedbackRegion = selectedBlock || (!original && chosen.length === 1 ? draft || chosen[0] : null);
+  const canMaskSelection = selectedBlock
+    ? !mandatoryCovered([{ ...selectedBlock, mandatory: true }], item.regions)
+    : feedbackRegion?.applied === false;
   const canGiveFeedback = Boolean(result?.review_receipt && !stale && !busy && !dimensionsMismatch);
   function openFeedback(region, isOcr = false) {
     if (!region || !canGiveFeedback) return;
@@ -426,7 +481,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
 
   const feedbackBox = feedbackRegion && (selectedBlock ? ocrBox(selectedBlock.bbox) : feedbackRegion.bbox);
   const belowFeedback = feedbackBox && feedbackBox[1] < height * .13;
-  const alignFeedbackRight = feedbackBox && feedbackBox[2] > width * .80;
+  const alignFeedbackRight = feedbackBox && feedbackBox[0] + feedbackBox[2] >= width;
 
   const sourceScale = linked ? zoom : sourceZoom;
   const stageStyle = (w, h, scale) => ({
@@ -462,21 +517,11 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
     onKeyUp={event => { if (event.key === ' ') spaceHeld.current = false; }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) spaceHeld.current = false; }}
     aria-label="이미지 편집기">
-    {tooltip && createPortal(
-      <div role="tooltip" className="im-region-tip" style={{ left: tooltip.left, top: tooltip.top }}>
-        <strong>{tooltip.region.coverage ? CATEGORY_KO_NAMES[tooltip.region.category] || tooltip.region.category
-          : tooltip.region.category || 'OCR 텍스트 영역'}</strong>
-        {tooltip.region.confidence != null ? <div>OCR 인식 점수 {Math.round(tooltip.region.confidence * 100)}%</div> : <>
-        <div>{(tooltip.region.rule_ids || []).map(id =>
-          policies.find(policy => policy.rule_ids?.includes(id))?.name).filter(Boolean)
-          .filter((name, index, all) => all.indexOf(name) === index).join(', ')
-          || policies.filter(policy => policyIds.includes(policy.id)).map(policy => policy.name).join(', ')
-          || (tooltip.region.mandatory ? '필수 탐지 규칙' : '영역 정보')}</div>
-        <div>{(tooltip.region.sources || []).join(', ') || '수동 지정'}
-          {tooltip.region.confidence_score != null && ' · ' + tooltip.region.confidence_score.toFixed(2)}</div>
-        <div>{tooltip.region.mandatory ? '필수 마스킹' : '선택 마스킹'}</div></>}
-        <small>{tooltip.region.bbox.join(', ')}</small>
-      </div>, document.body)}
+    {tooltip && <ImageRegionTooltip region={tooltip.region} anchor={tooltip.anchor}
+      name={CATEGORY_KO_NAMES[tooltip.region.category] || tooltip.region.category || 'OCR 텍스트 영역'}
+      policyNames={[...new Set((tooltip.region.rule_ids || []).map(id =>
+        policies.find(policy => policy.rule_ids?.includes(id))?.name ||
+          (id.startsWith('pii.') && policyIds.includes('policy.default') ? '기본 보안 정책' : null)).filter(Boolean))]} />}
     <div className="im-edit-grid">
       <div className="im-comparison-stack">
       <div className={'im-previews' + (compare ? ' compare sm-comparison' : '')}>
@@ -487,7 +532,10 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
         </div>{file && <span className="im-document-caption" title={file.name}>{file.name}</span>}</div>}
         {compare && <ComparisonDivider />}
         <div className="im-preview-card"><header><h3>마스킹 결과</h3>{!compare && viewTools}
-          <div className="im-view-tools">
+          <div className="im-view-tools im-result-tools">
+            <button disabled={!canEditHistory || !item.past.length} aria-label="실행 취소" aria-keyshortcuts="Control+Z Meta+Z" title="실행 취소 (Ctrl+Z)" onClick={undo}>↶</button>
+            <button disabled={!canEditHistory || !item.future.length} aria-label="다시 실행" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="다시 실행 (Ctrl+Shift+Z)" onClick={redo}>↷</button>
+            <button disabled={!canReset} title="초기 마스킹 결과로 복원" onClick={resetEdits}>초기화</button>
             <button disabled={!result || !ocrBlocks.length} aria-pressed={showText}
               onClick={() => { setShowText(value => !value); hideTip(); }}>OCR 테두리</button>
             <button disabled={!result} aria-pressed={original} onClick={() => setOriginal(value => !value)}>
@@ -516,16 +564,22 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
                 className={'im-region' + (isSelected ? ' selected' : '') + (region.applied === false ? ' uncovered' : '')}
                 style={boxStyle(current.bbox)}
                 onPointerDown={e => { if (tool === 'select') begin(e, region); }}
-                onDoubleClick={() => commit(list => list.map(r => r.id === region.id && !r.mandatory ? { ...r, applied: r.applied === false } : r))}>
+                onDoubleClick={() => {
+                  if (region.mandatory) return;
+                  commit(list => list.map(r => r.id === region.id ? { ...r, applied: r.applied === false } : r),
+                    region.applied === false ? '마스킹 영역을 다시 적용했습니다.' : '마스킹 영역을 해제했습니다.');
+                }}>
                 {isSelected && <span className="im-handle" onPointerDown={e => begin(e, region, true)}/>}
               </div>;
             })}
-            {feedback && feedbackBox && tool === 'select' && <div
+            {feedbackBox && tool === 'select' && <div
               className={'im-region-feedback-anchor' + (belowFeedback ? ' is-below' : '') + (alignFeedbackRight ? ' align-end' : '')}
               style={boxStyle(feedbackBox)}>
-              <button type="button" disabled={!canGiveFeedback}
-                onPointerDown={event => event.stopPropagation()}
-                onClick={() => openFeedback(feedbackRegion, Boolean(selectedBlock))}>영역 피드백</button>
+              <div className="im-region-actions" onPointerDown={event => event.stopPropagation()}>
+                {canMaskSelection && <button type="button" disabled={!canEditHistory} onClick={applySelectedMask}>마스킹 추가</button>}
+                {feedback && <button type="button" disabled={!canGiveFeedback}
+                  onClick={() => openFeedback(feedbackRegion, Boolean(selectedBlock))}>영역 피드백</button>}
+              </div>
             </div>}
             {vertices.map(([x,y], i) => <i key={i} className="im-vertex" style={{ left: x/width*100+'%', top: y/height*100+'%' }}/>)}
           </div>}
@@ -535,7 +589,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       </div>
       <aside className="im-panel" aria-label="결과 옵션">
         <h3>결과 옵션</h3>
-        <div className="im-panel-body">
+        <div className="im-panel-body" onScroll={hideTip}>
         <div className="im-result-fields">
         <section className="im-option-group">
           <h4>마스킹 추가</h4>
@@ -562,16 +616,10 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
             <label>색상 <input type="color" aria-label="색상" value={chosen[0]?.color || '#000000'}
               onChange={event => updateSelected({ color: event.target.value })}/></label>
           </fieldset>
-          {selectedBlock && <div className="im-ocr-selection">
-            <span>OCR 텍스트 영역 {selectedBlock.id}</span>
-            <button type="button" onClick={addOcrMask}>이 글자 가리기</button>
-          </div>}
         </section>
         <section className="im-option-group">
           <h4>영역 편집</h4>
           <fieldset className="im-toolbar im-edit-actions" disabled={!result || dimensionsMismatch || original}>
-            <button onClick={undo} disabled={!item.past.length}>실행 취소</button>
-            <button onClick={redo} disabled={!item.future.length}>다시 실행</button>
             <button onClick={duplicate} disabled={!chosen.length}>복제</button>
             <button onClick={merge} disabled={chosen.length < 2}>병합</button>
           </fieldset>
@@ -596,16 +644,16 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
         <section className="im-option-group">
           <h4>적용 및 재탐지</h4>
           <fieldset className="im-toolbar im-shape-tools" disabled={!result || dimensionsMismatch || original}>
-            <button disabled={!item.regions.length} onClick={() => commit(list => list.map(r => ({ ...r, applied: true })))}>전체 적용</button>
+            <button disabled={!item.regions.length} onClick={() => commit(list => list.map(r => r.applied === false ? { ...r, applied: true } : r), '전체 마스킹 영역을 적용했습니다.')}>전체 적용</button>
             <button disabled={!item.regions.some(r => !r.mandatory)} title="필수 영역은 유지됩니다"
-              onClick={() => commit(list => list.map(r => r.mandatory ? r : { ...r, applied: false }))}>전체 해제</button>
+              onClick={() => commit(list => list.map(r => r.mandatory || r.applied === false ? r : { ...r, applied: false }), '선택 가능한 마스킹 영역을 모두 해제했습니다.')}>전체 해제</button>
             <button onClick={redetect} disabled={stale || !chosen.length || scanning || busy || item.receipts.length >= 11}>부분 재탐지</button>
           </fieldset>
         </section>
         <section className="im-region-list im-option-group" aria-label="영역 목록">
           <h4>영역 목록</h4>
           <p className="im-region-count">전체 {item.regions.length}개 · 적용 {item.regions.filter(r => r.applied !== false).length}개 · 필수 {item.required.length}개</p>
-          <ul>{!item.regions.length && <li className="im-region-empty">표시할 영역이 없습니다.</li>}
+          <ul onScroll={hideTip}>{!item.regions.length && <li className="im-region-empty">표시할 영역이 없습니다.</li>}
             {item.regions.map((region, index) => {
               const name = CATEGORY_KO_NAMES[region.category] || region.category;
               const pressed = selected.includes(region.id);

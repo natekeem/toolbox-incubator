@@ -48,6 +48,7 @@ export const CATEGORY_KO_NAMES = {
   address: '주소',
   postal_code: '우편번호',
   bank_account: '계좌번호',
+  account_number: '계좌번호',
   card_number: '카드번호',
   financial_info: '금융정보',
   patient_id: '환자번호',
@@ -84,6 +85,7 @@ export const CATEGORY_KO_NAMES = {
   product_roadmap: '미공개일정',
   contract_pricing: '계약단가',
   rnd_specification: '기술사양',
+  tabular_pii: '표 개인정보',
   manual_redaction: '수동지정',
 };
 

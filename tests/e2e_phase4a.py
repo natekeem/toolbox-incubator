@@ -209,7 +209,10 @@ def main():
         word_index = next(index for index, block in enumerate(geometry) if block["bbox"][1] > 475)
         word = editor.get_by_test_id("image-ocr-block").nth(word_index)
         word.hover()
-        expect(page.get_by_role("tooltip")).to_contain_text("OCR 인식 점수")
+        tooltip = page.get_by_role("tooltip")
+        expect(tooltip).to_contain_text("OCR 인식 점수")
+        expect(tooltip.get_by_text("이미지 좌표", exact=True)).to_be_visible()
+        assert tooltip.evaluate("(el) => el.clientHeight >= el.scrollHeight - 1")
         word.click()
         expect(word).to_have_attribute("aria-pressed", "true")
         editor.get_by_role("button", name="영역 피드백", exact=True).click()
@@ -223,7 +226,9 @@ def main():
         x, y, _, _ = geometry[word_index]["bbox"]
         assert sent.value.request.post_data_json["grid_cell"] == [x * 5 // 800, y * 5 // 1600]
         existing = editor.locator(".im-region").count()
-        editor.get_by_role("button", name="이 글자 가리기").click()
+        inline_actions = editor.locator(".im-region-actions")
+        expect(inline_actions.get_by_role("button", name="영역 피드백", exact=True)).to_be_visible()
+        inline_actions.get_by_role("button", name="마스킹 추가", exact=True).click()
         expect(editor.locator(".im-region")).to_have_count(existing + 1)
         padded = editor.locator(".im-region.selected").evaluate("""(el) => {
             const box = el.getBoundingClientRect();
@@ -262,10 +267,25 @@ def main():
           return fill[0] === 33 && fill[1] === 85 && fill[2] === 153 &&
             stripe[0] === 255 && stripe[1] === 255 && stripe[2] === 255;
         }""")
+        log = editor.get_by_role("log")
+        editor.focus()
+        page.keyboard.press("Control+Z")
+        expect(controls[2]).to_have_value("#000000")
+        expect(log).to_contain_text("마스킹 편집을 실행 취소했습니다.")
+        page.keyboard.press("Control+Shift+Z")
+        expect(controls[2]).to_have_value("#215599")
+        expect(log).to_contain_text("마스킹 편집을 다시 실행했습니다.")
+        editor.get_by_role("button", name="초기화", exact=True).click()
+        expect(editor.locator(".im-region")).to_have_count(existing)
+        expect(log).to_contain_text("초기 마스킹 결과로 복원했습니다.")
+        expect(editor.get_by_role("button", name="초기화", exact=True)).to_be_disabled()
+        editor.get_by_role("button", name="실행 취소", exact=True).click()
+        expect(editor.locator(".im-region")).to_have_count(existing + 1)
+        expect(editor.get_by_role("button", name="다시 실행", exact=True)).to_be_enabled()
         panel_body = editor.locator(".im-panel-body")
-        panel_sizes = panel_body.evaluate("""node => [node.clientHeight, node.scrollHeight,
-            ...Array.from(node.querySelectorAll('.im-option-group')).map(section => section.offsetHeight)]""")
-        assert panel_sizes[1] <= panel_sizes[0] + 1, panel_sizes
+        footer_top = editor.locator(".im-release-bar").bounding_box()["y"]
+        panel_body.evaluate("(node) => { node.scrollTop = node.scrollHeight; }")
+        assert abs(editor.locator(".im-release-bar").bounding_box()["y"] - footer_top) < 1
         expect(editor.get_by_role("button", name="부분 재탐지", exact=True)).to_be_visible()
         footer = editor.locator(".im-export-actions")
         boxes = [button.bounding_box() for button in footer.get_by_role("button").all()]
@@ -274,13 +294,34 @@ def main():
         page.get_by_label("정책 검색").fill("Excel")
         page.get_by_role("button", name="Excel / CSV / TSV 데이터 상세 정보").click()
         details = page.get_by_role("dialog", name="Excel / CSV / TSV 데이터")
-        details.get_by_text("정규식", exact=True).click()
-        expect(details.locator("details[open]").get_by_text("규칙 ID", exact=True)).to_be_visible()
+        rules = details.get_by_role("navigation", name="탐지 규칙 목록")
+        rules.get_by_role("button", name="고객사 패턴 일치").click()
+        selected_rule = details.get_by_role("region", name="선택한 탐지 규칙")
+        expect(selected_rule.get_by_text("규칙 ID", exact=True)).to_be_visible()
+        expect(selected_rule.get_by_text("정규식 패턴", exact=True)).to_be_visible()
+        header_y = details.locator("header").bounding_box()["y"]
+        close_y = details.get_by_role("button", name="닫기").bounding_box()["y"]
+        selected_rule.evaluate("(node) => { node.scrollTop = node.scrollHeight; }")
+        assert abs(details.locator("header").bounding_box()["y"] - header_y) < 1
+        assert abs(details.get_by_role("button", name="닫기").bounding_box()["y"] - close_y) < 1
         expect(details.get_by_text("CUST-DEMO-0108", exact=True)).to_be_visible()
         expect(details.get_by_text("PUBLIC-DEMO-0108", exact=True)).to_be_visible()
         page.screenshot(path=str(out / "image-policy-detail.png"))
         details.get_by_role("button", name="닫기").click()
+        page.get_by_label("정책 검색").fill("연구개발 문서")
+        page.get_by_role("button", name="연구개발 문서 상세 정보", exact=True).click()
+        rnd_dialog = page.get_by_role("dialog", name="연구개발 문서", exact=True)
+        rules = rnd_dialog.get_by_role("navigation", name="탐지 규칙 목록")
+        selected_rule = rnd_dialog.get_by_role("region", name="선택한 탐지 규칙")
+        rules.get_by_role("button", name="과제코드 키워드 포함").click()
+        expect(selected_rule.get_by_text("포함할 키워드", exact=True)).to_be_visible()
+        rules.get_by_role("button", name="과제코드 문맥 탐지").click()
+        expect(selected_rule.get_by_text("탐지 시작 항목명", exact=True)).to_be_visible()
+        expect(selected_rule).to_contain_text("등호(=)")
+        page.screenshot(path=str(out / "image-policy-context.png"))
+        rnd_dialog.get_by_role("button", name="닫기").click()
         page.get_by_label("정책 검색").clear()
+        panel_body.evaluate("(node) => { node.scrollTop = 0; }")
         page.screenshot(path=str(out / "image-portrait.png"))
         for legacy, test_id in [("text-masking", "text-masking-input"), ("image-masking", None)]:
             page.goto(BASE + "/tools/" + legacy)

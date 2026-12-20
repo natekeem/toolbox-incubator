@@ -3,7 +3,7 @@ import { get } from '../../api/client';
 import { MAX_BYTES, sha256, TYPES } from './maskingGeometry';
 
 const limits = { max_files: 5, max_file_bytes: MAX_BYTES, max_batch_bytes: 50 * 1024 * 1024 };
-const fresh = { result: null, regions: [], required: [], receipts: [], past: [], future: [], reviewed: false };
+const fresh = { result: null, regions: [], initialRegions: null, required: [], receipts: [], past: [], future: [], reviewed: false };
 const mib = bytes => Math.floor(bytes / (1024 * 1024));
 
 async function thumbnail(file) {
@@ -188,8 +188,11 @@ export function useMaskingBatch(policyIds, settings, track) {
         });
         if (job.signal.aborted) return;
         runVersion.current = result.policy_version;
-        patch(item.id, current => ({ ...current, ...fresh, status: 'done', result, configKey,
-          regions: [...result.regions, ...(keepManual ? current.regions.filter(region => !region.sources?.length) : [])], required: result.regions.filter(region => region.mandatory) }));
+        patch(item.id, current => {
+          const regions = [...result.regions, ...(keepManual ? current.regions.filter(region => !region.sources?.length) : [])];
+          return { ...current, ...fresh, status: 'done', result, configKey, regions,
+            initialRegions: regions, required: result.regions.filter(region => region.mandatory) };
+        });
         track();
       } catch (error) {
         if (job.signal.aborted) return;
