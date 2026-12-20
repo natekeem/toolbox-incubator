@@ -20,3 +20,36 @@
 .tm-main-textarea, .tm-highlight-editor { font-family: "Pretendard", "Noto Sans KR", "Consolas", monospace; line-height: 1.75; }
 
 .tm-policy-edit-fields { border: 0; margin: 0; min-width: 0; padding: 0; }
+
+.sm-shell {
+  --sm-policy-width: clamp(195px, 17vw, 235px);
+  --sm-options-width: clamp(198px, 16vw, 232px);
+}
+.sm-shell .tm-workspace:not(.sidebar-collapsed) { grid-template-columns: var(--sm-policy-width) minmax(0, 1fr); }
+.sm-policy-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 6px; min-height: 30px; padding: 2px 0; font-size: 12px; cursor: pointer; }
+.sm-policy-row input { margin: 0; }
+.sm-policy-name { min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.sm-policy-row .sm-detail { min-height: 22px; padding: 2px 5px; border: 1px solid var(--border-color); border-radius: 4px;
+  background: var(--card-background); color: var(--text-secondary); font-size: 11px; line-height: 1.2; cursor: pointer; }
+.sm-policy-row .sm-detail:hover { background: var(--primary-soft); color: var(--primary-color); }
+.sm-rule-list { display: grid; gap: 4px 14px; margin: 0; padding-left: 18px; }
+.tm-policy-entry { align-self: stretch; text-align: left; padding: 8px 10px; border: 1px solid transparent;
+  border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.tm-policy-entry:hover, .tm-policy-entry[aria-current='true'] {
+  background: var(--primary-soft); color: var(--primary-color);
+}
+.tm-manager-list > .tm-list-group { flex: none; }
+.tm-manager-list .tm-group-caption { margin: 5px 0; }
+.tm-directory-notice { display: grid; justify-items: start; gap: 6px; font-size: 12px; }
+.tm-policy-attachments { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 12px; margin-top: 8px; }
+@media (max-width: 1024px) {
+  .sm-shell .tm-workspace:not(.sidebar-collapsed), .sm-shell .tm-workspace.sidebar-collapsed { grid-template-columns: 1fr; }
+  .sm-shell .tm-sidebar { max-height: 240px; }
+}
+
+.tm-builtin-detail header :is(h2, p), .tm-builtin-detail > h3 { margin: 0; }
+.tm-builtin-detail header { display: grid; gap: 8px; }
+.sm-rule-list summary { cursor: pointer; }
+.sm-rule-list summary span { margin-inline-start: 8px; color: var(--text-secondary); font-size: 12px; }
+.sm-shell .tm-toast { right: auto; left: 50%; transform: translateX(-50%); pointer-events: none; }

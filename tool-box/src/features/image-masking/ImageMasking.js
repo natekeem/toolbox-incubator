@@ -43,6 +43,7 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
   const input = useRef(null);
   const snapshots = useRef([]);
   const views = useRef(new Map());
+  const emptyView = useRef({});
   const effectiveIds = policyIds.length ? policyIds : ['policy.mandatory'];
   const batch = useMaskingBatch(effectiveIds, settings, trackToolRun);
   const { item, items, caps } = batch;
@@ -144,7 +145,7 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
   return <ToolLayout superWide toolId="image-masking">
     <section className="im-tool">
       <header className="im-top">
-        <h2 className="tool-layout-title">이미지 작업</h2>
+        <strong>이미지 작업</strong>
         <button onClick={() => dialog.current.showModal()}>가이드</button>
       </header>
       <dialog ref={dialog} className="im-guide">
@@ -157,11 +158,14 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
         <form method="dialog"><button className="im-primary">닫기</button></form>
       </dialog>
       <div className={'im-body' + (panel ? ' im-show-policy' : '')}>
-        <aside className="im-policy">
-          <button aria-expanded={panel} onClick={() => setPanel(v => !v)}>{panel ? '정책 접기' : '정책 펼치기'}</button>
+        <aside className="im-policy" aria-label="정책 및 실행 설정">
+          <div className="tm-sidebar-top">
+            {panel && <strong>정책 · 탐지 설정</strong>}
+            <button type="button" className="tb-btn tm-collapse-btn" aria-label={panel ? '정책 접기' : '정책 펼치기'}
+              aria-expanded={panel} onClick={() => setPanel(v => !v)}>{panel ? '◀' : '▶'}</button>
+          </div>
           {panel && <>
-            <h2>탐지 정책</h2>
-            {recipes.length > 0 && <label className="im-field">레시피 <select value="" onChange={e => applyRecipe(e.target.value)}>
+            {recipes.length > 0 && <label className="im-field">작업 템플릿 <select value="" onChange={e => applyRecipe(e.target.value)}>
               <option value="">불러오기</option>
               {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
             </select></label>}
@@ -171,23 +175,23 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
               <button onClick={() => selectGroup([])}>전체 해제</button>
               <span>{policyIds.length}개 선택</span>
             </div>
-            <label className="im-field">정책 그룹 <select value="" onChange={event => {
+            <details className="im-advanced"><summary>정책 그룹 변경</summary><label className="im-field">정책 그룹 <select value="" onChange={event => {
               const [intent, group] = event.target.value.split(':');
               const ids = selectable(policies.filter(option => option.group === group));
               selectGroup(intent === 'select' ? [...new Set([...policyIds, ...ids])] : policyIds.filter(id => !ids.includes(id)));
             }}><option value="">그룹 선택·해제</option>{[...new Set(policies.map(option => option.group).filter(Boolean))].map(group =>
               <optgroup label={group} key={group}>
                 <option value={'select:' + group}>전체 선택</option><option value={'clear:' + group}>전체 해제</option>
-              </optgroup>)}</select></label>
+              </optgroup>)}</select></label></details>
             <div className="im-policy-options">
               {options.map(option => {
                 const mandatory = option.source === 'corporate_mandatory';
                 const details = catalog?.presets?.find(preset => preset.id === option.id) ||
                   savedDetails.find(policy => policy.id === option.id) || option;
-                return <label key={option.id}>
+                return <label key={option.id} className="sm-policy-row">
                   <input type="checkbox" value={option.id} disabled={mandatory}
                     checked={mandatory || policyIds.includes(option.id)} onChange={() => selectPolicy(option.id)}/>
-                  {option.name}<PolicyDetails policy={details} catalog={catalog} mandatory={mandatory} />
+                  <span className="sm-policy-name">{option.id === 'policy.default' ? '기본 보안 정책' : details.title || option.name}</span><PolicyDetails policy={details} catalog={catalog} mandatory={mandatory} />
                 </label>;
               })}
               {!policies.length && <button onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
@@ -200,13 +204,15 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
             <label className="im-field">탐지 민감도 <select value={settings.sensitivity} onChange={e => updateSettings({ sensitivity: e.target.value })}>
               <option value="low">낮음</option><option value="normal">기본</option><option value="high">높음</option>
             </select></label>
+            <details className="im-advanced"><summary>고급 탐지 설정</summary>
             <label className="im-check"><input type="checkbox" checked={settings.medical_layout} onChange={e => updateSettings({ medical_layout: e.target.checked })}/>의료 양식 탐지</label>
             <label className="im-check"><input type="checkbox" disabled={!caps.vision_llm} checked={settings.vision}
               onChange={e => updateSettings({ vision: e.target.checked })}/> 이미지 보완 탐지{caps.vision_llm ? '' : ' · 연결 안 됨'}</label>
             <label className="im-check"><input type="checkbox" checked={settings.codes} onChange={e => updateSettings({ codes: e.target.checked })}/>QR·바코드 위치 탐지</label>
             {items.some(file => file.result) && <label className="im-check"><input type="checkbox" checked={keepManual} onChange={event => setKeepManual(event.target.checked)}/>재탐지 시 직접 추가한 영역 유지</label>}
+            </details>
             <button className="im-primary" disabled={batch.busy || batch.adding || !items.length ||
-              policyIds.some(id => !policies.some(option => option.id === id))} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready ? '자동 마스킹' : '전체 재탐지'}</button>
+              policyIds.some(id => !policies.some(option => option.id === id))} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready || !items.length ? '자동 마스킹' : '전체 재탐지'}</button>
           </>}
         </aside>
         <div className="im-main">
@@ -241,7 +247,8 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
           </div>}
           {(batch.error || item?.error) && <p role="alert" className="im-error">{batch.error || item.error}</p>}
           {item?.result && item.configKey !== batch.configKey && <p role="status">탐지 설정이 변경되었습니다. 재탐지한 뒤 저장할 수 있습니다.</p>}
-          {item?.result && <MaskingWorkbench key={item.id} view={views.current.get(item.id)} stale={item.configKey !== batch.configKey} item={item} patch={batch.patch}
+          <MaskingWorkbench key={item?.id || 'empty'} view={item ? views.current.get(item.id) : emptyView.current}
+            stale={Boolean(item?.result && item.configKey !== batch.configKey)} item={item} patch={batch.patch}
             settings={settings} policyIds={effectiveIds} policies={policies.map(option => {
               const details = catalog?.presets?.find(preset => preset.id === option.id) ||
                 savedDetails.find(policy => policy.id === option.id);
@@ -249,7 +256,7 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
                 catalog?.presets?.find(preset => preset.id === id)?.rule_ids || []);
               return { ...option, rule_ids: [...inherited, ...(details?.rule_ids || []),
                 ...(details?.rules_v2 || []).map(rule => rule.id)] };
-            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)}/>}
+            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)}/>
         </div>
       </div>
     </section>

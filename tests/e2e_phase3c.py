@@ -93,7 +93,7 @@ def main():
         try:
             page.goto(BASE + "/login")
             page.get_by_role("button", name="User 1", exact=False).click()
-            page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="Security Masking").click()
+            page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="마스킹 테이프").click()
             page.get_by_test_id("tab-policies").click()
             page.get_by_test_id("pm-new-policy-btn").click()
             page.get_by_test_id("pm-title-input").fill("Phase 3C synthetic personal " + uuid4().hex[:6])
@@ -160,6 +160,7 @@ def main():
             with page.expect_download():
                 page.get_by_role("button", name="PNG 다운로드", exact=True).click()
 
+            page.locator(".im-result-fields summary").filter(has_text="개선 피드백").click()
             page.get_by_label("값 형식").select_option("reference_code")
             with page.expect_response(lambda r: r.url.endswith("/api/image-masking/feedback")) as feedback:
                 page.get_by_role("button", name="피드백 저장").click()

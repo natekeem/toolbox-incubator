@@ -134,10 +134,10 @@ def main() -> int:
                 page.get_by_role("button", name="User 1").click()
                 page.wait_for_url(f"{base_url}/")
 
-                page.get_by_role("heading", name="Security Masking").wait_for(state="visible", timeout=5000)
+                page.get_by_role("heading", name="마스킹 테이프").wait_for(state="visible", timeout=5000)
                 snap("01_toolbox_home_phase3.png")
 
-                page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="Security Masking").click()
+                page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="마스킹 테이프").click()
                 page.wait_for_url(f"{base_url}/tools/security-masking")
                 shell = page.get_by_test_id("text-masking-shell")
                 shell.wait_for(state="visible", timeout=5000)
@@ -292,17 +292,18 @@ def main() -> int:
 
                 tbl_pane = page.get_by_test_id("tabular-masking-pane")
                 tbl_pane.wait_for(state="visible", timeout=6000)
-                assert "추천:" in tbl_pane.inner_text()
-
-                # Drop `rrn` column completely and full-mask `full_name`
-                page.get_by_test_id("table-col-drop-rrn").check()
-                page.get_by_test_id("table-col-maskall-full_name").check()
+                source = tbl_pane.get_by_role("region", name="원본 표")
+                column = page.get_by_role("region", name="열 속성")
+                source.get_by_role("button", name="3열 옵션", exact=True).click()
+                column.get_by_label("열 처리", exact=True).select_option("drop")
+                source.get_by_role("button", name="2열 옵션", exact=True).click()
+                column.get_by_label("열 처리", exact=True).select_option("mask")
+                column.get_by_role("button", name="닫기").click()
                 snap("03_tabular_csv_masking_mode.png")
-                with page.expect_response("**/api/text-masking/apply-table"):
+                with page.expect_response("**/api/text-masking/apply-table") as applied:
                     page.get_by_test_id("table-apply-masking-btn").click()
-                page.wait_for_timeout(150)
-
-                out_csv = page.get_by_test_id("text-masking-output").input_value()
+                assert applied.value.ok
+                out_csv = applied.value.json()["data"]["masked_text"]
                 assert "rrn" not in out_csv.splitlines()[0]
                 assert "880412-1428312" not in out_csv
                 assert "Kim Doyun" not in out_csv
@@ -320,8 +321,8 @@ def main() -> int:
                     page.get_by_test_id("confirm-save-recipe-btn").click()
                 page.get_by_test_id("save-recipe-modal").wait_for(state="hidden", timeout=5000)
 
-                # Change operator to asterisk, then re-select saved recipe and verify operator restores to category_label!
-                page.get_by_test_id("operator-btn-asterisk").click()
+                # Changing the table default is reversible by applying the saved template.
+                page.get_by_label("표 기본 변환").select_option("asterisk")
                 rec_options = page.get_by_test_id("recipe-select").locator("option").all_inner_texts()
                 assert any("MES 일일 CSV 비식별화 Recipe" in t for t in rec_options)
                 rec_val = (
@@ -331,7 +332,7 @@ def main() -> int:
                 )
                 page.get_by_test_id("recipe-select").select_option("")
                 page.get_by_test_id("recipe-select").select_option(rec_val)
-                assert "active" in (page.get_by_test_id("operator-btn-category_label").get_attribute("class") or "")
+                assert page.get_by_label("표 기본 변환").input_value() == "category_label"
                 report["checks"]["recipe_save_and_reuse"] = {"recipe_id": rec_val}
 
                 # =============================================================
@@ -341,6 +342,7 @@ def main() -> int:
                 page.get_by_test_id("policy-manager-view").wait_for(state="visible")
 
                 # Open 7-Mode Rule Builder & infer deterministic Regex from positive/negative examples
+                page.get_by_test_id("pm-new-policy-btn").click()
                 page.get_by_test_id("pm-open-rule-builder-btn").click()
                 rb_modal = page.get_by_test_id("rule-builder-modal")
                 rb_modal.wait_for(state="visible")
@@ -621,6 +623,7 @@ def main() -> int:
                 # User 2 must see 0 recipes, 0 personal policies, and HTTP 404 when probing User 1's policy ID!
                 assert "Recipe 선택 (0)" in page.get_by_test_id("recipe-select").inner_text()
                 page.get_by_test_id("tab-policies").click()
+                page.get_by_role("button", name="내 정책", exact=True).click()
                 page.get_by_test_id("pm-empty-personal").wait_for(state="visible")
                 cross_status = page.evaluate(
                     f"async () => (await fetch('/api/masking-policies/{saved_policy_id}', {{ credentials: 'include' }})).status"

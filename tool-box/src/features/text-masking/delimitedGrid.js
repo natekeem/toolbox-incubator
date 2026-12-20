@@ -42,7 +42,7 @@ export function guessDelimiter(text) {
 export function serializeGrid(rows, delimiter) {
   return rows.map(row => row.map(value => {
     const cell = String(value ?? '');
-    return cell.includes(delimiter) || /["\r\n]/.test(cell)
+    return (row.length === 1 && !cell) || cell.includes(delimiter) || /["\r\n]/.test(cell)
       ? '"' + cell.replaceAll('"', '""') + '"' : cell;
   }).join(delimiter)).join('\r\n') + '\r\n';
 }
@@ -52,4 +52,17 @@ export function emptyGrid() {
     Array.from({ length: 4 }, (_, index) => '열 ' + (index + 1)),
     ...Array.from({ length: 4 }, () => Array(4).fill('')),
   ];
+}
+
+export function prepareGridText(text) {
+  if (!text) return '';
+  const delimiter = guessDelimiter(text);
+  try {
+    const rows = parseGrid(text, delimiter);
+    if (rows[0]?.length > 1 && rows.every(row => row.length === rows[0].length)) return text;
+  } catch {
+    // Plain text may contain quote characters and cannot be parsed as structured CSV.
+  }
+  const lines = text.replace(/(?:\r\n|\r|\n)$/, '').split(/\r\n|\r|\n/);
+  return serializeGrid([['텍스트'], ...lines.map(line => [line])], ',');
 }

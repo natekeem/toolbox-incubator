@@ -5,8 +5,9 @@ import ImageMasking from '../image-masking/ImageMasking';
 import TextMasking from '../text-masking/TextMasking';
 import './SecurityMasking.css';
 
+const toolName = '마스킹 테이프';
 const tabs = [
-  ['workspace', '텍스트 마스킹'], ['image', '이미지 마스킹'],
+  ['workspace', '텍스트'], ['image', '이미지'],
   ['policies', '정책 관리'], ['learning', '학습 및 개선'], ['recipes', '정책 모음 · 작업 템플릿'],
 ];
 
@@ -16,7 +17,7 @@ export function maskingMenu(tools) {
   const first = tools.findIndex(tool => maskingIds.includes(tool.tool_id));
   return first < 0 ? tools : tools.flatMap((tool, index) => index === first ? [{
     ...tool, tool_id: 'security-masking', route_path: '/tools/security-masking',
-    name: 'Security Masking', description: '텍스트와 이미지 마스킹, 공통 정책 및 레시피',
+    name: toolName, description: '텍스트와 이미지 마스킹, 공통 정책과 작업 템플릿',
     status: masking.some(item => item.status === 'active' || item.enabled) ? 'active' : 'inactive',
     enabled: false, masking,
   }] : maskingIds.includes(tool.tool_id) ? [] : [tool]);
@@ -36,8 +37,8 @@ export default function SecurityMasking() {
 
   return <div key={user.id} className="sm-shell">
     <header className="sm-header">
-      <h1>Security Masking</h1>
-      <nav aria-label="Security Masking">
+      <h1>{toolName}</h1>
+      <nav aria-label={toolName}>
         {tabs.map(([id, name]) => <Link key={id} data-testid={'tab-' + id}
           aria-current={id === tab ? 'page' : undefined} to={'/tools/security-masking?tab=' + id}>{name}</Link>)}
       </nav>

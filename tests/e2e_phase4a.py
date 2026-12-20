@@ -17,7 +17,7 @@ def main():
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.goto(BASE + "/login")
         page.get_by_role("button", name="User 1", exact=False).click()
-        page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="Security Masking").click()
+        page.get_by_role("navigation", name="도구 탐색").get_by_role("link", name="마스킹 테이프").click()
         original = page.get_by_test_id("text-masking-input")
         text = "Public summary and qa@example.test\n" + "\n".join(
             f"Routine synthetic note {index}" for index in range(1, 65)
@@ -35,15 +35,22 @@ def main():
           const result = document.querySelector('[data-testid="highlight-preview-box"]');
           return result && Math.abs(source.getBoundingClientRect().top - result.getBoundingClientRect().top) < 2;
         }""")
+        settings = page.get_by_role("complementary", name="결과 옵션")
+        expect(settings).to_be_visible()
+        source_box = original.bounding_box()
+        result_geometry = page.get_by_test_id("highlight-preview-box").bounding_box()
+        options_box = settings.bounding_box()
+        policy_box = page.get_by_role("complementary", name="정책 및 실행 설정").bounding_box()
+        assert options_box["x"] >= result_geometry["x"] + result_geometry["width"] - 2
+        assert source_box["width"] > policy_box["width"] and result_geometry["width"] > options_box["width"]
         hit = page.locator("[data-testid^='hit-span-']").first
         hit.click()
         expect(page.get_by_role("group", name="영역 작업")).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.get_by_role("group", name="영역 작업")).to_have_count(0)
         hit.click()
-        page.get_by_text("마스킹 결과", exact=True).click()
+        page.get_by_test_id("text-masking-shell").get_by_text("마스킹 결과", exact=True).click()
         expect(page.get_by_role("group", name="영역 작업")).to_have_count(0)
-        page.get_by_text("결과 옵션", exact=True).click()
         page.get_by_test_id("manual-phrase-input").fill("Public")
         page.get_by_test_id("add-manual-phrase-btn").click()
         page.locator(".tm-result-settings summary").click()
@@ -65,14 +72,24 @@ def main():
         page.screenshot(path=str(out / "text.png"))
 
         page.get_by_test_id("tab-image").click()
+        editor = page.get_by_label("이미지 편집기")
+        expect(editor.get_by_text("이미지 없음")).to_be_visible()
+        expect(editor.get_by_text("결과 없음")).to_be_visible()
+        expect(editor.get_by_role("button", name="PNG 다운로드")).to_be_disabled()
+        empty_views = [viewport.bounding_box() for viewport in editor.locator(".im-viewport").all()]
+        page.screenshot(path=str(out / "image-empty.png"))
         page.get_by_label("이미지 업로드").set_input_files({
             "name": "synthetic.png", "mimeType": "image/png", "buffer": make_image(),
         })
+        expect(editor.get_by_label("원본 이미지")).to_be_visible()
+        expect(editor.get_by_text("결과 없음")).to_be_visible()
         with page.expect_response(lambda response: response.url.endswith("/api/image-masking/detect")) as detected:
             page.get_by_role("button", name="자동 마스킹").click()
         assert detected.value.ok, detected.value.status
         editor = page.get_by_label("이미지 편집기")
         expect(editor).to_be_visible()
+        processed_views = [viewport.bounding_box() for viewport in editor.locator(".im-viewport").all()]
+        assert [(v["width"], v["height"]) for v in processed_views] == [(v["width"], v["height"]) for v in empty_views]
         page.get_by_role("button", name="실제 크기").click()
         stage = editor.locator(".im-viewport").last
         stage.hover()

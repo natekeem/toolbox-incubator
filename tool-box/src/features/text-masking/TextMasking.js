@@ -9,6 +9,7 @@ import PolicyDetails from '../masking-policy/PolicyDetails';
 import RuleBuilderModal from '../masking-policy/RuleBuilderModal';
 import LearningManagerView from './LearningManagerView';
 import TabularMaskingPane from './TabularMaskingPane';
+import { prepareGridText } from './delimitedGrid';
 import {
   ADVANCED_OPERATORS,
   ALL_OPERATORS,
@@ -98,6 +99,9 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   // Center pane state (Original text / Table UX)
   const [inputText, setInputText] = useState(SYNTHETIC_TEXT_SAMPLES[0].text);
   const [centerViewMode, setCenterViewMode] = useState('text'); // 'text' | 'table'
+  const structuredInput = useRef(false);
+  const [tableDelimiter, setTableDelimiter] = useState(null);
+  const [tableOptions, setTableOptions] = useState(null);
   const [resetKey, setResetKey] = useState(0);
   const [tableFormat, setTableFormat] = useState('csv');
   const fileReadEpoch = useRef(0);
@@ -320,6 +324,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     fileReadEpoch.current++;
     setRestoredTablePlan(null);
     setResetKey(key => key + 1);
+    structuredInput.current = Boolean(sample.isTable);
+    setTableDelimiter(sample.isTable ? ',' : null);
     setInputText(sample.text);
     if (Array.isArray(sample.presetIds)) {
       setSelectedPresetIds(sample.presetIds);
@@ -371,8 +377,11 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setBusy(false);
     setRestoredTablePlan(null);
     setResetKey(key => key + 1);
+    const extension = file.name.split('.').pop().toLowerCase();
+    structuredInput.current = ['csv', 'tsv'].includes(extension) || looksLikeTabularText(content);
+    setTableDelimiter(extension === 'tsv' ? '\t' : extension === 'csv' ? ',' : null);
     setInputText(content);
-    setCenterViewMode(/\.(csv|tsv)$/i.test(file.name) || looksLikeTabularText(content) ? 'table' : 'text');
+    setCenterViewMode(structuredInput.current ? 'table' : 'text');
     setApiResult(null);
     setDetections([]);
     setActiveIdSet(new Set());
@@ -565,9 +574,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     if (typeof rec.sensitivity === 'number') setSensitivity(rec.sensitivity);
     if (rec.default_operator) setOperator(rec.default_operator);
     if (rec.category_operators) setCategoryOperators(rec.category_operators);
-    if (rec.input_format === 'csv' || rec.input_format === 'tsv') {
-      setCenterViewMode('table');
-    }
+    if (rec.input_format === 'csv' || rec.input_format === 'tsv') openTable();
     showToast(`작업 템플릿 '${rec.title}'을 작업에 적용했습니다.`);
     setActiveTab('workspace');
   };
@@ -719,6 +726,17 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setRunError('');
   };
 
+  const openTable = () => {
+    if (centerViewMode === 'table') return;
+    if (!structuredInput.current) {
+      setInputText(prepareGridText(inputText));
+      setTableDelimiter(null);
+      structuredInput.current = true;
+    }
+    clearResult();
+    setCenterViewMode('table');
+  };
+
   const resetWorkspace = () => {
     if ((inputText || apiResult) && !window.confirm('원본과 결과를 모두 초기화할까요?')) return;
     fileReadEpoch.current++;
@@ -726,6 +744,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     setRestoredTablePlan(null);
     setResetKey(key => key + 1);
     setInputText('');
+    setTableDelimiter(null);
+    structuredInput.current = centerViewMode === 'table';
     setOrigSearch('');
     setSelectedOrigText('');
     setManualPhrase('');
@@ -896,7 +916,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                           checked={enableDefaultPii}
                           onChange={(e) => setEnableDefaultPii(e.target.checked)}
                         />
-                        <strong>기본 개인정보·인프라</strong>
+                        <strong>기본 보안 정책</strong>
                       </label>
                       <button
                         type="button"
@@ -956,7 +976,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     </div>
                     <div className="tm-side-checklist">
                       {businessPresets.map((p) => (
-                        <label key={p.id} className="tm-mini-check" title={p.description}>
+                        <label key={p.id} className="sm-policy-row" title={p.description}>
                           <input
                             type="checkbox"
                             data-testid={`preset-checkbox-${p.id}`}
@@ -967,7 +987,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                               )
                             }
                           />
-                          <span>{p.title}</span><PolicyDetails policy={p} />
+                          <span className="sm-policy-name">{p.title}</span><PolicyDetails policy={p} />
                         </label>
                       ))}
                     </div>
@@ -996,7 +1016,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     </div>
                     <div className="tm-side-checklist">
                       {semiPresets.map((p) => (
-                        <label key={p.id} className="tm-mini-check" title={p.description}>
+                        <label key={p.id} className="sm-policy-row" title={p.description}>
                           <input
                             type="checkbox"
                             data-testid={`preset-checkbox-${p.id}`}
@@ -1007,7 +1027,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                               )
                             }
                           />
-                          <span>{p.title}</span><PolicyDetails policy={p} />
+                          <span className="sm-policy-name">{p.title}</span><PolicyDetails policy={p} />
                         </label>
                       ))}
                     </div>
@@ -1016,7 +1036,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   {/* 4) Personal & Corporate Policies */}
                   <div className="tm-side-section">
                     <div className="tm-row-between">
-                      <strong>개인 정책 ({visibleSavedPolicies.length})</strong>
+                      <strong>저장된 정책 ({visibleSavedPolicies.length})</strong>
                       <button
                         type="button"
                         className="tm-text-btn"
@@ -1034,13 +1054,13 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       <span>내 기본 정책 자동 적용</span>
                     </label>
                     {corporatePolicies.filter((c) => c.enabled).map((cp) => (
-                      <div key={cp.id} className="tm-muted-sm">
-                        🔒 전사 필수: {cp.title} <PolicyDetails policy={cp} catalog={catalog} mandatory />
+                      <div key={cp.id} className="sm-policy-row">
+                        <input type="checkbox" checked disabled aria-label="전사 필수" /><span className="sm-policy-name">{cp.title}</span> <PolicyDetails policy={cp} catalog={catalog} mandatory />
                       </div>
                     ))}
                     <div className="tm-side-checklist" data-testid="sidebar-saved-policies">
                       {visibleSavedPolicies.map((sp) => (
-                        <label key={sp.id} className="tm-mini-check">
+                        <label key={sp.id} className="sm-policy-row">
                           <input
                             type="checkbox"
                             data-testid={`saved-policy-checkbox-${sp.id}`}
@@ -1144,7 +1164,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                         type="button"
                         data-testid="center-mode-text"
                         className={`tm-pill-tab ${centerViewMode === 'text' ? 'active' : ''}`}
-                        onClick={() => setCenterViewMode('text')}
+                        onClick={() => { if (centerViewMode === 'table') clearResult(); setCenterViewMode('text'); }}
                       >
                         텍스트
                       </button>
@@ -1152,7 +1172,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                         type="button"
                         data-testid="center-mode-table"
                         className={`tm-pill-tab ${centerViewMode === 'table' ? 'active' : ''}`}
-                        onClick={() => setCenterViewMode('table')}
+                        onClick={openTable}
                       >
                         표(CSV/TSV)
                       </button>
@@ -1168,7 +1188,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       }}
                     >
                       <option value="">샘플 불러오기</option>
-                      {SYNTHETIC_TEXT_SAMPLES.map((s) => (
+                      {SYNTHETIC_TEXT_SAMPLES.filter(sample => Boolean(sample.isTable) === (centerViewMode === 'table')).map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.label}
                         </option>
@@ -1206,8 +1226,15 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     key={resetKey}
                     rawText={inputText}
                     restoredPlan={restoredTablePlan}
+                    optionsContainer={tableOptions}
+                    inputDelimiter={tableDelimiter}
                     tableResult={isStaleSinceRun ? null : apiResult?.tableResult}
-                    onEditText={(text) => { setInputText(text); clearResult(); }}
+                    onEditText={(text, delimiter) => {
+                      structuredInput.current = true;
+                      setInputText(text);
+                      setTableDelimiter(delimiter);
+                      clearResult();
+                    }}
                     onPlanEdited={clearResult}
                     wrapLines={wrapLines}
                     syncScroll={syncScroll}
@@ -1323,7 +1350,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     wrap={wrapLines ? 'soft' : 'off'}
                     className="tm-main-textarea"
                     value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
+                    onChange={(e) => { structuredInput.current = false; setInputText(e.target.value); }}
                     onScroll={(e) => handleSyncScroll(e.currentTarget, resScrollRef.current)}
                     onSelect={(e) => {
                       const el = e.currentTarget;
@@ -1339,24 +1366,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 <div className="tm-pane-toolbar">
                   <div className="tm-badge-row">
                     <strong>마스킹 결과</strong>
-                    <div className="tm-pill-tabs compact">
-                      <button
-                        type="button"
-                        data-testid="right-mode-highlight"
-                        className={`tm-pill-tab ${rightViewMode === 'highlight' ? 'active' : ''}`}
-                        onClick={() => setRightViewMode('highlight')}
-                      >
-                        하이라이트 검토
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="right-mode-direct"
-                        className={`tm-pill-tab ${rightViewMode === 'direct_edit' ? 'active' : ''}`}
-                        onClick={() => setRightViewMode('direct_edit')}
-                      >
-                        직접 편집 · 출력
-                      </button>
-                    </div>
                     {apiResult && (
                       <span
                         className={`tb-badge ${apiResult.status === 'completed' ? 'ok' : 'warn'}`}
@@ -1367,9 +1376,134 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     )}
                   </div>
 
-                  <details className="tm-actions">
-                    <summary className="tb-btn">결과 옵션</summary>
-                    <div className="tm-action-popover">
+                </div>
+
+                {/* Main Right Surface: Interactive Highlight Review OR Direct Editable Output */}
+                {!apiResult && directEditedText === null ? (
+                  <div className="tm-empty-result">
+                    결과 없음
+                  </div>
+                ) : rightViewMode === 'highlight' && directEditedText === null ? (
+                  <div
+                    ref={resScrollRef}
+                    className="tm-highlight-editor"
+                    data-testid="highlight-preview-box"
+                    onScroll={(e) => handleSyncScroll(e.currentTarget, origScrollRef.current)}
+                  >
+                    {highlightFragments.map((frag) => {
+                      if (frag.type === 'plain') {
+                        return <React.Fragment key={frag.key}>{frag.text}</React.Fragment>;
+                      }
+                      const det = frag.detection;
+                      const catMatch = categoryFilter === 'all' || det.category === categoryFilter;
+                      const searchQ = detectionSearch.trim().toLowerCase();
+                      const searchMatch =
+                        !searchQ ||
+                        frag.text.toLowerCase().includes(searchQ) ||
+                        frag.maskedText.toLowerCase().includes(searchQ) ||
+                        det.category.toLowerCase().includes(searchQ);
+                      const dimmed = !catMatch || !searchMatch;
+                      const catLabel = CATEGORY_KO_NAMES[det.category] || det.category;
+
+                      return (
+                        <span key={frag.key} className={`tm-hit-wrap ${dimmed ? 'dimmed' : ''}`}>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            data-testid={`hit-span-${det.id}`}
+                            className={`tm-hit-token ${frag.isActive ? 'masked' : 'unmasked'} ${
+                              det.mandatory ? 'mandatory' : ''
+                            }`}
+                            title={det.mandatory ? `[${catLabel}] 필수 마스킹` : `[${catLabel}] 클릭하여 마스킹 ${
+                              frag.isActive ? '해제(원문 표시)' : '적용'
+                            } · 규칙: ${(det.rule_ids || []).join(', ')}`}
+                            onClick={() => {
+                              toggleSingleDetection(det.id);
+                              setFocusedDetId(det.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                toggleSingleDetection(det.id);
+                                setFocusedDetId(det.id);
+                              }
+                            }}
+                          >
+                            <span className="tm-hit-cat-tag">{catLabel}</span>
+                            {frag.isActive ? frag.maskedText || '[삭제됨]' : frag.text}
+                          </span>
+                          {focusedDetId === det.id && (
+                            <span ref={popoverRef} role="group" aria-label="영역 작업" className="tm-hit-popover" data-testid={`hit-actions-${det.id}`}>
+                              <button
+                                type="button"
+                                disabled={det.mandatory && frag.isActive}
+                                onClick={() => { toggleSameValueDetections(frag.text, !frag.isActive); setFocusedDetId(''); }}
+                              >
+                                동일값 전체{frag.isActive ? '해제' : '적용'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSendToFeedback(det, 'false_positive')}
+                              >
+                                오탐 신고
+                              </button>
+                              <button type="button" onClick={() => setFocusedDetId('')}>닫기</button>
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <textarea
+                    ref={resScrollRef}
+                    aria-label="마스킹된 결과 직접 편집기"
+                    data-testid="text-masking-output"
+                    wrap={wrapLines ? 'soft' : 'off'}
+                    className="tm-main-textarea tm-output-textarea"
+                    value={finalMaskedOutput}
+                    readOnly={readOnlyResult}
+                    title={readOnlyResult ? '필수 영역은 하이라이트에서, 표는 원본 표에서 편집해 주세요.' : undefined}
+                    onScroll={(e) => handleSyncScroll(e.currentTarget, origScrollRef.current)}
+                    onChange={(e) => {
+                      pushEditSnapshot(detections, activeIdSet, e.target.value);
+                    }}
+                  />
+                )}
+
+              </section>
+            </div>
+              )}
+              <aside className="tm-output-options" aria-label="결과 옵션">
+                <h3 className="tm-options-title">결과 옵션</h3>
+                <div className="tm-options-content">
+                  {centerViewMode === 'table' ? <>
+                    <label className="tm-option-field">기본 변환
+                      <select aria-label="표 기본 변환" value={operator} onChange={event => setOperator(event.target.value)}>
+                        {ALL_OPERATORS.filter(item => item.id !== 'column_drop').map(item =>
+                          <option key={item.id} value={item.id}>{item.label}</option>)}
+                      </select>
+                    </label>
+                    <div ref={setTableOptions} />
+                  </> : <>
+                    <div className="tm-pill-tabs compact">
+                      <button
+                        type="button"
+                        data-testid="right-mode-highlight"
+                        className={`tm-pill-tab ${rightViewMode === 'highlight' ? 'active' : ''}`}
+                        onClick={() => setRightViewMode('highlight')}
+                      >
+                        하이라이트
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="right-mode-direct"
+                        className={`tm-pill-tab ${rightViewMode === 'direct_edit' ? 'active' : ''}`}
+                        onClick={() => setRightViewMode('direct_edit')}
+                      >
+                        직접 편집
+                      </button>
+                    </div>
                   <div className="tm-badge-row">
                     <button
                       type="button"
@@ -1579,116 +1713,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     </div>
                   </div>
                 )}
-
-                    </div>
-                  </details>
-                </div>
-
-                {/* Main Right Surface: Interactive Highlight Review OR Direct Editable Output */}
-                {!apiResult && directEditedText === null ? (
-                  <div className="tm-empty-result">
-                    좌측 하단 <strong>[마스킹 실행]</strong>을 클릭하면 탐지 항목이 하이라이트된 결과가 표시되며, 클릭 한 번으로 개별 마스킹 적용/해제 및 직접 편집이 가능합니다.
-                  </div>
-                ) : rightViewMode === 'highlight' && directEditedText === null ? (
-                  <div
-                    ref={resScrollRef}
-                    className="tm-highlight-editor"
-                    data-testid="highlight-preview-box"
-                    onScroll={(e) => handleSyncScroll(e.currentTarget, origScrollRef.current)}
-                  >
-                    {highlightFragments.map((frag) => {
-                      if (frag.type === 'plain') {
-                        return <React.Fragment key={frag.key}>{frag.text}</React.Fragment>;
-                      }
-                      const det = frag.detection;
-                      const catMatch = categoryFilter === 'all' || det.category === categoryFilter;
-                      const searchQ = detectionSearch.trim().toLowerCase();
-                      const searchMatch =
-                        !searchQ ||
-                        frag.text.toLowerCase().includes(searchQ) ||
-                        frag.maskedText.toLowerCase().includes(searchQ) ||
-                        det.category.toLowerCase().includes(searchQ);
-                      const dimmed = !catMatch || !searchMatch;
-                      const catLabel = CATEGORY_KO_NAMES[det.category] || det.category;
-
-                      return (
-                        <span key={frag.key} className={`tm-hit-wrap ${dimmed ? 'dimmed' : ''}`}>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            data-testid={`hit-span-${det.id}`}
-                            className={`tm-hit-token ${frag.isActive ? 'masked' : 'unmasked'} ${
-                              det.mandatory ? 'mandatory' : ''
-                            }`}
-                            title={det.mandatory ? `[${catLabel}] 필수 마스킹` : `[${catLabel}] 클릭하여 마스킹 ${
-                              frag.isActive ? '해제(원문 표시)' : '적용'
-                            } · 규칙: ${(det.rule_ids || []).join(', ')}`}
-                            onClick={() => {
-                              toggleSingleDetection(det.id);
-                              setFocusedDetId(det.id);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                toggleSingleDetection(det.id);
-                                setFocusedDetId(det.id);
-                              }
-                            }}
-                          >
-                            <span className="tm-hit-cat-tag">{catLabel}</span>
-                            {frag.isActive ? frag.maskedText || '[삭제됨]' : frag.text}
-                          </span>
-                          {focusedDetId === det.id && (
-                            <span ref={popoverRef} role="group" aria-label="영역 작업" className="tm-hit-popover" data-testid={`hit-actions-${det.id}`}>
-                              <button
-                                type="button"
-                                disabled={det.mandatory && frag.isActive}
-                                onClick={() => { toggleSameValueDetections(frag.text, !frag.isActive); setFocusedDetId(''); }}
-                              >
-                                동일값 전체{frag.isActive ? '해제' : '적용'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSendToFeedback(det, 'false_positive')}
-                              >
-                                오탐 신고
-                              </button>
-                              <button type="button" onClick={() => setFocusedDetId('')}>닫기</button>
-                            </span>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <textarea
-                    ref={resScrollRef}
-                    aria-label="마스킹된 결과 직접 편집기"
-                    data-testid="text-masking-output"
-                    wrap={wrapLines ? 'soft' : 'off'}
-                    className="tm-main-textarea tm-output-textarea"
-                    value={finalMaskedOutput}
-                    readOnly={readOnlyResult}
-                    title={readOnlyResult ? '필수 영역은 하이라이트에서, 표는 원본 표에서 편집해 주세요.' : undefined}
-                    onScroll={(e) => handleSyncScroll(e.currentTarget, origScrollRef.current)}
-                    onChange={(e) => {
-                      pushEditSnapshot(detections, activeIdSet, e.target.value);
-                    }}
-                  />
-                )}
-
-              </section>
-            </div>
-              )}
-              {centerViewMode === 'table' && <details className="tm-table-settings">
-                <summary>표 기본 변환</summary>
-                <div className="tm-table-operator">
-                  <select aria-label="표 기본 변환" value={operator} onChange={event => setOperator(event.target.value)}>
-                    {ALL_OPERATORS.filter(item => item.id !== 'column_drop').map(item =>
-                      <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
-                </div>
-              </details>}
+                  </>}
                 {runError && (
                   <div className="tb-alert error tm-inline-alert" role="alert" data-testid="text-masking-error">
                     {runError}
@@ -1710,6 +1735,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   </div>
                 )}
 
+                </div>
                 {/* Bottom Review Confirmation & Export Bar */}
                 <div className="tm-release-bar">
                   <label className="tm-inline-check">
@@ -1748,6 +1774,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     </button>
                   </div>
                 </div>
+              </aside>
             </div>
           </div>
         </div>

@@ -81,6 +81,7 @@ def browser_flow(folder):
             page.goto(BASE + "/tools/image-masking")
             expect(page).to_have_url(BASE + "/tools/image-masking")
             page.locator(f'.im-policy input[value="{policy_id}"]').check()
+            page.get_by_text("고급 탐지 설정", exact=True).click()
             page.get_by_text("의료 양식 탐지", exact=True).click()
             if SEMANTIC:
                 page.get_by_label("탐지 방식").select_option("semantic")

@@ -15,6 +15,7 @@ const label = {
   text_llm_unavailable: '문자 AI 모델이 연결되지 않았습니다.', vision_llm_unavailable: '이미지 AI 모델이 연결되지 않았습니다.',
   text_llm_failed: '문자 AI 분류 실패', vision_llm_failed: '이미지 AI 분류 실패',
 };
+const emptyImage = { regions: [], required: [], past: [], future: [], receipts: [], reviewed: false };
 const manual = (bbox, shape = 'rectangle', points) => ({
   id: crypto.randomUUID(), category: '수동 영역', bbox, shape, points, sources: [], rule_ids: [],
 });
@@ -23,7 +24,7 @@ const alter = (item, regions) => ({
 });
 
 export function canExport(item) {
-  return item?.reviewed && mandatoryCovered(item.required, item.regions) &&
+  return item?.result && item.reviewed && mandatoryCovered(item.required, item.regions) &&
     item.result.exportable !== false &&
     (item.result.status === 'completed' || item.result.partial_export_allowed);
 }
@@ -47,7 +48,7 @@ export async function exportPng(item) {
   return response.blob();
 }
 
-export default function MaskingWorkbench({ item, patch, policyIds, settings, download, busy, feedback, stale, view, policies }) {
+export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, settings, download, busy, feedback, stale, view, policies }) {
   const [bitmap, setBitmap] = useState(null);
   const [imageError, setImageError] = useState('');
   const [selected, setSelected] = useState([]);
@@ -102,8 +103,14 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   const resultCanvas = useRef(null), originalCanvas = useRef(null);
   const preview = useRef(null), source = useRef(null), stage = useRef(null);
   const action = useRef(null), scan = useRef(null);
-  const bounds = item.result.image;
-  const { width, height } = bounds;
+  const result = item.result;
+  const file = item.file;
+  const expectedWidth = result?.image.width;
+  const expectedHeight = result?.image.height;
+  const dimensionsMismatch = Boolean(bitmap && expectedWidth &&
+    (bitmap.width !== expectedWidth || bitmap.height !== expectedHeight));
+  const width = expectedWidth || bitmap?.width || 1;
+  const height = expectedHeight || bitmap?.height || 1;
   const chosen = item.regions.filter(r => selected.includes(r.id));
   useEffect(() => { Object.assign(view, { zoom, linked, tips, sourceZoom }); }, [view, zoom, linked, tips, sourceZoom]);
   useEffect(() => {
@@ -112,31 +119,26 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   }, [view]);
 
   useEffect(() => {
+    if (!file) return;
     let keep = true, decoded;
-    createImageBitmap(item.file, { imageOrientation: 'from-image' }).then(image => {
+    createImageBitmap(file, { imageOrientation: 'from-image' }).then(image => {
       if (!keep) { image.close(); return; }
-      if (image.width !== width || image.height !== height) {
-        image.close();
-        setImageError('원본과 좌표의 이미지 크기가 일치하지 않습니다.');
-        return;
-      }
       decoded = image;
       setBitmap(image);
     }).catch(() => { if (keep) setImageError('원본을 열 수 없습니다.'); });
     return () => { keep = false; decoded?.close(); scan.current?.abort(); };
-  }, [item.file, width, height]);
+  }, [file]);
 
   useEffect(() => {
-    if (!bitmap) return;
-    if (originalCanvas.current) renderMask(originalCanvas.current, bitmap, []);
-  }, [bitmap, compare, focus]);
+    if (bitmap && originalCanvas.current) renderMask(originalCanvas.current, bitmap, []);
+  }, [bitmap, compare, focus, file]);
 
   useEffect(() => {
-    if (!bitmap || !resultCanvas.current) return;
+    if (!bitmap || dimensionsMismatch || !resultCanvas.current) return;
     let regions = draft ? item.regions.map(r => draft.id === r.id ? draft : r) : item.regions;
     if (draft && !draft.id) regions = [...regions, draft];
     renderMask(resultCanvas.current, bitmap, original ? [] : regions);
-  }, [bitmap, item.regions, draft, original, focus]);
+  }, [bitmap, dimensionsMismatch, item.regions, draft, original, focus, result]);
 
   const change = fn => patch(item.id, current => current.result === item.result ? fn(current) : current);
   const commit = fn => change(current => {
@@ -247,7 +249,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   }
 
   function shortcut(event) {
-    if (event.target.closest('input,select,textarea,button,summary,dialog,[contenteditable="true"]')) return;
+    if (!result || dimensionsMismatch || event.target.closest('input,select,textarea,button,summary,dialog,[contenteditable="true"]')) return;
     if (!event.ctrlKey && !event.metaKey && !event.altKey && !original) {
       const mode = { v: 'select', r: 'rectangle', e: 'ellipse', p: 'polygon' }[event.key.toLowerCase()];
       if (mode) { event.preventDefault(); setTool(mode); setVertices([]); return; }
@@ -312,7 +314,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
   useEffect(() => {
     const panes = [source.current, preview.current].filter(Boolean);
     const wheel = event => {
-      if (!event.ctrlKey || !event.currentTarget.clientWidth) return;
+      if (!result || !event.ctrlKey || !event.currentTarget.clientWidth) return;
       event.preventDefault();
       const factor = event.deltaY < 0 ? 1.25 : .8;
       if (!linked && event.currentTarget === source.current) {
@@ -322,7 +324,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
     };
     panes.forEach(pane => pane.addEventListener('wheel', wheel, { passive: false }));
     return () => panes.forEach(pane => pane.removeEventListener('wheel', wheel));
-  }, [zoom, compare, width, linked, focus]);
+  }, [zoom, compare, width, linked, focus, result]);
 
   function zoomSelection() {
     const [x,y,r,b] = unionBox(chosen);
@@ -370,12 +372,12 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
 
   const displayWidth = zoom === null ? '100%' : width*zoom + 'px';
   const required = mandatoryCovered(item.required, item.regions);
-  const permitted = item.result.status === 'completed' || item.result.partial_export_allowed;
+  const permitted = result?.status === 'completed' || result?.partial_export_allowed;
   return <section className={'im-workbench' + (focus ? ' im-full' : '')} tabIndex={0} onKeyDown={shortcut}
     onKeyUp={event => { if (event.key === ' ') spaceHeld.current = false; }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) spaceHeld.current = false; }}
     aria-label="이미지 편집기">
-    <div className="im-toolbar im-workbench-toolbar">
+    <fieldset className="im-toolbar im-workbench-toolbar" disabled={!result || dimensionsMismatch}>
       <button aria-label="축소" onClick={() => setZoom(Math.max(.1, (zoom ?? preview.current.clientWidth/width)/1.25))}>−</button>
       <span>{zoom === null ? '맞춤' : Math.round(zoom*100) + '%'}</span>
       <button aria-label="확대" onClick={() => setZoom(Math.min(4, (zoom ?? preview.current.clientWidth/width)*1.25))}>+</button>
@@ -387,9 +389,11 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
       <button aria-pressed={original} onClick={() => setOriginal(v => !v)}>{original ? '마스킹 보기' : '원본 보기'}</button>
       <button disabled={!chosen.length} onClick={zoomSelection}>선택 영역 확대</button>
       <button onClick={() => setFocus(v => !v)}>{focus ? '전체 화면 닫기' : '전체 화면'}</button>
-    </div>
-    {imageError && <p role="alert">{imageError}</p>}
-    {item.result.status === 'partial' && <p className="im-notice" role="status">{item.result.warnings.map(w => label[w] || w).join(' ')}{!permitted && ' 현재 설정에서 파일 반출이 제한됩니다.'}</p>}
+    </fieldset>
+    {(imageError || dimensionsMismatch) && <p role="alert" className="im-error">
+      {imageError || '원본과 탐지 영역의 이미지 크기가 일치하지 않습니다.'}
+    </p>}
+    {result?.status === 'partial' && <p className="im-notice" role="status">{item.result.warnings.map(w => label[w] || w).join(' ')}{!permitted && ' 현재 설정에서 파일 반출이 제한됩니다.'}</p>}
     {tooltip && tips && createPortal(
       <div role="tooltip" className="im-region-tip" style={{ left: tooltip.left, top: tooltip.top }}>
         <strong>{CATEGORY_KO_NAMES[tooltip.region.category] || tooltip.region.category}</strong>
@@ -405,10 +409,14 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
     <div className="im-edit-grid">
       <div className={'im-previews' + (compare ? ' compare' : '')}>
         {compare && <div><h3>원본</h3><div className="im-viewport" ref={source} {...viewportEvents()} onScroll={event => sync(event.currentTarget, preview, 'sourceScroll')}>
-          <div className="im-stage" style={{ width: linked ? displayWidth : sourceZoom === null ? '100%' : width * sourceZoom + 'px', aspectRatio: width/height }}><canvas ref={originalCanvas} aria-label="원본 이미지"/></div>
+          {file ? <div className="im-stage" style={{ width: linked ? displayWidth : sourceZoom === null ? '100%' : width * sourceZoom + 'px', aspectRatio: bitmap ? bitmap.width / bitmap.height : width / height }}>
+            <canvas ref={originalCanvas} aria-label="원본 이미지" hidden={!bitmap} />
+          </div> : <div className="im-empty-state">이미지 없음</div>}
         </div></div>}
         <div><h3>{original ? '원본 비교' : '마스킹 결과'}</h3><div className="im-viewport" ref={preview} {...viewportEvents()} onScroll={event => { hideTip(); sync(event.currentTarget, source, 'resultScroll'); }}>
-          <div className={'im-stage tool-' + tool} ref={stage} style={{ width: displayWidth, aspectRatio: width/height }}
+          {!result || dimensionsMismatch ? <div className="im-empty-state" role="status">{
+            ['queued', 'uploading', 'processing'].includes(item.status) ? '탐지 중…' : '결과 없음'
+          }</div> : <div className={'im-stage tool-' + tool} ref={stage} style={{ width: displayWidth, aspectRatio: width/height }}
             onPointerDown={e => begin(e)} onPointerMove={move} onPointerUp={end}
             onPointerCancel={() => { action.current = null; setDraft(null); }}>
             <canvas ref={resultCanvas} aria-label="마스킹 미리보기"/>
@@ -426,11 +434,13 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
               </div>;
             })}
             {vertices.map(([x,y], i) => <i key={i} className="im-vertex" style={{ left: x/width*100+'%', top: y/height*100+'%' }}/>)}
-          </div>
+          </div>}
         </div></div>
       </div>
       <aside className="im-panel">
-        <h3>마스킹 영역 <span>{item.regions.length}</span></h3>
+        <h3>결과 옵션</h3>
+        {result && !dimensionsMismatch ? <fieldset className="im-result-fields">
+        <h4>마스킹 영역 <span>{item.regions.length}</span></h4>
         <div className="im-toolbar">
           {[['select','선택'],['rectangle','사각형'],['ellipse','타원'],['polygon','다각형']].map(([id, name]) =>
             <button key={id} title={toolTips[id]} aria-pressed={tool === id} disabled={original} onClick={() => { setTool(id); setVertices([]); }}>{name}</button>)}
@@ -488,20 +498,21 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
               {r.coverage === 'ocr_block' && ' · OCR 블록 전체'}
               {r.ocr_confidence != null && ' · OCR 점수 ' + r.ocr_confidence.toFixed(2)}</small>}
           </button></li>)}</ul></details>
-        {feedback && <div className="im-toolbar"><label>개선 피드백 <select value={feedbackType} onChange={e => setFeedbackType(e.target.value)}>
+        {feedback && <details><summary>개선 피드백</summary><div className="im-toolbar"><label>개선 피드백 <select value={feedbackType} onChange={e => setFeedbackType(e.target.value)}>
           {[['missed','탐지 누락'],['false_positive','잘못된 탐지'],['resized','크기 수정'],['added','영역 추가'],
             ['deleted','영역 삭제'],['recategorized','카테고리 수정'],['repeated_miss','반복 누락'],['repeated_value','반복 값'],['layout','레이아웃 수정'],['ocr_error','OCR 오류']]
             .map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select></label><label>값 형식<select value={feedbackPattern} onChange={e => setFeedbackPattern(e.target.value)}>
           <option value="">형식 지정 안 함</option><option value="reference_code">영문 코드와 번호</option>
           <option value="account">계좌번호 형식</option></select></label><button onClick={sendFeedback} disabled={sendingFeedback}>피드백 저장</button>
-        {feedbackState && <output>{feedbackState}</output>}</div>}
+        {feedbackState && <output>{feedbackState}</output>}</div></details>}
         {!required && <p className="im-notice">필수 탐지 영역을 모두 덮어야 파일을 저장할 수 있습니다.</p>}
         {item.result.exportable === false && <p className="im-notice">필수 탐지 상태를 확인할 수 없습니다. 다시 탐지해 주세요.</p>}
+        </fieldset> : <p className="im-panel-empty">검토할 영역 없음</p>}
         <label className="im-review"><input type="checkbox" checked={item.reviewed}
-          disabled={stale || !required || original || !bitmap || scanning} onChange={e => { const reviewed = e.target.checked; change(current => ({ ...current, reviewed })); }}/>
+          disabled={!result || dimensionsMismatch || stale || !required || original || !bitmap || scanning} onChange={e => { const reviewed = e.target.checked; change(current => ({ ...current, reviewed })); }}/>
           영역과 탐지 상태를 검토했습니다.</label>
-        <button className="im-primary" disabled={stale || !canExport(item) || original || !bitmap || scanning} onClick={download}>PNG 다운로드</button>
+        <button className="im-primary" disabled={dimensionsMismatch || stale || !canExport(item) || original || !bitmap || scanning} onClick={download}>PNG 다운로드</button>
       </aside>
     </div>
   </section>;
