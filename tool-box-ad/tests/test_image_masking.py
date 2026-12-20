@@ -56,6 +56,26 @@ def test_proxy_success(client, monkeypatch):
     assert result.headers["cache-control"] == "no-store"
 
 
+@pytest.mark.parametrize("invalid", [False, True])
+def test_ocr_review_geometry_only(invalid):
+    raw = b"synthetic-image"
+    box = [0, 0, 3 if invalid else 2, 2]
+    payload = {
+        "status": "completed", "requires_review": True,
+        "image": {"width": 2, "height": 2, "coordinate_system": "pixel_xyxy_exclusive",
+                  "sha256": hashlib.sha256(raw).hexdigest()},
+        "regions": [], "warnings": [],
+        "ocr_blocks": [{"id": 1, "bbox": box, "confidence": 0.9, "kind": "word", "text": "private"}],
+    }
+    if invalid:
+        with pytest.raises(ValueError, match="invalid coordinates"):
+            image_masking.checked_result(payload, raw, False)
+    else:
+        assert image_masking.checked_result(payload, raw, False)["ocr_blocks"] == [
+            {"id": 1, "bbox": box, "confidence": 0.9, "kind": "word"},
+        ]
+
+
 def test_rejects_oversize(client):
     result = client.post("/api/image-masking/mask", files={"file": ("x.png", b"x" * (image_masking.MAX_BYTES + 1), "image/png")}, data={"policy_id": "policy.default"})
     assert result.status_code == 413

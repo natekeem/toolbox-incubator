@@ -46,6 +46,7 @@ class Block(Strict):
     bbox: tuple[int,int,int,int]
     confidence: float=Field(ge=0,le=1)
     polygon: list[tuple[float, float]] | None = None
+    word_boxes: list[tuple[int, int, int, int]] = Field(default_factory=list, exclude=True)
 
 class Region(Strict):
     id: str

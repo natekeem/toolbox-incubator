@@ -157,11 +157,20 @@ class Region(BaseModel):
     confidence_score: float | None = Field(default=None, ge=0, le=1)
 
 
+class OCRGeometry(BaseModel):
+    model_config = ConfigDict(strict=True)
+    id: int = Field(ge=0)
+    bbox: list[int] = Field(min_length=4, max_length=4)
+    confidence: float = Field(ge=0, le=1)
+    kind: Literal["word", "block"] = "block"
+
+
 class Detection(BaseModel):
     status: Literal["completed", "partial"]
     requires_review: Literal[True]
     image: ImageInfo
     regions: list[Region]
+    ocr_blocks: list[OCRGeometry] = Field(default_factory=list, max_length=2000)
     warnings: list[str]
     elapsed_ms: int | None = None
     ocr_ms: int | None = None
@@ -176,10 +185,11 @@ def checked_result(payload, raw, include_png, digest=None):
     info = data.image
     if (payload.get("requires_review") is not True or info.sha256 != (digest or hashlib.sha256(raw).hexdigest())
             or info.width * info.height > MAX_PIXELS or len({r.id for r in data.regions}) != len(data.regions)
+            or len({block.id for block in data.ocr_blocks}) != len(data.ocr_blocks)
             or (data.warnings and data.status != "partial")):
         raise ValueError("inconsistent detection")
-    for region in data.regions:
-        x, y, right, bottom = region.bbox
+    for box in [*data.regions, *data.ocr_blocks]:
+        x, y, right, bottom = box.bbox
         if not (0 <= x < right <= info.width and 0 <= y < bottom <= info.height):
             raise ValueError("invalid coordinates")
     result = data.model_dump()

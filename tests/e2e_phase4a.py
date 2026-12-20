@@ -104,14 +104,12 @@ def main():
         page.mouse.wheel(0, -120)
         page.keyboard.up("Control")
         expect(editor).to_contain_text("125%")
-        page.get_by_role("button", name="화면 이동", exact=True).click()
         location = stage.bounding_box()
-        page.mouse.move(location["x"] + 210, location["y"] + 100)
+        page.mouse.move(location["x"] + 210, location["y"] + 220)
         page.mouse.down()
-        page.mouse.move(location["x"] + 90, location["y"] + 100, steps=5)
+        page.mouse.move(location["x"] + 90, location["y"] + 220, steps=5)
         page.mouse.up()
         assert stage.evaluate("(element) => element.scrollLeft") > 0
-        page.get_by_role("button", name="화면 이동", exact=True).click()
         page.get_by_role("button", name="실제 크기").click()
         editor.focus()
         page.keyboard.press("r")
@@ -145,9 +143,6 @@ def main():
         expect(log.locator("li").last).to_contain_text("탐지 완료")
         expect(log).to_contain_text("탐지 설정이 변경")
         expect(editor.locator(".im-region")).to_have_count(area_count)
-        page.get_by_text("보기 옵션", exact=True).click()
-        page.get_by_role("button", name="영역 설명").click()
-        expect(page.get_by_role("button", name="영역 설명")).to_have_attribute("aria-pressed", "false")
         page.screenshot(path=str(out / "image.png"))
         page.set_viewport_size({"width": 1280, "height": 768})
         expect(editor).to_be_visible()
@@ -172,6 +167,7 @@ def main():
             context.font = '54px Arial';
             context.fillText('qa@example.test', 55, 190);
             context.fillText('02-1234-5678', 55, 380);
+            context.fillText('Unmasked sample words', 55, 575);
             const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
             await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
         }''')
@@ -197,7 +193,11 @@ def main():
         with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")) as after:
             page.get_by_role("button", name="전체 재탐지").click()
         assert after.value.ok
-        after_ids = rule_ids(after.value.json()["data"]["regions"])
+        after_data = after.value.json()["data"]
+        after_ids = rule_ids(after_data["regions"])
+        geometry = after_data["ocr_blocks"]
+        assert sum(block["kind"] == "word" for block in geometry if block["bbox"][1] > 475) >= 3, geometry
+        assert all(set(block) == {"id", "bbox", "confidence", "kind"} for block in geometry)
         assert "pii.contact.email" in after_ids and "pii.contact.phone_landline" not in after_ids, after_ids
         expect(editor.locator(".im-region-list button").first).to_be_enabled()
         editor.locator(".im-region-list button").first.click()
@@ -206,6 +206,30 @@ def main():
         editor.get_by_role("button", name="이미지 복사", exact=True).click()
         expect(editor.get_by_role("log")).to_contain_text("검토한 이미지를 복사했습니다.")
         assert "image/png" in page.evaluate("async () => (await navigator.clipboard.read())[0].types")
+        word_index = next(index for index, block in enumerate(geometry) if block["bbox"][1] > 475)
+        word = editor.get_by_test_id("image-ocr-block").nth(word_index)
+        word.hover()
+        expect(page.get_by_role("tooltip")).to_contain_text("OCR 인식 점수")
+        word.click()
+        expect(word).to_have_attribute("aria-pressed", "true")
+        editor.get_by_role("button", name="영역 피드백", exact=True).click()
+        feedback_dialog = page.get_by_role("dialog", name="영역 피드백")
+        expect(feedback_dialog.get_by_label("문제 유형")).to_have_value("missed")
+        with page.expect_response(lambda r: r.url.endswith("/api/image-masking/feedback")) as sent:
+            feedback_dialog.get_by_role("button", name="피드백 보내기", exact=True).click()
+        assert sent.value.ok, sent.value.status
+        expect(feedback_dialog).to_have_count(0)
+        expect(editor.get_by_role("log")).to_contain_text("영역 피드백을 보냈습니다.")
+        x, y, _, _ = geometry[word_index]["bbox"]
+        assert sent.value.request.post_data_json["grid_cell"] == [x * 5 // 800, y * 5 // 1600]
+        existing = editor.locator(".im-region").count()
+        editor.get_by_role("button", name="이 글자 가리기").click()
+        expect(editor.locator(".im-region")).to_have_count(existing + 1)
+        expect(editor.get_by_label("모양", exact=True)).to_be_enabled()
+        editor.get_by_role("button", name="원본 보기", exact=True).click()
+        expect(editor.locator(".im-region")).to_have_count(0)
+        editor.get_by_role("button", name="마스킹 보기", exact=True).click()
+        expect(editor.locator(".im-region")).to_have_count(existing + 1)
         footer = editor.locator(".im-export-actions")
         boxes = [button.bounding_box() for button in footer.get_by_role("button").all()]
         assert abs(boxes[0]["width"] - boxes[1]["width"]) < 2

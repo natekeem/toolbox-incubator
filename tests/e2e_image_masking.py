@@ -133,7 +133,7 @@ def browser_flow(folder):
             expect(regions).to_have_count(len(get_data(1)["regions"]))
             expect(page.get_by_role("region", name="영역 목록")).to_be_visible()
             page.locator(".im-region-list li button").first.click()
-            page.get_by_text("세부 편집", exact=True).click()
+            page.get_by_text("추가 편집 도구", exact=True).click()
             selection = page.get_by_label("영역 선택", exact=True)
             for mode in ("row", "column", "category", "ocr"):
                 selection.select_option(mode)
@@ -145,6 +145,7 @@ def browser_flow(folder):
             viewports.nth(1).evaluate("(el) => {el.scrollLeft = 170; el.dispatchEvent(new Event('scroll'));}")
             assert viewports.nth(0).evaluate("(el) => el.scrollLeft") == viewports.nth(1).evaluate("(el) => el.scrollLeft") > 0
             page.get_by_role("button", name="화면 맞춤").click()
+            page.get_by_role("button", name="+ 마스킹 추가").click()
             page.get_by_role("button", name="사각형", exact=True).click()
             box = page.get_by_label("마스킹 미리보기").bounding_box()
             page.mouse.move(box["x"]+12, box["y"]+12)
@@ -158,12 +159,17 @@ def browser_flow(folder):
             page.get_by_role("button", name="다시 실행").click()
             expect(regions).to_have_count(initial + 1)
             page.locator(".im-panel li button").last.click()
-            coord = lambda: page.locator(".im-panel li").last.locator("small").first.inner_text()
+            def coord():
+                return page.locator(".im-region.selected").last.evaluate('''(el) => {
+                    const canvas = el.parentElement.querySelector('canvas');
+                    const [x, y, w, h] = ['left', 'top', 'width', 'height'].map(key => parseFloat(el.style[key]) / 100);
+                    return [x * canvas.width, y * canvas.height, (x+w) * canvas.width, (y+h) * canvas.height].map(Math.round);
+                }''')
             page.get_by_role("button", name="실제 크기").click()
             page.get_by_label("이미지 편집기").focus()
-            initial_x = int(coord().split(", ")[0])
+            initial_x = coord()[0]
             page.keyboard.press("ArrowRight")
-            assert int(coord().split(", ")[0]) == initial_x + 1
+            assert coord()[0] == initial_x + 1
             before_move = coord()
             selected = page.locator(".im-region.selected").last
             location = selected.bounding_box()
@@ -179,9 +185,8 @@ def browser_flow(folder):
             page.mouse.move(handle["x"]+14, handle["y"]+10, steps=5)
             page.mouse.up()
             assert coord() != before_resize
-            page.get_by_label("표현").select_option("pattern")
-            page.get_by_role("button", name="흰색", exact=True).click()
-            manual = tuple(int(n) for n in page.locator(".im-panel li").last.locator("small").first.inner_text().split(", "))
+            page.get_by_label("모양", exact=True).select_option("ellipse")
+            manual = tuple(coord())
             with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")):
                 page.get_by_role("button", name="부분 재탐지").click()
             expect(page.get_by_role("button", name="부분 재탐지")).to_be_enabled(timeout=20000)
@@ -195,7 +200,10 @@ def browser_flow(folder):
             masked = check_png(target.read_bytes(), (1040,375))
             for region in get_data(1)["regions"]:
                 assert masked.crop(region["bbox"]).getextrema() == ((0,0), (0,0), (0,0))
-            assert set(masked.crop(manual).getdata()) == {(255,255,255), (17,17,17)}
+            left, top, right, bottom = manual
+            with Image.open(io.BytesIO(cases[1][1])) as original:
+                assert masked.getpixel((left, top)) == original.getpixel((left, top))
+            assert masked.getpixel(((left+right)//2, (top+bottom)//2)) == (0, 0, 0)
 
             for name, _ in cases:
                 page.locator(".im-file-pick").filter(has_text=name).click()

@@ -174,8 +174,6 @@
 }
 .sm-card-layout .im-file { flex: none; }
 .sm-card-layout .im-batch { max-width: 58%; flex-wrap: nowrap; overflow: auto; white-space: nowrap; }
-.sm-card-layout .im-full { padding: 10px; background: var(--card-background); }
-.sm-card-layout .im-full .im-viewport { height: auto; }
 .tm-highlight-editor .tm-hit-token {
   display: inline; padding: 0; margin: 0; border: 0; border-radius: 0;
   font: inherit; color: inherit; background: transparent; text-decoration: none;
@@ -236,19 +234,19 @@
 
 .sm-work-log {
   display: flex; flex-direction: column; height: 106px; min-height: 0; min-width: 0;
-  box-sizing: border-box; overflow: hidden; border: 1px solid #263952;
-  border-radius: var(--sm-card-radius); background: #182536; color: #e4ecf8;
+  box-sizing: border-box; overflow: hidden; border: 1px solid var(--border-color);
+  border-radius: var(--sm-card-radius); background: var(--card-background); color: var(--text-color);
 }
-.sm-work-log h3 { margin: 0; padding: 5px 10px; font-size: .8rem; border-bottom: 1px solid #384b62; }
+.sm-work-log h3 { margin: 0; padding: 5px 10px; font-size: .8rem; border-bottom: 1px solid var(--border-color); background: var(--card-elevated); }
 .sm-work-log ol { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 4px 10px 5px; list-style: none; }
 .sm-work-log li { display: grid; grid-template-columns: max-content 2.5em minmax(0, 1fr); gap: 6px; padding: 2px 0; font-size: .75rem; }
-.sm-work-log li.sm-log-empty { display: block; color: #bac9dc; }
-.sm-work-log time { font-variant-numeric: tabular-nums; color: #bac9dc; }
+.sm-work-log li.sm-log-empty { display: block; color: var(--text-secondary); }
+.sm-work-log time { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .sm-work-log li > span { overflow-wrap: anywhere; }
-.sm-log-info strong { color: #9ec9ff; }
-.sm-log-success strong { color: #93e0ad; }
-.sm-log-warning strong { color: #ffda86; }
-.sm-log-error strong { color: #ffadab; }
+.sm-log-info strong { color: #1c56a3; }
+.sm-log-success strong { color: #167045; }
+.sm-log-warning strong { color: #8a4f08; }
+.sm-log-error strong { color: #a1293b; }
 .sm-card-layout .tm-workarea-with-log { grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--sm-card-gap); }
 .tm-workarea-with-log > .tm-output-options { grid-column: 2; grid-row: 1 / span 2; }
 .tm-workarea-with-log > .sm-work-log { grid-column: 1; grid-row: 2; }

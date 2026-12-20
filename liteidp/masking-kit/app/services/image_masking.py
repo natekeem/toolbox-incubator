@@ -71,13 +71,33 @@ def render(image, regions):
 
 def restore_ocr_boxes(blocks, working_size, output_size):
     sx, sy = (target/source for source, target in zip(working_size, output_size, strict=True))
-    mapped = []
+    def scale_box(box):
+        x, y, right, bottom = box
+        return math.floor(x*sx), math.floor(y*sy), math.ceil(right*sx), math.ceil(bottom*sy)
+
+    return [block.model_copy(update={
+        "bbox": scale_box(block.bbox),
+        "polygon": [(x*sx, y*sy) for x, y in block.polygon] if block.polygon else None,
+        "word_boxes": [scale_box(box) for box in block.word_boxes],
+    }) for block in blocks]
+
+
+def review_geometry(blocks, dx, dy):
+    # Leave room for one box per OCR block if the engine yields many words.
+    remaining = 2000 - len(blocks)
+    geometry = []
     for block in blocks:
-        x, y, right, bottom = block.bbox
-        bbox = (math.floor(x*sx), math.floor(y*sy), math.ceil(right*sx), math.ceil(bottom*sy))
-        polygon = [(a*sx, b*sy) for a,b in block.polygon] if block.polygon else None
-        mapped.append(block.model_copy(update={"bbox": bbox, "polygon": polygon}))
-    return mapped
+        use_words = bool(block.word_boxes and len(block.word_boxes) - 1 <= remaining)
+        boxes = block.word_boxes if use_words else [block.bbox]
+        remaining -= len(boxes) - 1
+        for x, y, right, bottom in boxes:
+            geometry.append({
+                "id": len(geometry) + 1,
+                "bbox": [x + dx, y + dy, right + dx, bottom + dy],
+                "kind": "word" if use_words else "block",
+                "confidence": block.confidence,
+            })
+    return geometry
 
 
 def deterministic(blocks, rules, settings, *, layout_only=False):
@@ -240,6 +260,8 @@ class MaskingEngine:
             'image': {'width': original.width, 'height': original.height, 'coordinate_system': 'pixel_xyxy_exclusive',
                       'sha256': hashlib.sha256(raw).hexdigest()},
             'regions': [region.model_dump() for region in regions],
+            # Keep recognized text within the OCR service. The editor only needs geometry.
+            'ocr_blocks': review_geometry(blocks, dx, dy),
             'effective_policy_digest': hashlib.sha256(json.dumps(shared_policy, sort_keys=True).encode()).hexdigest() if shared else None,
             'warnings': sorted(set(warnings + (['crop_only'] if crop else []))),
             'elapsed_ms': round((time.monotonic()-start)*1000),

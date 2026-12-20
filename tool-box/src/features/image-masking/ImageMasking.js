@@ -284,8 +284,9 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
         <p>파일을 열거나 Ctrl+V로 이미지를 붙여넣고 정책을 선택한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
         <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
         <p>탐지와 편집을 검토한 이미지는 파일명과 메타데이터를 제거한 PNG로 저장됩니다.</p>
+        <p>결과의 OCR 테두리를 선택하면 인식한 글자를 직접 가리거나 영역 피드백을 보낼 수 있습니다.</p>
         <p>탐지 점수는 검토 순서를 정하는 데 쓰입니다. 필수 영역은 민감도 설정과 관계없이 적용됩니다.</p>
-        <p>V 선택 · R 사각형 · E 타원 · P 다각형 · Space+드래그 이동 · Ctrl+휠 또는 +/- 확대 · 0 맞춤 · 1 실제 크기 · 방향키 1px · Shift+방향키 10px · Delete 삭제 · Esc 선택 해제</p>
+        <p>V 선택 · R 사각형 · E 타원 · P 다각형 · 빈 곳 드래그로 이동 · Ctrl+휠 또는 +/- 확대 · 0 맞춤 · 1 실제 크기 · 방향키 1px · Shift+방향키 10px · Delete 삭제 · Esc 선택 해제</p>
       </WorkspaceGuide>
       <div className={'tm-workspace im-body sm-card-layout' + (panel ? '' : ' sidebar-collapsed')}>
         <MaskingSidebar className="im-policy" collapsed={!panel} onToggle={() => setPanel(value => !value)} footer={
@@ -363,7 +364,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
             {items.map(file => <div key={file.id} className={'im-file' + (file === item ? ' selected' : '')}>
               <button className="im-file-pick" aria-pressed={file === item} onClick={() => batch.setActive(file.id)}>
                 {file.url ? <img src={file.url} alt=""/> : <span className="im-file-placeholder" aria-hidden="true"/>}<span className="im-file-caption"><strong title={file.file.name}>{file.file.name}</strong>
-                  <small>{progress[file.status]}{file.result && ' · ' + file.regions.length + '개 영역'}</small></span>
+                  <small>{progress[file.status]}</small></span>
               </button>
               <div className="im-file-actions">
                 {['cancelled','failed'].includes(file.status) && <button disabled={batch.busy} onClick={() => batch.run([file.id])}>재시도</button>}
