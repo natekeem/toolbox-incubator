@@ -1,6 +1,6 @@
-# Phase 3 사내 이식 가이드
+# ToolBox 마스킹 사내 이식 가이드
 
-Phase 4A를 재실행할 때는 아래 명령 예시의 Gateway, LiteIDP, PairDrop 포트를 각각 `8341`, `8342`, `3341`로 지정하고 빈 SQLite 파일 경로를 지정한다. 이식 소스를 새로 묶을 때는 통합 브랜치의 검증 커밋에서 `git archive`로 소스를 내보내고 같은 Shared Core wheel을 포함한다. 통합 UI에는 `/tools/security-masking`과 기존 Image/Text 라우트를 등록하며, Text 결과 변환 미리보기를 위해 `/api/text-masking/transform`을 함께 배포한다.
+Phase 4A+ 로컬 통합은 Gateway 8351, LiteIDP OCR 8352, PairDrop 3351을 사용한다. SQLite와 로컬 키 파일은 별도 런타임 디렉터리에 둔다. 이식 ZIP은 검증 커밋의 소스, Shared Core wheel, SQL 마이그레이션과 실행·검증 문서를 포함한다. 이전 Phase 3 ZIP은 보존한다.
 
 [ToolBox 기존 이식 기준](../PORTING_PACKAGE.md)과 [정적 자산 및 OSS 고지](../THIRD_PARTY_LICENSES.md)를 함께 적용한다. 이 패키지는 통합 소스와 공통 탐지 wheel을 담는다. 조직 환경 설치와 승인에 앞서 [출시 체크리스트](RELEASE_CHECKLIST.md)를 확인한다.
 
@@ -22,13 +22,14 @@ Phase 4A를 재실행할 때는 아래 명령 예시의 Gateway, LiteIDP, PairDr
 
 ```powershell
 npm.cmd run build --prefix tool-box
-$env:TOOLBOX_PORT = '8331'
-$env:MASKING_PORT = '8332'
-$env:PAIRDROP_PORT = '3331'
+New-Item -ItemType Directory -Force .local-runtime/phase4aplus | Out-Null
+$env:TOOLBOX_PORT = '8351'
+$env:MASKING_PORT = '8352'
+$env:PAIRDROP_PORT = '3351'
 $env:TOOLBOX_ENV = 'development'
 $env:MASKING_WARMUP = '1'
-$env:TOOLBOX_SQLITE_PATH = Join-Path (Get-Location) '.local-runtime/phase3c/rc-local.sqlite'
-$env:MASKING_BUNDLE_PUBLIC_KEY_OUT = Join-Path (Get-Location) '.local-runtime/phase3c/rc-bundle-public.txt'
+$env:TOOLBOX_SQLITE_PATH = Join-Path (Get-Location) '.local-runtime/phase4aplus/phase4aplus-local.sqlite'
+$env:MASKING_BUNDLE_PUBLIC_KEY_OUT = Join-Path (Get-Location) '.local-runtime/phase4aplus/phase4aplus-public-key.txt'
 $env:MASKING_RUNTIME_DIR = (Resolve-Path '..\image-masking').Path
 $env:MASKING_PYTHON = (Resolve-Path '..\..\..\LiteIDPplus_v3_local_handoff\.venv-paddle\Scripts\python.exe').Path
 & ..\..\.venv\Scripts\python.exe scripts/image_masking_stack.py
@@ -40,7 +41,7 @@ ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev
 
 1. ToolBox 운영 SSO의 사용자·역할 값을 `get_current_user` 계약에 매핑한다. 운영에서 `TOOLBOX_ENV=production`, `TOOLBOX_DEV_AUTH=0`을 지정한다. 개발 로그인은 배포 경로에서 제거한다.
 2. Gateway에는 `LITEIDP_MASKING_URL`, `LITEIDP_MASKING_API_KEY`, `LITEIDP_MASKING_SHARED_CORE=1`을 설정한다. 상호 인증된 사내 HTTPS 경로와 승인된 시크릿 저장소를 사용한다. LiteIDP 인증과 ingress에서 탐지·렌더 경로를 Gateway 서비스 주체로 제한한다.
-3. 표준 ToolBox SQL 적용 후 `20261218_add_image_masking_tool.sql`, `20261219_add_masking_policies.sql`, `20261219_add_text_masking_tool.sql`, `20261220_add_phase3_policy_learning_recipes.sql`을 적용한다. DDL과 초기 백업을 검토하고 순번별 스키마를 확인한다. MySQL 8.0에서는 운영 DB 어댑터로 자리표시자, SQLite 전용 초기화·UPSERT, 트랜잭션, JSON 반환 타입과 버전 이력 동시 쓰기를 검증해야 한다.
+3. 표준 ToolBox SQL 적용 후 `20261218_add_image_masking_tool.sql`, `20261219_add_masking_policies.sql`, `20261219_add_text_masking_tool.sql`, `20261220_add_phase3_policy_learning_recipes.sql`, `20261221_add_masking_share_requests.sql`을 적용한다. DDL과 초기 백업을 검토하고 순번별 스키마를 확인한다. MySQL 8.0에서는 운영 DB 어댑터로 자리표시자, SQLite 전용 초기화·UPSERT, 트랜잭션, JSON 반환 타입과 버전 이력 동시 쓰기를 검증해야 한다.
 4. `MASKING_LLM_BASE_URL`, `MASKING_TEXT_MODEL`, `MASKING_VISION_MODEL`, `MASKING_LLM_KEY`는 모델 승인 이후 연결한다. NER는 배포 대상의 승인된 공급자와 브리지를 등록한 경우에만 검증한다. 이식 검증에 합성 자료를 사용한다.
 5. 여러 Gateway 워커를 사용하려면 Image 큐·작업 상태와 사용자별 한도를 공유 저장소에 연결하거나 동일 작업 라우팅과 별도의 전역 한도를 운영에서 검증한다. 로컬 실행은 단일 Gateway다.
 6. 기본 저장 정책은 결과 완료 확인 후 저장이다. `MASKING_ALLOW_PARTIAL_MANUAL_EXPORT=1`은 필수 검사 결과가 확인된 경우의 수동 검토 경로에만 적용된다. Agent는 Partial에서 결과 파일을 발행하지 않는다.
@@ -63,3 +64,14 @@ ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev
 3. 배포 전 애플리케이션, 정책 버전, DB 스냅샷, Bundle 공개 키와 핀을 확보한다. 전사 정책이나 학습 후보만 되돌릴 때는 정책 버전 복원 API를 사용한다. 배포 버전과 스키마를 되돌릴 때는 이전 앱과 검증된 DB 스냅샷을 함께 복구하고 현재 Bundle 핀을 다시 배포한다.
 
 운영 MySQL, 사내 SSO, 승인 모델, CPU/GPU 대상 일체 및 폐쇄망 재설치는 로컬 증거로 대체할 수 없다. 소스 이식 전 소유 팀이 이 경로를 검증해야 한다.
+
+## Phase 4A+ 작업 및 검증
+
+1. 텍스트 표 모드에서 합성 CSV를 열고 원본 열 이름을 편집한다. 열 속성에서 출력 이름, 삭제, 유지, 가명 처리를 지정한다. 결과 표는 원본 열 순서로 대응하고 삭제 표시를 화면에서만 사용한다.
+2. 결과 검토 후 CSV, TSV 또는 텍스트를 선택한다. 텍스트 표 출력도 탭으로 구분한다. 서버는 표 영수증, 결과 본문, 사용자 및 현재 정책을 대조한 후 형식을 변환한다. Excel에 붙여넣을 때는 TSV를 선택한다.
+3. 개발 계정 User 1의 개인 정책을 공유 요청한다. 승인 전 User 2 목록에 나타나지 않는지 확인한다. Admin이 해당 버전을 승인한 뒤 User 2가 양쪽 도구에서 선택할 수 있는지 확인한다. 전사 공유 정책은 기본 정책에 자동 포함되지 않는다. 전사 필수는 기존 Mandatory 정책으로 별도 관리한다.
+4. 개선 요청에서 원문 대신 짧은 합성 패턴을 입력한다. 관리자 또는 개인 정책 소유자는 후보의 긍정·부정 테스트 결과를 확인한다. 전사 승인에는 두 종류의 테스트를 요구한다. 승인과 복원은 정책 버전으로 기록한다.
+5. 정책 모음과 작업 템플릿은 기존 Recipe 저장소를 사용한다. `verify_conditions` 확장 필드는 브라우저 다중 정책과 열 번호 기준 계획에 사용한다. 관리형 Agent에 정책을 반영하려면 해당 조합으로 서명 Bundle을 발급하고 기존 Agent 계획 계약의 열·출력 설정을 적용한다.
+6. `tests/test_phase4aplus.py`, `tests/e2e_phase4aplus.py`, `tests/e2e_phase4a.py`, `tests/e2e_phase3c.py`, `tests/e2e_image_masking.py`를 실행한다. 브라우저 검증에는 `IMAGE_MASKING_TEST_URL`과 Playwright 브라우저 또는 `MASKING_BROWSER_EXE`를 설정한다. Phase 3C Agent 검증에는 로컬 스택에서 발급한 Bundle 공개 키 경로를 넣는다.
+
+공유 마이그레이션 운영 검증은 요청 상태와 공개 정책·초기 정책 스냅샷이 한 트랜잭션에서 커밋되는지 포함한다. 예제 출력, 로그와 화면 캡처는 저장소 및 이식 ZIP 밖의 로컬 증거 디렉터리에 둔다.
