@@ -132,8 +132,7 @@ def browser_flow(folder):
             regions = page.locator(".im-region")
             expect(regions).to_have_count(len(get_data(1)["regions"]))
             expect(page.get_by_role("region", name="영역 목록")).to_be_visible()
-            page.locator(".im-region-list li button").first.click()
-            page.get_by_text("추가 편집 도구", exact=True).click()
+            page.locator(".im-region-list .im-region-row").first.click()
             selection = page.get_by_label("영역 선택", exact=True)
             for mode in ("row", "column", "category", "ocr"):
                 selection.select_option(mode)
@@ -145,7 +144,6 @@ def browser_flow(folder):
             viewports.nth(1).evaluate("(el) => {el.scrollLeft = 170; el.dispatchEvent(new Event('scroll'));}")
             assert viewports.nth(0).evaluate("(el) => el.scrollLeft") == viewports.nth(1).evaluate("(el) => el.scrollLeft") > 0
             page.get_by_role("button", name="화면 맞춤").click()
-            page.get_by_role("button", name="+ 마스킹 추가").click()
             page.get_by_role("button", name="사각형", exact=True).click()
             box = page.get_by_label("마스킹 미리보기").bounding_box()
             page.mouse.move(box["x"]+12, box["y"]+12)
@@ -158,7 +156,7 @@ def browser_flow(folder):
             expect(regions).to_have_count(initial)
             page.get_by_role("button", name="다시 실행").click()
             expect(regions).to_have_count(initial + 1)
-            page.locator(".im-panel li button").last.click()
+            page.locator(".im-region-list .im-region-row").last.click()
             def coord():
                 return page.locator(".im-region.selected").last.evaluate('''(el) => {
                     const canvas = el.parentElement.querySelector('canvas');

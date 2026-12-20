@@ -199,8 +199,8 @@ def main():
         assert sum(block["kind"] == "word" for block in geometry if block["bbox"][1] > 475) >= 3, geometry
         assert all(set(block) == {"id", "bbox", "confidence", "kind"} for block in geometry)
         assert "pii.contact.email" in after_ids and "pii.contact.phone_landline" not in after_ids, after_ids
-        expect(editor.locator(".im-region-list button").first).to_be_enabled()
-        editor.locator(".im-region-list button").first.click()
+        expect(editor.locator(".im-region-list .im-region-row").first).to_be_enabled()
+        editor.locator(".im-region-list .im-region-row").first.click()
         expect(props).to_be_enabled()
         editor.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
         editor.get_by_role("button", name="이미지 복사", exact=True).click()
@@ -225,11 +225,48 @@ def main():
         existing = editor.locator(".im-region").count()
         editor.get_by_role("button", name="이 글자 가리기").click()
         expect(editor.locator(".im-region")).to_have_count(existing + 1)
+        padded = editor.locator(".im-region.selected").evaluate("""(el) => {
+            const box = el.getBoundingClientRect();
+            const canvas = el.parentElement.querySelector('canvas');
+            const scaleX = canvas.width / canvas.getBoundingClientRect().width;
+            const scaleY = canvas.height / canvas.getBoundingClientRect().height;
+            return [box.width * scaleX, box.height * scaleY];
+        }""")
+        left, top, right, bottom = geometry[word_index]["bbox"]
+        assert padded[0] > right - left and padded[1] > bottom - top
         expect(editor.get_by_label("모양", exact=True)).to_be_enabled()
+        expect(editor.get_by_role("button", name="영역 피드백", exact=True)).to_be_visible()
         editor.get_by_role("button", name="원본 보기", exact=True).click()
         expect(editor.locator(".im-region")).to_have_count(0)
         editor.get_by_role("button", name="마스킹 보기", exact=True).click()
         expect(editor.locator(".im-region")).to_have_count(existing + 1)
+        masks = editor.get_by_role("region", name="영역 목록")
+        masks.get_by_role("button", name="수동 영역 (2) 피드백", exact=True).click()
+        expect(feedback_dialog).to_be_visible()
+        expect(feedback_dialog.get_by_label("문제 유형")).to_have_value("missed")
+        feedback_dialog.get_by_role("button", name="닫기", exact=True).click()
+        appearance = editor.locator(".im-appearance")
+        controls = [appearance.get_by_label(name, exact=True) for name in ("모양", "채움", "색상")]
+        assert len({round(control.bounding_box()["y"]) for control in controls}) == 1
+        controls[1].select_option("pattern")
+        controls[2].fill("#215599")
+        page.wait_for_function("""() => {
+          const region = document.querySelector('.im-region.selected');
+          if (!region) return false;
+          const canvas = region.parentElement.querySelector('canvas');
+          const context = canvas.getContext('2d');
+          const x = Math.round(parseFloat(region.style.left) * canvas.width / 100);
+          const y = Math.round(parseFloat(region.style.top) * canvas.height / 100) + 2;
+          const fill = context.getImageData(x + 1, y, 1, 1).data;
+          const stripe = context.getImageData(x + 6, y, 1, 1).data;
+          return fill[0] === 33 && fill[1] === 85 && fill[2] === 153 &&
+            stripe[0] === 255 && stripe[1] === 255 && stripe[2] === 255;
+        }""")
+        panel_body = editor.locator(".im-panel-body")
+        panel_sizes = panel_body.evaluate("""node => [node.clientHeight, node.scrollHeight,
+            ...Array.from(node.querySelectorAll('.im-option-group')).map(section => section.offsetHeight)]""")
+        assert panel_sizes[1] <= panel_sizes[0] + 1, panel_sizes
+        expect(editor.get_by_role("button", name="부분 재탐지", exact=True)).to_be_visible()
         footer = editor.locator(".im-export-actions")
         boxes = [button.bounding_box() for button in footer.get_by_role("button").all()]
         assert abs(boxes[0]["width"] - boxes[1]["width"]) < 2

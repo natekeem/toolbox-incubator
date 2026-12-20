@@ -51,7 +51,6 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
   const [sourceZoom, setSourceZoom] = useState(view.sourceZoom ?? null);
   const [showText, setShowText] = useState(view.showText ?? true);
   const [ocrSelection, setOcrSelection] = useState(null);
-  const [showAdd, setShowAdd] = useState(false);
   const [tooltip, setTooltip] = useState(null);
   const tooltipTimer = useRef(null);
   const hideTip = () => {
@@ -232,7 +231,6 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
     commit(regions => [...regions, region]);
     setSelected([region.id]);
     setTool('select');
-    setShowAdd(false);
     setOcrSelection(null);
   }
   function finishPolygon() {
@@ -260,6 +258,24 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       width: (c - a) / width * 100 + '%', height: (d - b) / height * 100 + '%' };
   }
 
+  function ocrBox([left, top, right, bottom]) {
+    const glyphHeight = bottom - top;
+    const horizontal = Math.max(3, Math.min(16, Math.ceil(glyphHeight * .14)));
+    const vertical = Math.max(2, Math.min(10, Math.ceil(glyphHeight * .10)));
+    return clampBox([left - horizontal, top - vertical, right + horizontal, bottom + vertical], width, height);
+  }
+
+  function addOcrMask() {
+    setOriginal(false);
+    addRegion(manual(ocrBox(selectedBlock.bbox)));
+  }
+
+  function selectDrawingTool(id) {
+    clearSelection();
+    setVertices([]);
+    setTool(current => current === id ? 'select' : id);
+  }
+
   function shortcut(event) {
     if (!bitmap || dimensionsMismatch || event.target.closest('input,select,textarea,button,summary,dialog,[contenteditable="true"],.sm-work-log')) return;
     if (event.key === '+' || event.key === '-' || event.key === '0' || event.key === '1') {
@@ -272,7 +288,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
     if (!result) return;
     if (!event.ctrlKey && !event.metaKey && !event.altKey && !original) {
       const mode = { v: 'select', r: 'rectangle', e: 'ellipse', p: 'polygon' }[event.key.toLowerCase()];
-      if (mode) { event.preventDefault(); setTool(mode); setShowAdd(mode !== 'select'); setVertices([]); return; }
+      if (mode) { event.preventDefault(); setTool(mode); setVertices([]); return; }
     }
     const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (direction && chosen.length && !original && !event.ctrlKey && !event.metaKey) {
@@ -289,7 +305,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
-    else if (event.key === 'Escape') { hideTip(); setVertices([]); setTool('select'); setShowAdd(false); clearSelection(); }
+    else if (event.key === 'Escape') { hideTip(); setVertices([]); setTool('select'); clearSelection(); }
     else if (event.key === 'Delete' && chosen.length) { event.preventDefault(); remove(); }
     else if (event.key === 'Enter' && tool === 'polygon') finishPolygon();
     else if (event.key === ' ') { event.preventDefault(); spaceHeld.current = true; }
@@ -325,7 +341,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
       onPointerDownCapture: event => {
         pan.current = null;
         if (!bitmap || event.button !== 0 || event.pointerType === 'touch') return;
-        if (!spaceHeld.current && ((isResult && tool !== 'select') || event.target.closest('.im-region'))) return;
+        if (!spaceHeld.current && ((isResult && tool !== 'select') || event.target.closest('.im-region, .im-region-feedback-anchor'))) return;
         const el = event.currentTarget;
         const canScroll = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
         if (!canScroll) return;
@@ -398,13 +414,19 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
     log('success', report.candidate_created ? '학습 및 개선에 규칙 후보를 추가했습니다.' : '영역 피드백을 보냈습니다.');
   }
 
-  const feedbackRegion = selectedBlock || (chosen.length === 1 ? chosen[0] : null);
-  function openFeedback() {
-    if (!feedbackRegion || stale || !result?.review_receipt) return;
-    const kind = selectedBlock ? 'ocr' : feedbackRegion.sources?.length ? 'mask' : 'manual';
-    setFeedbackTarget({ kind, region: feedbackRegion, name: kind === 'ocr' ? 'OCR 텍스트 영역 ' + selectedBlock.id
-      : CATEGORY_KO_NAMES[feedbackRegion.category] || feedbackRegion.category });
+  const feedbackRegion = selectedBlock || (!original && chosen.length === 1 ? draft || chosen[0] : null);
+  const canGiveFeedback = Boolean(result?.review_receipt && !stale && !busy && !dimensionsMismatch);
+  function openFeedback(region, isOcr = false) {
+    if (!region || !canGiveFeedback) return;
+    hideTip();
+    const kind = isOcr ? 'ocr' : region.sources?.length ? 'mask' : 'manual';
+    setFeedbackTarget({ kind, region, name: isOcr ? 'OCR 텍스트 영역 ' + region.id
+      : CATEGORY_KO_NAMES[region.category] || region.category });
   }
+
+  const feedbackBox = feedbackRegion && (selectedBlock ? ocrBox(selectedBlock.bbox) : feedbackRegion.bbox);
+  const belowFeedback = feedbackBox && feedbackBox[1] < height * .13;
+  const alignFeedbackRight = feedbackBox && feedbackBox[2] > width * .80;
 
   const sourceScale = linked ? zoom : sourceZoom;
   const stageStyle = (w, h, scale) => ({
@@ -481,7 +503,7 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
             <canvas ref={resultCanvas} aria-label="마스킹 미리보기"/>
             {showText && ocrBlocks.map((block, index) => <button type="button" key={block.id}
               className="im-ocr-block" data-testid="image-ocr-block"
-              style={boxStyle(block.bbox)} aria-pressed={selectedBlock?.id === block.id}
+              style={boxStyle(ocrBox(block.bbox))} aria-pressed={selectedBlock?.id === block.id}
               aria-label={'OCR 텍스트 영역 ' + (index + 1)}
               onPointerEnter={event => showTip(event, block)} onPointerLeave={hideTip}
               onPointerDown={event => event.stopPropagation()}
@@ -498,6 +520,13 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
                 {isSelected && <span className="im-handle" onPointerDown={e => begin(e, region, true)}/>}
               </div>;
             })}
+            {feedback && feedbackBox && tool === 'select' && <div
+              className={'im-region-feedback-anchor' + (belowFeedback ? ' is-below' : '') + (alignFeedbackRight ? ' align-end' : '')}
+              style={boxStyle(feedbackBox)}>
+              <button type="button" disabled={!canGiveFeedback}
+                onPointerDown={event => event.stopPropagation()}
+                onClick={() => openFeedback(feedbackRegion, Boolean(selectedBlock))}>영역 피드백</button>
+            </div>}
             {vertices.map(([x,y], i) => <i key={i} className="im-vertex" style={{ left: x/width*100+'%', top: y/height*100+'%' }}/>)}
           </div>}
         </div></div>
@@ -508,82 +537,93 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
         <h3>결과 옵션</h3>
         <div className="im-panel-body">
         <div className="im-result-fields">
-        <section className="im-option-group im-mask-add">
-          <button type="button" className="im-add-toggle" aria-expanded={showAdd}
-            disabled={!result || dimensionsMismatch || original}
-            onClick={() => {
-              setShowAdd(value => !value);
-              if (showAdd) { setTool('select'); setVertices([]); }
-            }}>+ 마스킹 추가</button>
-          {showAdd && <div className="im-toolbar" aria-label="추가할 영역 모양">
-            {[['rectangle','사각형'],['ellipse','타원'],['polygon','다각형']].map(([id, name]) =>
-              <button key={id} title={toolTips[id]} aria-pressed={tool === id} disabled={original}
-                onClick={() => { clearSelection(); setTool(id); setVertices([]); }}>{name}</button>)}
-            {tool === 'polygon' && <button onClick={finishPolygon} disabled={vertices.length < 3}>다각형 완성</button>}
+        <section className="im-option-group">
+          <h4>마스킹 추가</h4>
+          <fieldset className="im-toolbar im-shape-tools" aria-label="추가할 영역 모양"
+            disabled={!result || dimensionsMismatch || original}>
+            {[['rectangle', '사각형'], ['ellipse', '타원'], ['polygon', '다각형']].map(([id, name]) =>
+              <button type="button" key={id} title={toolTips[id]} aria-pressed={tool === id}
+                onClick={() => selectDrawingTool(id)}>{name}</button>)}
+            {tool === 'polygon' && <button type="button" className="im-finish-drawing"
+              onClick={finishPolygon} disabled={vertices.length < 3}>다각형 완성</button>}
+          </fieldset>
+        </section>
+        <section className="im-region-properties im-option-group">
+          <h4>마스킹 표현 <small>{chosen.length ? chosen.length + '개 선택' : '선택 없음'}</small></h4>
+          <fieldset className="im-appearance" disabled={!chosen.length || !result || dimensionsMismatch || original}>
+            <label>모양 <select aria-label="모양" value={chosen[0]?.shape || 'rectangle'}
+              onChange={event => updateSelected({ shape: event.target.value })}>
+              <option value="rectangle">사각형</option><option value="ellipse">타원</option><option value="polygon">다각형</option>
+            </select></label>
+            <label>채움 <select aria-label="채움" value={chosen[0]?.style || 'solid'}
+              onChange={event => updateSelected({ style: event.target.value })}>
+              <option value="solid">단색</option><option value="pattern">패턴</option><option value="label">라벨</option>
+            </select></label>
+            <label>색상 <input type="color" aria-label="색상" value={chosen[0]?.color || '#000000'}
+              onChange={event => updateSelected({ color: event.target.value })}/></label>
+          </fieldset>
+          {selectedBlock && <div className="im-ocr-selection">
+            <span>OCR 텍스트 영역 {selectedBlock.id}</span>
+            <button type="button" onClick={addOcrMask}>이 글자 가리기</button>
           </div>}
+        </section>
+        <section className="im-option-group">
+          <h4>영역 편집</h4>
+          <fieldset className="im-toolbar im-edit-actions" disabled={!result || dimensionsMismatch || original}>
+            <button onClick={undo} disabled={!item.past.length}>실행 취소</button>
+            <button onClick={redo} disabled={!item.future.length}>다시 실행</button>
+            <button onClick={duplicate} disabled={!chosen.length}>복제</button>
+            <button onClick={merge} disabled={chosen.length < 2}>병합</button>
+          </fieldset>
+          <fieldset className="im-toolbar im-selection-actions" disabled={!result || dimensionsMismatch || original}>
+            <button onClick={toggle} disabled={!chosen.some(r => !r.mandatory)}>선택 적용·해제</button>
+            <button onClick={remove} disabled={!chosen.length}>선택 삭제</button>
+            <select aria-label="영역 선택" value="" disabled={!chosen.length} onChange={event => {
+              const mode = event.target.value;
+              if (mode === 'row' || mode === 'column') { selectAligned(mode === 'row' ? 1 : 0); return; }
+              const field = mode === 'category' ? 'category' : 'block_group';
+              const groups = new Set(chosen.map(region => region[field]).filter(Boolean));
+              setSelected(item.regions.filter(region => groups.has(region[field])).map(region => region.id));
+            }}>
+              <option value="">선택 확장</option>
+              <option value="row" title="선택 영역과 높이가 겹치는 범위">같은 행 선택</option>
+              <option value="column" title="선택 영역과 가로 위치가 겹치는 범위">같은 열 선택</option>
+              <option value="ocr" disabled={!chosen.some(region => region.block_group)}>동일한 인식 텍스트 선택</option>
+              <option value="category">동일 카테고리 선택</option>
+            </select>
+          </fieldset>
+        </section>
+        <section className="im-option-group">
+          <h4>적용 및 재탐지</h4>
+          <fieldset className="im-toolbar im-shape-tools" disabled={!result || dimensionsMismatch || original}>
+            <button disabled={!item.regions.length} onClick={() => commit(list => list.map(r => ({ ...r, applied: true })))}>전체 적용</button>
+            <button disabled={!item.regions.some(r => !r.mandatory)} title="필수 영역은 유지됩니다"
+              onClick={() => commit(list => list.map(r => r.mandatory ? r : { ...r, applied: false }))}>전체 해제</button>
+            <button onClick={redetect} disabled={stale || !chosen.length || scanning || busy || item.receipts.length >= 11}>부분 재탐지</button>
+          </fieldset>
         </section>
         <section className="im-region-list im-option-group" aria-label="영역 목록">
           <h4>영역 목록</h4>
           <p className="im-region-count">전체 {item.regions.length}개 · 적용 {item.regions.filter(r => r.applied !== false).length}개 · 필수 {item.required.length}개</p>
           <ul>{!item.regions.length && <li className="im-region-empty">표시할 영역이 없습니다.</li>}
-            {item.regions.map(region => <li key={region.id}>
-              <button type="button" aria-pressed={selected.includes(region.id)}
-                onClick={event => selectRegion(event, region)}
-                onPointerEnter={event => showTip(event, region)} onPointerLeave={hideTip}
-                onFocus={event => showTip(event, region)} onBlur={hideTip}>
-                <span title={CATEGORY_KO_NAMES[region.category] || region.category}>
-                  {CATEGORY_KO_NAMES[region.category] || region.category}
-                </span>
-                {region.mandatory && <small>필수</small>}
-                {region.applied === false && <small>해제</small>}
-              </button>
-            </li>)}
+            {item.regions.map((region, index) => {
+              const name = CATEGORY_KO_NAMES[region.category] || region.category;
+              const pressed = selected.includes(region.id);
+              return <li key={region.id} className={pressed ? 'is-selected' : undefined}>
+                <button type="button" className="im-region-row" aria-pressed={pressed}
+                  onClick={event => selectRegion(event, region)}
+                  onPointerEnter={event => showTip(event, region)} onPointerLeave={hideTip}
+                  onFocus={event => showTip(event, region)} onBlur={hideTip}>
+                  <span title={name}>{name}</span>
+                  {region.mandatory && <small>필수</small>}
+                  {region.applied === false && <small>해제</small>}
+                </button>
+                {feedback && <button type="button" className="im-row-feedback" disabled={!canGiveFeedback}
+                  aria-label={name + ' (' + (index + 1) + ') 피드백'} onClick={() => openFeedback(region)}>피드백</button>}
+              </li>;
+            })}
           </ul>
         </section>
-        <section className="im-region-properties im-option-group">
-          <h4>{selectedBlock ? 'OCR 영역 검토' : '마스킹 모양'}
-            <small>{selectedBlock ? 'OCR 텍스트 영역 ' + selectedBlock.id : chosen.length ? chosen.length + '개 선택' : '선택 없음'}</small>
-          </h4>
-          {selectedBlock ? <div className="im-toolbar">
-            <button onClick={() => { setOriginal(false); addRegion(manual(selectedBlock.bbox)); }}>이 글자 가리기</button>
-          </div> : <fieldset className="im-toolbar" disabled={!chosen.length || !result || dimensionsMismatch || original}>
-            <label>모양 <select aria-label="모양" value={chosen[0]?.shape || 'rectangle'} onChange={event => updateSelected({ shape: event.target.value })}>
-              <option value="rectangle">사각형</option><option value="ellipse">타원</option><option value="polygon">다각형</option>
-            </select></label>
-          </fieldset>}
-          {feedback && <button className="im-feedback-button" disabled={!feedbackRegion || !result?.review_receipt || stale}
-            onClick={openFeedback}>영역 피드백</button>}
-        </section>
-        <section className="im-option-group"><h4>영역 편집</h4>
-        <fieldset className="im-toolbar" disabled={!result || dimensionsMismatch}>
-          <button onClick={undo} disabled={!item.past.length}>실행 취소</button><button onClick={redo} disabled={!item.future.length}>다시 실행</button>
-          <button onClick={toggle} disabled={!chosen.some(r => !r.mandatory)}>선택 적용·해제</button>
-          <button onClick={remove} disabled={!chosen.length}>선택 삭제</button>
-        </fieldset>
-        </section>
-        <details className="im-more-edit"><summary>추가 편집 도구</summary>
-        <fieldset className="im-toolbar" disabled={!result || dimensionsMismatch || original}>
-          <button onClick={duplicate} disabled={!chosen.length}>복제</button>
-          <button onClick={merge} disabled={chosen.length < 2}>병합</button>
-          <button disabled={!item.regions.length} onClick={() => commit(list => list.map(r => ({ ...r, applied: true })))}>전체 적용</button>
-          <button disabled={!item.regions.some(r => !r.mandatory)} title="필수 영역은 유지됩니다"
-            onClick={() => commit(list => list.map(r => r.mandatory ? r : { ...r, applied: false }))}>전체 해제</button>
-          <button onClick={redetect} disabled={stale || !chosen.length || scanning || busy || item.receipts.length >= 11}>부분 재탐지</button>
-        </fieldset>
-        <label className="im-toolbar">영역 선택 <select aria-label="영역 선택" value="" disabled={!chosen.length} onChange={event => {
-          const mode = event.target.value;
-          if (mode === 'row' || mode === 'column') { selectAligned(mode === 'row' ? 1 : 0); return; }
-          const field = mode === 'category' ? 'category' : 'block_group';
-          const groups = new Set(chosen.map(region => region[field]).filter(Boolean));
-          setSelected(item.regions.filter(region => groups.has(region[field])).map(region => region.id));
-        }}>
-          <option value="">선택 확장</option>
-          <option value="row" title="선택 영역과 높이가 겹치는 범위">같은 행 선택</option>
-          <option value="column" title="선택 영역과 가로 위치가 겹치는 범위">같은 열 선택</option>
-          <option value="ocr" disabled={!chosen.some(region => region.block_group)}>동일한 인식 텍스트 선택</option>
-          <option value="category">동일 카테고리 선택</option>
-        </select></label>
-        </details>
         </div>
         </div>
         <div className="tm-release-bar im-release-bar">
