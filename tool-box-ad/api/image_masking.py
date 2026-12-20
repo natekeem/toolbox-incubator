@@ -126,13 +126,17 @@ def resolve_option(user, option):
     bundle = "preset.semi-all-bundle" in options
     presets = list(PRESET_MAP) if bundle else [item for item in options if item in PRESET_MAP]
     reserved = {"policy.default", "policy.mandatory", "preset.semi-all-bundle", *PRESET_MAP}
+    enable_defaults = bundle or "policy.default" in options
     resolved = PolicyResolver().resolve_full(
         user, preset_ids=presets, policy_ids=[item for item in options if item not in reserved],
-        include_user_defaults=bundle or "policy.default" in options,
+        include_user_defaults=enable_defaults,
+        enable_default_pii=enable_defaults,
     )
     use_shared = os.getenv("LITEIDP_MASKING_SHARED_CORE", "1") == "1"
     if not use_shared and any(rule.mandatory for rule in resolved["policy_v2"].rules):
         raise HTTPException(422, "공통 필수 정책은 Shared Core 호환 LiteIDP에서만 처리할 수 있습니다.")
+    if not use_shared and not enable_defaults:
+        raise HTTPException(422, "기본 보안 정책을 해제하려면 Shared Core 호환 LiteIDP가 필요합니다.")
     v2 = resolved["policy_v2_dict"] if use_shared else None
     return resolved["policy_json"], v2
 

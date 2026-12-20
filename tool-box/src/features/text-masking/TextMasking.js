@@ -10,6 +10,7 @@ import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import RuleBuilderModal from '../masking-policy/RuleBuilderModal';
 import LearningManagerView from './LearningManagerView';
+import WorkspaceLog, { useWorkspaceLog } from '../masking-policy/WorkspaceLog';
 import TabularMaskingPane from './TabularMaskingPane';
 import {
   ADVANCED_OPERATORS,
@@ -112,6 +113,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [selectedOrigText, setSelectedOrigText] = useState('');
 
   // Right pane state (Interactive Highlight Review & Direct Text Editor + Undo/Redo)
+  const [entries, log] = useWorkspaceLog();
   const [busy, setBusy] = useState(false);
   const [runError, setRunError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
@@ -623,6 +625,23 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     date_granularity: dateGranularity, category_operators: categoryOperators,
   }), [operator, customChar, customLabel, dateGranularity, categoryOperators]);
   const renderKey = JSON.stringify(renderOptions);
+  useEffect(() => { if (busy) log('info', '텍스트 마스킹을 시작했습니다.'); }, [busy, log]);
+  useEffect(() => { if (runError) log('error', runError, 'text-masking-error'); }, [runError, log]);
+  useEffect(() => {
+    if (isStaleSinceRun) log('warning', '원본 또는 탐지 설정이 변경되었습니다. 다시 실행하고 검토해 주세요.');
+  }, [isStaleSinceRun, log]);
+  useEffect(() => {
+    if (!apiResult) return;
+    if (apiResult.tableResult) {
+      const table = apiResult.tableResult;
+      log('success', `표 마스킹 완료 · ${table.rows_processed}행 · ${table.masked_cell_count}개 셀 치환`);
+    } else {
+      log(apiResult.status === 'completed' ? 'success' : 'warning',
+        apiResult.status === 'completed' ? '텍스트 탐지를 완료했습니다.' : '텍스트 부분 탐지를 완료했습니다.');
+    }
+    apiResult.warnings?.forEach(warning => log('warning', WARNING_LABELS[warning] || warning, 'masking-warnings-alert'));
+  }, [apiResult, log]);
+
   const operatorsChanged = apiResult?.analysis && !apiResult.tableResult &&
     Object.keys(renderOptions).some(name => JSON.stringify(renderOptions[name]) !== JSON.stringify(apiResult.analysis[name]));
   const needsTransform = Boolean(operatorsChanged && apiResult?.review_receipt && detections.some(hit => !hit.mandatory));
@@ -661,6 +680,9 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const computedMaskedText = apiResult ? applyMaskingEdits(analyzedText, maskingEdits) : '';
   const finalMaskedOutput = directEditedText !== null ? directEditedText : computedMaskedText;
   const readOnlyResult = Boolean(apiResult?.tableResult || detections.some((d) => d.mandatory));
+  useEffect(() => {
+    if (!transformReady && !runError) log('info', '변환 결과를 갱신하고 있습니다.');
+  }, [transformReady, runError, log]);
   const canExport = Boolean(apiResult?.review_receipt && humanReviewed && transformReady && finalMaskedOutput && !isStaleSinceRun);
   useEffect(() => () => { exportEpoch.current++; }, [apiResult, finalMaskedOutput, canExport]);
   const highlightFragments = useMemo(
@@ -752,7 +774,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     title: '전체 초기화할까요?',
     message: '현재 원본과 마스킹 결과, 편집 내역을 모두 지웁니다.',
     confirmLabel: '전체 초기화',
-    onConfirm: clearWorkspace,
+    onConfirm: () => {
+      clearWorkspace();
+      log('info', '원본과 마스킹 결과를 초기화했습니다.');
+    },
   });
 
   function clearWorkspace() {
@@ -787,7 +812,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       if (epoch !== exportEpoch.current) return;
       if (!download) {
         await navigator.clipboard.writeText(result.masked_text);
-        showToast('검토 완료된 마스킹 결과를 클립보드에 복사했습니다.');
+        log('success', '검토한 마스킹 결과를 복사했습니다.');
         return;
       }
       const ext = apiResult.tableResult ? tableFormat : 'txt';
@@ -796,6 +821,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       link.href = url;
       link.download = `masked-output.${ext}`;
       link.click();
+      log('success', '검토한 파일 다운로드를 시작했습니다.');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setHumanReviewed(false);
@@ -1218,7 +1244,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
             </MaskingSidebar>
 
             {/* Center + Right Split Workspace */}
-            <div className="tm-workarea">
+            <div className="tm-workarea tm-workarea-with-log">
               {centerViewMode === 'table' ? (
                   <TabularMaskingPane
                     key={resetKey}
@@ -1227,6 +1253,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     optionsContainer={tableOptions}
                     runContainer={tableRunContainer}
                     onReset={resetWorkspace}
+                    onLog={log}
                     inputDelimiter={tableDelimiter}
                     tableResult={isStaleSinceRun ? null : apiResult?.tableResult}
                     onEditText={(text, delimiter) => {
@@ -1263,9 +1290,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                         { detections: [], activeIds: [], directEditedText: tableRes.masked_text },
                       ]);
                       setHistoryIndex(0);
-                      showToast(
-                        `표 마스킹 완료: ${tableRes.rows_processed}행 · 셀 ${tableRes.masked_cell_count}건 치환`
-                      );
                     }}
                     onSaveTableRecipe={(tblDraft) => {
                       setRecipeDraft((prev) => ({
@@ -1719,27 +1743,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   </div>
                 )}
                   </>}
-                {runError && (
-                  <div className="tb-alert error tm-inline-alert" role="alert" data-testid="text-masking-error">
-                    {runError}
-                  </div>
-                )}
-
-                {!transformReady && !runError && <span role="status">변환 결과 갱신 중</span>}
-                {/* Warnings & Stale Notice */}
-                {isStaleSinceRun && (
-                  <div className="tb-alert warn tm-inline-alert" role="status">
-                    원본 또는 탐지 설정이 변경되었습니다. 다시 실행하고 검토해 주세요.
-                  </div>
-                )}
-                {apiResult?.warnings?.length > 0 && (
-                  <div className="tb-alert warn tm-inline-alert" role="alert" data-testid="masking-warnings-alert">
-                    {apiResult.warnings.map((w) => (
-                      <div key={w}>{WARNING_LABELS[w] || w}</div>
-                    ))}
-                  </div>
-                )}
-
                 </div>
                 {/* Bottom Review Confirmation & Export Bar */}
                 <div className="tm-release-bar">
@@ -1780,6 +1783,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   </div>
                 </div>
               </aside>
+              <WorkspaceLog entries={entries} />
             </div>
           </div>
         </div>

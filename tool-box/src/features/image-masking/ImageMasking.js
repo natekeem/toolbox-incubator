@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
 import { WorkspaceConfirm, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
+import WorkspaceLog, { useWorkspaceLog } from '../masking-policy/WorkspaceLog';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import ToolLayout from '../../components/common/ToolLayout';
@@ -14,6 +15,14 @@ import { useMaskingBatch } from './useMaskingBatch';
 import './ImageMasking.css';
 
 const progress = { ready: '대기', queued: '대기열', uploading: '전송 중', processing: '탐지 중', cancelled: '취소됨', failed: '실패', done: '완료' };
+const warningLabels = {
+  ocr_downscaled: '큰 이미지를 축소해서 탐지했습니다. 작은 글자는 확대해 검토하세요.',
+  code_detector_unavailable: '코드 탐지기를 사용할 수 없습니다.', code_detector_failed: '코드 위치 탐지에 실패했습니다.',
+  no_ocr_blocks: '읽을 수 있는 문자가 없습니다.', low_ocr_confidence: '정확도가 낮은 문자가 있습니다.',
+  semantic_detection_disabled: '선택한 정책의 의미 분류가 실행되지 않았습니다.',
+  text_llm_unavailable: '문자 AI 모델이 연결되지 않았습니다.', vision_llm_unavailable: '이미지 AI 모델이 연결되지 않았습니다.',
+  text_llm_failed: '문자 AI 분류 실패', vision_llm_failed: '이미지 AI 분류 실패',
+};
 const defaults = { mode: 'balanced', sensitivity: 'normal', vision: false, medical_layout: false, codes: false };
 
 export default function ImageMasking({ active }) {
@@ -56,7 +65,8 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(true);
   const [keepManual, setKeepManual] = useState(true);
-  const [clipboardStatus, setClipboardStatus] = useState('');
+  const [entries, log] = useWorkspaceLog();
+  const itemStates = useRef(new Map());
   const [exporting, setExporting] = useState(false);
   const [recipes, setRecipes] = useState([]);
   const [catalog, setCatalog] = useState(null);
@@ -70,6 +80,56 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
   const effectiveIds = policyIds.length ? policyIds : ['policy.mandatory'];
   const batch = useMaskingBatch(effectiveIds, settings, trackToolRun);
   const { item, items, caps } = batch;
+  const { add } = batch;
+  const addFiles = useRef(add);
+  addFiles.current = add;
+  useEffect(() => {
+    if (!active) return;
+    function paste(event) {
+      if (document.querySelector('dialog[open]') ||
+          event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const data = event.clipboardData;
+      if (!data) return;
+      const files = Array.from(data.files).filter(file => file.type.startsWith('image/'));
+      if (!files.length) {
+        for (const item of data.items) {
+          if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+          const file = item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+      if (!files.length) return;
+      event.preventDefault();
+      addFiles.current(files);
+    }
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  }, [active]);
+  useEffect(() => {
+    const before = itemStates.current;
+    if (items.length < before.size) log('info', items.length ? '이미지를 목록에서 제거했습니다.' : '이미지 목록과 결과를 초기화했습니다.');
+    items.forEach(file => {
+      const old = before.get(file.id);
+      if (old === file.status) return;
+      if (file.status === 'ready') log('info', old ? '이미지 탐지 결과를 초기화했습니다.' : '이미지를 추가했습니다.');
+      if (file.status === 'uploading') log('info', '이미지 탐지를 시작했습니다.');
+      if (file.status === 'done') {
+        const partial = file.result?.status === 'partial';
+        log(partial ? 'warning' : 'success',
+          (partial ? '부분 탐지' : '탐지 완료') + ' · ' + file.regions.length + '개 영역');
+        file.result?.warnings?.forEach(warning => log('warning', warningLabels[warning] || warning));
+      }
+      if (file.status === 'cancelled') log('warning', '이미지 탐지를 취소했습니다.');
+      if (file.status === 'failed') log('error', file.error || '이미지 탐지에 실패했습니다.');
+    });
+    itemStates.current = new Map(items.map(file => [file.id, file.status]));
+  }, [items, log]);
+  useEffect(() => { if (batch.error) log('error', batch.error); }, [batch.error, log]);
+  const stale = Boolean(item?.result && item.configKey !== batch.configKey);
+  const anyStale = items.some(file => file.result && file.configKey !== batch.configKey);
+  useEffect(() => {
+    if (anyStale) log('warning', '탐지 설정이 변경되었습니다. 재탐지한 뒤 저장할 수 있습니다.');
+  }, [anyStale, log]);
   if (item && !views.current.has(item.id)) views.current.set(item.id, {});
   const selectable = options => options.filter(option => option.source !== 'corporate_mandatory').map(option => option.id);
   const done = items.filter(f => f.status === 'done');
@@ -160,7 +220,10 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
       }
       const blob = all ? await buildZip([...entries, { name: 'manifest.json',
         blob: new Blob([JSON.stringify({ files: manifest }, null, 2)], { type: 'application/json' }) }]) : entries[0].blob;
-      if (selected.every(file => snapshots.current.includes(file))) save(blob, all ? 'masked-images.zip' : entries[0].name);
+      if (selected.every(file => snapshots.current.includes(file))) {
+        save(blob, all ? 'masked-images.zip' : entries[0].name);
+        log('success', all ? `검토한 이미지 ${selected.length}장 ZIP 다운로드를 시작했습니다.` : '검토한 PNG 다운로드를 시작했습니다.');
+      }
     } catch (error) { batch.setError(error.message); }
     finally { setExporting(false); }
   }
@@ -173,7 +236,6 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
       return;
     }
     setExporting(true);
-    setClipboardStatus('');
     let image;
     try {
       image = exportPng(selected).then(blob => {
@@ -182,7 +244,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
       });
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
       batch.setError('');
-      setClipboardStatus('검토한 이미지를 복사했습니다.');
+      log('success', '검토한 이미지를 복사했습니다.');
     } catch (error) {
       await image?.catch(() => {});
       batch.setError(error.message || '이미지를 복사하지 못했습니다.');
@@ -216,10 +278,10 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
         title: '전체 초기화할까요?',
         message: '열린 이미지와 마스킹 결과, 편집 내역을 모두 지웁니다.',
         confirmLabel: '전체 초기화',
-        onConfirm: () => { setClipboardStatus(''); batch.clear(); },
+        onConfirm: batch.clear,
       } : null} onDismiss={() => setResetRequested(false)} />
       <WorkspaceGuide dialogRef={dialog} title="이미지 마스킹 가이드">
-        <p>정책을 선택하고 이미지를 추가한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
+        <p>파일을 열거나 Ctrl+V로 이미지를 붙여넣고 정책을 선택한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
         <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
         <p>탐지와 편집을 검토한 이미지는 파일명과 메타데이터를 제거한 PNG로 저장됩니다.</p>
         <p>탐지 점수는 검토 순서를 정하는 데 쓰입니다. 필수 영역은 민감도 설정과 관계없이 적용됩니다.</p>
@@ -240,6 +302,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
               <strong>탐지 정책</strong>
               <span className="tm-muted-sm">{policyIds.length}개 선택</span>
             </div>
+            <p className="im-policy-note">필수 규칙은 항상 적용됩니다. 기본 보안 정책은 선택할 때 기본 개인정보를 추가로 탐지합니다.</p>
             <div className="im-policy-actions">
               <button type="button" className="tm-text-btn" disabled={!options.length}
                 onClick={() => selectGroup([...new Set([...policyIds, ...selectable(options)])])}>전체 선택</button>
@@ -296,10 +359,10 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
         }}>
           <div className="im-file-strip">
           <div className="im-uploads" aria-label="업로드한 이미지">
-            {!items.length && <span className="tm-muted-sm">파일 없음</span>}
+            {!items.length && <span className="tm-muted-sm">파일 없음 · Ctrl+V로 이미지 붙여넣기</span>}
             {items.map(file => <div key={file.id} className={'im-file' + (file === item ? ' selected' : '')}>
-              <button className="im-file-pick" aria-pressed={file === item} onClick={() => { setClipboardStatus(''); batch.setActive(file.id); }}>
-                {file.url ? <img src={file.url} alt=""/> : <span className="im-file-placeholder" aria-hidden="true"/>}<span><strong title={file.file.name}>{file.file.name}</strong>
+              <button className="im-file-pick" aria-pressed={file === item} onClick={() => batch.setActive(file.id)}>
+                {file.url ? <img src={file.url} alt=""/> : <span className="im-file-placeholder" aria-hidden="true"/>}<span className="im-file-caption"><strong title={file.file.name}>{file.file.name}</strong>
                   <small>{progress[file.status]}{file.result && ' · ' + file.regions.length + '개 영역'}</small></span>
               </button>
               <div className="im-file-actions">
@@ -316,10 +379,8 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
             <button className="im-primary" disabled={exporting || !items.every(file => file.configKey === batch.configKey && canExport(file))} onClick={() => download(true)}>전체 ZIP 다운로드</button>
           </div>}
           </div>
-          {(batch.error || item?.error) && <p role="alert" className="im-error">{batch.error || item.error}</p>}
-          {item?.result && item.configKey !== batch.configKey && <p role="status">탐지 설정이 변경되었습니다. 재탐지한 뒤 저장할 수 있습니다.</p>}
           <MaskingWorkbench key={item?.id || 'empty'} view={item ? views.current.get(item.id) : emptyView.current}
-            stale={Boolean(item?.result && item.configKey !== batch.configKey)} item={item} patch={batch.patch}
+            stale={stale} log={log} activity={<WorkspaceLog entries={entries} />} item={item} patch={batch.patch}
             settings={settings} policyIds={effectiveIds} policies={policies.map(option => {
               const details = catalog?.presets?.find(preset => preset.id === option.id) ||
                 savedDetails.find(policy => policy.id === option.id);
@@ -327,7 +388,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
                 catalog?.presets?.find(preset => preset.id === id)?.rule_ids || []);
               return { ...option, rule_ids: [...inherited, ...(details?.rule_ids || []),
                 ...(details?.rules_v2 || []).map(rule => rule.id)] };
-            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)} copy={copyResult} clipboardStatus={clipboardStatus}/>
+            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)} copy={copyResult}/>
         </div>
       </div>
     </section>

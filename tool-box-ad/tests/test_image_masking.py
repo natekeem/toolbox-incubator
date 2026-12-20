@@ -27,6 +27,20 @@ def client(monkeypatch, tmp_path):
     return TestClient(app)
 
 
+@pytest.mark.parametrize(("options", "enabled"), [
+    (["policy.default"], True),
+    (["policy.mandatory"], False),
+    (["preset.biz-finance-proof"], False),
+    (["policy.default", "preset.biz-finance-proof"], True),
+])
+def test_selection_controls_default_pii(client, monkeypatch, options, enabled):
+    monkeypatch.setenv("LITEIDP_MASKING_SHARED_CORE", "1")
+    _, shared_policy = image_masking.resolve_option({"id": "test"}, options)
+    assert shared_policy["enable_default_pii"] is enabled
+    if "preset.biz-finance-proof" in options:
+        assert shared_policy["rules"]
+
+
 def test_proxy_success(client, monkeypatch):
     raw = b"synthetic-image"
     async def fake_post(self, url, **kwargs):

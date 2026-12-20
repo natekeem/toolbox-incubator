@@ -13,7 +13,7 @@ const ROW_NUMBER_WIDTH = 34;
 
 export default function TabularMaskingPane({
   rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity, onApplyMaskedCsv,
-  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter, runContainer, onReset,
+  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter, runContainer, onReset, onLog,
 }) {
   const delimiter = inputDelimiter || guessDelimiter(rawText);
   const parsed = useMemo(() => {
@@ -43,6 +43,11 @@ export default function TabularMaskingPane({
   const pendingFocus = useRef(null);
   const outputs = new Map((tableResult?.source_columns || []).map((source, output) => [source, output]));
   const last = rowPage * PAGE_SIZE;
+
+  const tableError = error || parsed.error || (rows.some(row => row.length !== columns)
+    ? '행마다 열 수가 다릅니다. 원본 파일의 구분자와 열 수를 확인해 주세요.' : '');
+  useEffect(() => { if (tableError) onLog('error', tableError); }, [tableError, onLog]);
+  useEffect(() => { if (busy) onLog('info', '표 마스킹을 시작했습니다.'); }, [busy, onLog]);
 
   useEffect(() => {
     generation.current++;
@@ -331,9 +336,7 @@ export default function TabularMaskingPane({
     </section>;
   }
   return <div className={'sg-workbench' + (wrapLines ? ' sg-wrap' : '')} data-testid="tabular-masking-pane">
-    {(error || parsed.error || rows.some(row => row.length !== columns)) && <p className="sg-error" role="alert">
-      {error || parsed.error || '행마다 열 수가 다릅니다. 원본 파일의 구분자와 열 수를 확인해 주세요.'}
-    </p>}
+
     <div className="sg-split sm-comparison">
       {pane(false)}
       <ComparisonDivider />

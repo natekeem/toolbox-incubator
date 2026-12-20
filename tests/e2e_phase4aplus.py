@@ -196,6 +196,7 @@ def main():
         page.screenshot(path=str(out / "image-tooltip-1280.png"))
         page.keyboard.press("Escape")
         expect(tooltip).to_have_count(0)
+        page.get_by_text("보기 옵션", exact=True).click()
         page.get_by_role("button", name="영역 설명").click()
         region.hover()
         expect(tooltip).to_have_count(0, timeout=1200)

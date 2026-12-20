@@ -37,6 +37,7 @@ def main():
         }""")
         settings = page.get_by_role("complementary", name="결과 옵션")
         expect(settings).to_be_visible()
+        expect(page.get_by_role("log")).to_contain_text("텍스트 탐지를 완료했습니다.")
         source_box = original.bounding_box()
         result_geometry = page.get_by_test_id("highlight-preview-box").bounding_box()
         options_box = settings.bounding_box()
@@ -126,9 +127,11 @@ def main():
         expect(original).to_have_value(text)
         expect(page.get_by_test_id("masking-result-status")).to_be_visible()
         page.get_by_test_id("tab-image").click()
-        expect(editor).to_contain_text("100%")
+        assert editor.locator(".im-viewport.is-fit").count() == 0
+        log = editor.get_by_role("log")
+        expect(log).to_contain_text("탐지 완료")
         page.get_by_role("button", name="전체 해제").first.click()
-        expect(page.get_by_role("status").filter(has_text="탐지 설정이 변경")).to_be_visible()
+        expect(log).to_contain_text("탐지 설정이 변경")
         expect(page.get_by_role("button", name="PNG 다운로드", exact=True)).to_be_disabled()
         page.route("**/api/image-masking/detect", lambda route: route.abort())
         page.get_by_role("button", name="전체 재탐지").click()
@@ -139,8 +142,10 @@ def main():
         with page.expect_response(lambda response: response.url.endswith("/api/image-masking/detect")) as rerun:
             page.get_by_role("button", name="자동 마스킹").click()
         assert rerun.value.ok
-        expect(page.get_by_role("status").filter(has_text="탐지 설정이 변경")).to_have_count(0)
+        expect(log.locator("li").last).to_contain_text("탐지 완료")
+        expect(log).to_contain_text("탐지 설정이 변경")
         expect(editor.locator(".im-region")).to_have_count(area_count)
+        page.get_by_text("보기 옵션", exact=True).click()
         page.get_by_role("button", name="영역 설명").click()
         expect(page.get_by_role("button", name="영역 설명")).to_have_attribute("aria-pressed", "false")
         page.screenshot(path=str(out / "image.png"))
@@ -155,6 +160,67 @@ def main():
         expect(original).not_to_have_value(text)
         page.get_by_test_id("tab-image").click()
         expect(page.locator(".im-file")).to_have_count(0)
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        page.evaluate('''async () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 800;
+            canvas.height = 1600;
+            const context = canvas.getContext('2d');
+            context.fillStyle = 'white';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.fillStyle = 'black';
+            context.font = '54px Arial';
+            context.fillText('qa@example.test', 55, 190);
+            context.fillText('02-1234-5678', 55, 380);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+        }''')
+        editor.focus()
+        page.keyboard.press("Control+V")
+        expect(editor.get_by_label("원본 이미지")).to_be_visible()
+        props = editor.locator(".im-region-properties select").first
+        expect(props).to_be_disabled()
+        assert editor.locator(".im-viewport").first.evaluate(
+            "(el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1")
+        with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")) as before:
+            page.get_by_role("button", name="자동 마스킹").click()
+        assert before.value.ok
+        before_regions = before.value.json()["data"]["regions"]
+        def rule_ids(regions):
+            return {rid for region in regions for rid in region["rule_ids"]}
+
+        expect(editor.get_by_label("마스킹 미리보기")).to_be_visible()
+        assert "pii.contact.phone_landline" in rule_ids(before_regions)
+        assert all(editor.locator(".im-viewport").evaluate_all(
+            "(panes) => panes.map(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)"))
+        page.get_by_role("button", name="전체 해제").first.click()
+        with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")) as after:
+            page.get_by_role("button", name="전체 재탐지").click()
+        assert after.value.ok
+        after_ids = rule_ids(after.value.json()["data"]["regions"])
+        assert "pii.contact.email" in after_ids and "pii.contact.phone_landline" not in after_ids, after_ids
+        expect(editor.locator(".im-region-list button").first).to_be_enabled()
+        editor.locator(".im-region-list button").first.click()
+        expect(props).to_be_enabled()
+        editor.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
+        editor.get_by_role("button", name="이미지 복사", exact=True).click()
+        expect(editor.get_by_role("log")).to_contain_text("검토한 이미지를 복사했습니다.")
+        assert "image/png" in page.evaluate("async () => (await navigator.clipboard.read())[0].types")
+        footer = editor.locator(".im-export-actions")
+        boxes = [button.bounding_box() for button in footer.get_by_role("button").all()]
+        assert abs(boxes[0]["width"] - boxes[1]["width"]) < 2
+        assert footer.bounding_box()["width"] >= editor.locator(".im-release-bar").bounding_box()["width"] - 25
+        page.get_by_label("정책 검색").fill("Excel")
+        page.get_by_role("button", name="Excel / CSV / TSV 데이터 상세 정보").click()
+        details = page.get_by_role("dialog", name="Excel / CSV / TSV 데이터")
+        details.get_by_text("정규식", exact=True).click()
+        expect(details.locator("details[open]").get_by_text("규칙 ID", exact=True)).to_be_visible()
+        expect(details.get_by_text("CUST-DEMO-0108", exact=True)).to_be_visible()
+        expect(details.get_by_text("PUBLIC-DEMO-0108", exact=True)).to_be_visible()
+        page.screenshot(path=str(out / "image-policy-detail.png"))
+        details.get_by_role("button", name="닫기").click()
+        page.get_by_label("정책 검색").clear()
+        page.screenshot(path=str(out / "image-portrait.png"))
         for legacy, test_id in [("text-masking", "text-masking-input"), ("image-masking", None)]:
             page.goto(BASE + "/tools/" + legacy)
             if test_id:
