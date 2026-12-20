@@ -22,14 +22,14 @@
 .tm-policy-edit-fields { border: 0; margin: 0; min-width: 0; padding: 0; }
 
 .sm-shell {
-  --sm-policy-width: clamp(195px, 17vw, 235px);
+  --sm-policy-width: clamp(280px, 24vw, 336px);
   --sm-options-width: clamp(198px, 16vw, 232px);
 }
 .sm-shell .tm-workspace:not(.sidebar-collapsed) { grid-template-columns: var(--sm-policy-width) minmax(0, 1fr); }
 .sm-policy-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: 6px; min-height: 30px; padding: 2px 0; font-size: 12px; cursor: pointer; }
 .sm-policy-row input { margin: 0; }
-.sm-policy-name { min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.sm-policy-name { min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .sm-policy-row .sm-detail { min-height: 22px; padding: 2px 5px; border: 1px solid var(--border-color); border-radius: 4px;
   background: var(--card-background); color: var(--text-secondary); font-size: 11px; line-height: 1.2; cursor: pointer; }
 .sm-policy-row .sm-detail:hover { background: var(--primary-soft); color: var(--primary-color); }

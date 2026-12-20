@@ -29,7 +29,7 @@ function save(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function ImageEditor({ policies, onRefreshPolicies, active }) {
+function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolicies, active }) {
   const { trackToolRun } = useToolEvent('image-masking');
   const [policyIds, setPolicyIds] = useState(['policy.default']);
   const [settings, setSettings] = useState(defaults);
@@ -164,16 +164,21 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
               policyIds.some(id => !policies.some(option => option.id === id))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{panel ? (ready || !items.length ? '자동 마스킹' : '전체 재탐지') : '▶'}</button>
         }>
             <input className="tm-search-input" type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
-            {recipes.length > 0 && <label className="im-field">작업 템플릿 <select value="" onChange={e => applyRecipe(e.target.value)}>
+            {recipes.length > 0 && <label className="im-field">작업 템플릿 <select className="tm-full-select" value="" onChange={e => applyRecipe(e.target.value)}>
               <option value="">불러오기</option>
               {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
             </select></label>}
-            <div className="im-toolbar">
-              <button onClick={() => selectGroup([...new Set([...policyIds, ...selectable(options)])])}>전체 선택</button>
-              <button onClick={() => selectGroup([])}>전체 해제</button>
-              <span>{policyIds.length}개 선택</span>
+            <section className="tm-side-section" aria-label="탐지 정책">
+            <div className="tm-row-between">
+              <strong>탐지 정책</strong>
+              <span className="tm-muted-sm">{policyIds.length}개 선택</span>
             </div>
-            <details className="im-advanced"><summary>정책 그룹 변경</summary><label className="im-field">정책 그룹 <select value="" onChange={event => {
+            <div className="im-policy-actions">
+              <button type="button" className="tm-text-btn" disabled={!options.length}
+                onClick={() => selectGroup([...new Set([...policyIds, ...selectable(options)])])}>전체 선택</button>
+              <button type="button" className="tm-text-btn" disabled={!policyIds.length} onClick={() => selectGroup([])}>전체 해제</button>
+            </div>
+            <details className="im-advanced"><summary>정책 그룹 변경</summary><label className="im-field">정책 그룹 <select className="tm-full-select" value="" onChange={event => {
               const [intent, group] = event.target.value.split(':');
               const ids = selectable(policies.filter(option => option.group === group));
               selectGroup(intent === 'select' ? [...new Set([...policyIds, ...ids])] : policyIds.filter(id => !ids.includes(id)));
@@ -192,14 +197,17 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
                   <span className="sm-policy-name">{option.id === 'policy.default' ? '기본 보안 정책' : details.title || option.name}</span><PolicyDetails policy={details} catalog={catalog} mandatory={mandatory} />
                 </label>;
               })}
-              {!policies.length && <button onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
-              {policies.length > 0 && !options.length && <small>검색 결과 없음</small>}
+              {policiesLoading && !policies.length && <span className="tm-muted-sm" role="status">정책 불러오는 중…</span>}
+              {!policiesLoading && policiesError && <button type="button" className="tb-btn" onClick={onRefreshPolicies}>목록 다시 불러오기</button>}
+              {policies.length > 0 && !options.length && <span className="tm-muted-sm">검색 결과 없음</span>}
             </div>
-            <label className="im-field">탐지 방식 <select value={settings.mode} onChange={e => updateSettings({ mode: e.target.value })}>
+            </section>
+            <section className="tm-side-section im-detection-settings" aria-label="탐지 설정">
+            <label className="im-field">탐지 방식 <select aria-label="탐지 방식" className="tm-full-select" value={settings.mode} onChange={e => updateSettings({ mode: e.target.value })}>
               <option value="fast">빠른 탐지</option><option value="balanced">균형 탐지</option>
               <option value="semantic" disabled={!caps.text_llm}>AI 정밀 탐지{caps.text_llm ? '' : ' · 연결 안 됨'}</option>
             </select></label>
-            <label className="im-field">탐지 민감도 <select value={settings.sensitivity} onChange={e => updateSettings({ sensitivity: e.target.value })}>
+            <label className="im-field">탐지 민감도 <select aria-label="탐지 민감도" className="tm-full-select" value={settings.sensitivity} onChange={e => updateSettings({ sensitivity: e.target.value })}>
               <option value="low">낮음</option><option value="normal">기본</option><option value="high">높음</option>
             </select></label>
             <details className="im-advanced"><summary>고급 탐지 설정</summary>
@@ -209,6 +217,7 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
             <label className="im-check"><input type="checkbox" checked={settings.codes} onChange={e => updateSettings({ codes: e.target.checked })}/>QR·바코드 위치 탐지</label>
             {items.some(file => file.result) && <label className="im-check"><input type="checkbox" checked={keepManual} onChange={event => setKeepManual(event.target.checked)}/>재탐지 시 직접 추가한 영역 유지</label>}
             </details>
+            </section>
         </MaskingSidebar>
         <div className="im-main">
           <div className={'im-uploads' + (items.length ? '' : ' empty')} onDragOver={e => e.preventDefault()} onDrop={e => {
