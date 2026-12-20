@@ -53,6 +53,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [savedPolicies, setSavedPolicies] = useState([]);
   const [corporatePolicies, setCorporatePolicies] = useState([]);
   const [recipes, setRecipes] = useState([]);
+  const [recipeDetailId, setRecipeDetailId] = useState('');
+  const [restoredTablePlan, setRestoredTablePlan] = useState(null);
   const [selectedRecipeId, setSelectedRecipeId] = useState('');
   const [recipeModalOpen, setRecipeModalOpen] = useState(false);
   const [recipeDraft, setRecipeDraft] = useState({
@@ -96,6 +98,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   // Center pane state (Original text / Table UX)
   const [inputText, setInputText] = useState(SYNTHETIC_TEXT_SAMPLES[0].text);
   const [centerViewMode, setCenterViewMode] = useState('text'); // 'text' | 'table'
+  const [resetKey, setResetKey] = useState(0);
+  const [tableFormat, setTableFormat] = useState('csv');
+  const fileReadEpoch = useRef(0);
+  const analysisEpoch = useRef(0);
   const [origSearch, setOrigSearch] = useState('');
   const [selectedOrigText, setSelectedOrigText] = useState('');
 
@@ -163,6 +169,12 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [quickRuleBuilderOpen, setQuickRuleBuilderOpen] = useState(false);
   const [feedbackDraft, setFeedbackDraft] = useState(null);
 
+  useEffect(() => {
+    const openFeedback = event => { setFeedbackDraft(event.detail); setActiveTab('learning'); };
+    window.addEventListener('masking-policy-feedback', openFeedback);
+    return () => window.removeEventListener('masking-policy-feedback', openFeedback);
+  }, [setActiveTab]);
+
   const maxChars = capabilities.max_web_chars || DEFAULT_MAX_CHARS;
   const inputCodePointLen = useMemo(() => countCodePoints(inputText), [inputText]);
   const tableAnalysis = {
@@ -200,7 +212,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         textMaskingApi.getCapabilities(),
       ]);
       setCatalog(cat || { default_pii_catalog: [], presets: [] });
-      setSavedPolicies(Array.isArray(polResp?.policies) ? polResp.policies : []);
+      setSavedPolicies([...(polResp?.policies || []), ...(polResp?.shared_policies || []).filter(policy => policy.enabled)]);
       setCorporatePolicies(Array.isArray(polResp?.corporate_policies) ? polResp.corporate_policies : []);
       setRecipes(Array.isArray(recResp?.recipes) ? recResp.recipes : []);
       if (caps) setCapabilities((prev) => ({ ...prev, ...caps }));
@@ -303,6 +315,11 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   };
 
   const handleLoadSample = (sample) => {
+    analysisEpoch.current++;
+    setBusy(false);
+    fileReadEpoch.current++;
+    setRestoredTablePlan(null);
+    setResetKey(key => key + 1);
     setInputText(sample.text);
     if (Array.isArray(sample.presetIds)) {
       setSelectedPresetIds(sample.presetIds);
@@ -334,7 +351,9 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       );
       return;
     }
+    const epoch = ++fileReadEpoch.current;
     const buf = await file.arrayBuffer();
+    if (epoch !== fileReadEpoch.current) return;
     let content = '';
     try {
       content = new TextDecoder('utf-8', { fatal: true }).decode(buf);
@@ -348,6 +367,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       setRunError(`입력 길이가 웹 상한(${maxChars.toLocaleString()}자)을 초과했습니다. 로컬 Agent CLI를 사용해 주세요.`);
       return;
     }
+    analysisEpoch.current++;
+    setBusy(false);
+    setRestoredTablePlan(null);
+    setResetKey(key => key + 1);
     setInputText(content);
     setCenterViewMode(/\.(csv|tsv)$/i.test(file.name) || looksLikeTabularText(content) ? 'table' : 'text');
     setApiResult(null);
@@ -366,6 +389,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       setRunError(`입력 텍스트(${inputCodePointLen.toLocaleString()}자)가 최대 한도(${maxChars.toLocaleString()}자)를 초과했습니다.`);
       return;
     }
+    const epoch = ++analysisEpoch.current;
     setBusy(true);
     setRunError('');
     setHumanReviewed(false);
@@ -373,6 +397,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     try {
       const analysis = textAnalysis;
       const res = await textMaskingApi.maskText(analysis);
+      if (epoch !== analysisEpoch.current) return;
 
       if (!res || res.requires_review !== true || !['completed', 'partial'].includes(res.status)) {
         throw new Error('서버 응답 계약 검증에 실패했습니다.');
@@ -405,9 +430,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       }
       trackToolRun();
     } catch (err) {
+      if (epoch !== analysisEpoch.current) return;
       setRunError(err.message || '텍스트 마스킹 실행 중 오류가 발생했습니다.');
     } finally {
-      setBusy(false);
+      if (epoch === analysisEpoch.current) setBusy(false);
     }
   };
 
@@ -525,7 +551,16 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     const rec = recipes.find((r) => r.id === recId);
     if (!rec) return;
     if (Array.isArray(rec.preset_ids)) setSelectedPresetIds(rec.preset_ids);
-    if (rec.policy_id) setSelectedPolicyIds([rec.policy_id]);
+    const stored = rec.verify_conditions || {};
+    setSelectedPolicyIds(stored.policy_ids || (rec.policy_id ? [rec.policy_id] : []));
+    setHumanReviewed(false);
+    if (stored.kind === 'policy_collection') {
+      showToast(`정책 모음 '${rec.title}'을 작업에 적용했습니다.`);
+      setActiveTab('workspace');
+      return;
+    }
+    setRestoredTablePlan({ ...stored, column_operators: rec.column_operators, drop_columns: rec.drop_columns });
+    if (['csv', 'tsv', 'txt'].includes(rec.output_format)) setTableFormat(rec.output_format);
     if (rec.processing_mode) setDetectionMode(rec.processing_mode);
     if (typeof rec.sensitivity === 'number') setSensitivity(rec.sensitivity);
     if (rec.default_operator) setOperator(rec.default_operator);
@@ -533,13 +568,13 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     if (rec.input_format === 'csv' || rec.input_format === 'tsv') {
       setCenterViewMode('table');
     }
-    showToast(`Recipe '${rec.title}' 설정을 작업 화면에 적용했습니다.`);
+    showToast(`작업 템플릿 '${rec.title}'을 작업에 적용했습니다.`);
     setActiveTab('workspace');
   };
 
   const handleSaveRecipe = async () => {
     if (!recipeDraft.title.trim()) {
-      setRunError('저장할 Recipe 제목을 입력해 주세요.');
+      setRunError('저장할 이름을 입력해 주세요.');
       return;
     }
     try {
@@ -548,8 +583,14 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         description: recipeDraft.description.trim(),
         policy_id: selectedPolicyIds[0] || '',
         preset_ids: selectedPresetIds,
-        input_format: recipeDraft.input_format || (centerViewMode === 'table' ? 'csv' : 'auto'),
-        output_format: 'same',
+        input_format: recipeDraft.kind === 'policy_collection' ? 'auto' : recipeDraft.input_format || (centerViewMode === 'table' ? 'csv' : 'auto'),
+        output_format: recipeDraft.kind !== 'policy_collection' && centerViewMode === 'table' ? tableFormat : 'same',
+        verify_conditions: {
+          block_on_residual: true,
+          kind: recipeDraft.kind || 'work_template',
+          policy_ids: selectedPolicyIds,
+          ...(recipeDraft.kind !== 'policy_collection' && { table_columns: recipeDraft.table_columns || [] }),
+        },
         processing_mode: detectionMode,
         sensitivity,
         default_operator: operator,
@@ -561,9 +602,9 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       await loadMetadata();
       setSelectedRecipeId(created.id);
       setRecipeModalOpen(false);
-      showToast(`Masking Recipe '${created.title}'이(가) 저장되었습니다.`);
+      showToast(`'${created.title}'을 저장했습니다.`);
     } catch (err) {
-      setRunError(err.message || 'Recipe 저장에 실패했습니다.');
+      setRunError(err.message || '템플릿 저장에 실패했습니다.');
     }
   };
 
@@ -613,31 +654,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const readOnlyResult = Boolean(apiResult?.tableResult || detections.some((d) => d.mandatory));
   const canExport = Boolean(apiResult?.review_receipt && humanReviewed && transformReady && finalMaskedOutput && !isStaleSinceRun);
   useEffect(() => () => { exportEpoch.current++; }, [apiResult, finalMaskedOutput, canExport]);
-  useEffect(() => {
-    const original = origScrollRef.current;
-    const result = resScrollRef.current;
-    if (activeTab !== 'workspace' || !original || !result) return;
-    const editors = [original, result];
-    const baseTop = node => node.getBoundingClientRect().top - (parseFloat(node.style.marginTop) || 0);
-    const align = () => {
-      const difference = baseTop(result) - baseTop(original);
-      original.style.marginTop = Math.max(0, difference) + 'px';
-      result.style.marginTop = Math.max(0, -difference) + 'px';
-    };
-    const resize = new ResizeObserver(align);
-    for (const editor of editors) {
-      resize.observe(editor.parentElement);
-      for (let section = editor.previousElementSibling; section; section = section.previousElementSibling) {
-        resize.observe(section);
-      }
-    }
-    align();
-    return () => {
-      resize.disconnect();
-      editors.forEach(editor => { editor.style.marginTop = ''; });
-    };
-  }, [activeTab, centerViewMode, rightViewMode, apiResult, directEditedText === null]);
-
   const highlightFragments = useMemo(
     () => buildHighlightFragments(analyzedText, displayedDetections, activeIdSet),
     [analyzedText, displayedDetections, activeIdSet]
@@ -687,6 +703,38 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     [savedPolicies, pSearch]
   );
 
+  const clearResult = () => {
+    exportEpoch.current++;
+    analysisEpoch.current++;
+    setBusy(false);
+    setApiResult(null);
+    setAnalyzedText('');
+    setDetections([]);
+    setActiveIdSet(new Set());
+    setDirectEditedText(null);
+    setOperatorPreview(null);
+    setHumanReviewed(false);
+    setHistoryStack([]);
+    setHistoryIndex(-1);
+    setRunError('');
+  };
+
+  const resetWorkspace = () => {
+    if ((inputText || apiResult) && !window.confirm('원본과 결과를 모두 초기화할까요?')) return;
+    fileReadEpoch.current++;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setRestoredTablePlan(null);
+    setResetKey(key => key + 1);
+    setInputText('');
+    setOrigSearch('');
+    setSelectedOrigText('');
+    setManualPhrase('');
+    setFocusedDetId('');
+    setCategoryFilter('all');
+    setDetectionSearch('');
+    clearResult();
+  };
+
   const handleExport = async (download) => {
     if (!canExport || exporting) return;
     const epoch = exportEpoch.current;
@@ -697,6 +745,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         analysis: apiResult.analysis,
         review_receipt: apiResult.review_receipt,
         checked: true,
+        ...(apiResult.tableResult && { table_format: tableFormat }),
         ...(directEditedText === null ? { edits: maskingEdits } : { edited_text: directEditedText }),
       });
       if (epoch !== exportEpoch.current) return;
@@ -705,7 +754,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         showToast('검토 완료된 마스킹 결과를 클립보드에 복사했습니다.');
         return;
       }
-      const ext = apiResult.tableResult ? apiResult.tableExtension : 'txt';
+      const ext = apiResult.tableResult ? tableFormat : 'txt';
       const url = URL.createObjectURL(new Blob([result.masked_text], { type: 'text/plain;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
@@ -736,7 +785,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       <div className="tm-shell" data-testid="text-masking-shell">
         {/* Top Navigation Subbar */}
         <header className="tm-topbar" hidden={!["workspace", "recipes"].includes(activeTab)}>
-          <strong>{activeTab === "recipes" ? "마스킹 레시피" : "텍스트 작업"}</strong>
+          <strong>{activeTab === "recipes" ? "정책 모음 · 작업 템플릿" : "텍스트 작업"}</strong>
           <div className="tm-topbar-right">
             <select
               aria-label="Masking Recipe 불러오기"
@@ -745,7 +794,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
               value={selectedRecipeId}
               onChange={(e) => handleSelectRecipe(e.target.value)}
             >
-              <option value="">Recipe 선택 ({recipes.length})</option>
+              <option value="">모음 또는 템플릿 선택 ({recipes.length})</option>
               {recipes.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.title}
@@ -767,7 +816,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 setRecipeModalOpen(true);
               }}
             >
-              Recipe 저장
+              템플릿 저장
             </button>
             <button
               type="button"
@@ -1080,6 +1129,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   data-testid="run-text-masking-btn"
                   disabled={busy || !inputText.trim()}
                   onClick={executeMasking}
+                  hidden={centerViewMode === 'table'}
                 >
                   {sidebarCollapsed ? '🛡️' : busy ? '마스킹 분석 중…' : '🛡️ 마스킹 실행'}
                 </button>
@@ -1087,12 +1137,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
             </aside>
 
             {/* Center + Right Split Workspace */}
-            <div className={'tm-split-panes' + (wrapLines ? '' : ' tm-no-wrap')}>
-              {/* CENTER PANE: Original Editor / Table Mode */}
-              <section className="tm-editor-pane" aria-label="원본 텍스트 편집기">
-                <div className="tm-pane-toolbar">
-                  <div className="tm-badge-row">
-                    <strong>원본</strong>
+            <div className="tm-workarea">
+              <div className="tm-common-toolbar">
                     <div className="tm-pill-tabs compact">
                       <button
                         type="button"
@@ -1111,21 +1157,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                         표(CSV/TSV)
                       </button>
                     </div>
-                    <span className="tm-muted-sm" data-testid="input-char-count">
-                      {inputCodePointLen.toLocaleString()}자
-                    </span>
-                  </div>
-
-                  <div className="tm-badge-row">
-                    <input
-                      className="tm-inline-search"
-                      data-testid="orig-search-input"
-                      placeholder="원본 검색…"
-                      value={origSearch}
-                      onChange={(e) => setOrigSearch(e.target.value)}
-                    />
-                    {origSearch && <span className="tb-badge">{origSearchMatchCount}건</span>}
-
                     <select
                       aria-label="샘플 불러오기"
                       data-testid="sample-select"
@@ -1163,26 +1194,85 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       type="button"
                       className="tb-btn"
                       data-testid="clear-input-btn"
-                      onClick={() => {
-                        setInputText('');
-                        setApiResult(null);
-                        setDetections([]);
-                        setActiveIdSet(new Set());
-                        setDirectEditedText(null);
-                        setHumanReviewed(false);
-                        setRunError('');
-                      }}
+                      onClick={resetWorkspace}
                     >
                       전체 삭제
                     </button>
+                    <label><input type="checkbox" checked={syncScroll} onChange={event => setSyncScroll(event.target.checked)} /> 스크롤 동기화</label>
+                    <label><input type="checkbox" checked={wrapLines} onChange={event => setWrapLines(event.target.checked)} /> 줄바꿈</label>
+              </div>
+              {centerViewMode === 'table' ? (
+                  <TabularMaskingPane
+                    key={resetKey}
+                    rawText={inputText}
+                    restoredPlan={restoredTablePlan}
+                    tableResult={isStaleSinceRun ? null : apiResult?.tableResult}
+                    onEditText={(text) => { setInputText(text); clearResult(); }}
+                    onPlanEdited={clearResult}
+                    wrapLines={wrapLines}
+                    syncScroll={syncScroll}
+                    includeUserDefaults={includeUserDefaults}
+                    presetIds={selectedPresetIds}
+                    policyIds={selectedPolicyIds}
+                    defaultOperator={operator}
+                    sensitivity={sensitivity}
+                    onApplyMaskedCsv={(tableRes, analysis) => {
+                      setAnalyzedText(inputText);
+                      setApiResult({
+                        status: 'completed',
+                        requires_review: true,
+                        warnings: [],
+                        elapsed_ms: 0,
+                        verification: tableRes.verification,
+                        review_receipt: tableRes.review_receipt,
+                        tableResult: tableRes,
+                        tableExtension: tableRes.delimiter === '\t' ? 'tsv' : 'csv',
+                        analysis,
+                      });
+                      setDetections([]);
+                      setActiveIdSet(new Set());
+                      setDirectEditedText(tableRes.masked_text);
+                      setTableFormat(tableRes.delimiter === '\t' ? 'tsv' : 'csv');
+                      setHistoryStack([
+                        { detections: [], activeIds: [], directEditedText: tableRes.masked_text },
+                      ]);
+                      setHistoryIndex(0);
+                      showToast(
+                        `표 마스킹 완료: ${tableRes.rows_processed}행 · 셀 ${tableRes.masked_cell_count}건 치환`
+                      );
+                    }}
+                    onSaveTableRecipe={(tblDraft) => {
+                      setRecipeDraft((prev) => ({
+                        ...prev,
+                        ...tblDraft,
+                      }));
+                      setRecipeModalOpen(true);
+                    }}
+                  />
+              ) : (
+            <div className={'tm-split-panes' + (wrapLines ? '' : ' tm-no-wrap')}>
+              {/* CENTER PANE: Original Editor / Table Mode */}
+              <section className="tm-editor-pane" aria-label="원본 텍스트 편집기">
+                <div className="tm-pane-toolbar">
+                  <div className="tm-badge-row">
+                    <strong>원본</strong>
+                    <span className="tm-muted-sm" data-testid="input-char-count">
+                      {inputCodePointLen.toLocaleString()}자
+                    </span>
+                  </div>
+
+                  <div className="tm-badge-row">
+                    <input
+                      className="tm-inline-search"
+                      data-testid="orig-search-input"
+                      placeholder="원본 검색…"
+                      value={origSearch}
+                      onChange={(e) => setOrigSearch(e.target.value)}
+                    />
+                    {origSearch && <span className="tb-badge">{origSearchMatchCount}건</span>}
+
                   </div>
                 </div>
-
-                {runError && (
-                  <div className="tb-alert error tm-inline-alert" role="alert" data-testid="text-masking-error">
-                    {runError}
-                  </div>
-                )}
 
                 {selectedOrigText && centerViewMode === 'text' && (
                   <div className="tm-selection-bar" data-testid="orig-selection-bar">
@@ -1226,48 +1316,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   </div>
                 )}
 
-                {centerViewMode === 'table' ? (
-                  <TabularMaskingPane
-                    rawText={inputText}
-                    includeUserDefaults={includeUserDefaults}
-                    presetIds={selectedPresetIds}
-                    policyIds={selectedPolicyIds}
-                    defaultOperator={operator}
-                    sensitivity={sensitivity}
-                    onApplyMaskedCsv={(tableRes, analysis) => {
-                      setAnalyzedText(inputText);
-                      setApiResult({
-                        status: 'completed',
-                        requires_review: true,
-                        warnings: [],
-                        elapsed_ms: 0,
-                        verification: tableRes.verification,
-                        review_receipt: tableRes.review_receipt,
-                        tableResult: true,
-                        tableExtension: tableRes.delimiter === '\t' ? 'tsv' : 'csv',
-                        analysis,
-                      });
-                      setDetections([]);
-                      setActiveIdSet(new Set());
-                      setDirectEditedText(tableRes.masked_text);
-                      setRightViewMode('direct_edit');
-                      setHistoryStack([
-                        { detections: [], activeIds: [], directEditedText: tableRes.masked_text },
-                      ]);
-                      setHistoryIndex(0);
-                      showToast(
-                        `표 마스킹 완료: ${tableRes.rows_processed}행 · 셀 ${tableRes.masked_cell_count}건 치환`
-                      );
-                    }}
-                    onSaveTableRecipe={(tblDraft) => {
-                      setRecipeDraft((prev) => ({
-                        ...prev,
-                        ...tblDraft,
-                      }));
-                      setRecipeModalOpen(true);
-                    }}
-                  />
-                ) : (
                   <textarea
                     ref={origScrollRef}
                     aria-label="마스킹할 원본 텍스트"
@@ -1284,7 +1332,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     }}
                     placeholder="비식별화할 텍스트, 로그, JSON, 마크다운 또는 CSV를 붙여넣거나 파일을 불러오세요."
                   />
-                )}
               </section>
 
               {/* RIGHT PANE: Unified Interactive Highlight Review & Direct Result Editor */}
@@ -1292,8 +1339,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 <div className="tm-pane-toolbar">
                   <div className="tm-badge-row">
                     <strong>마스킹 결과</strong>
-                    <label><input type="checkbox" checked={syncScroll} onChange={event => setSyncScroll(event.target.checked)} /> 스크롤 동기화</label>
-                    <label><input type="checkbox" checked={wrapLines} onChange={event => setWrapLines(event.target.checked)} /> 줄바꿈</label>
                     <div className="tm-pill-tabs compact">
                       <button
                         type="button"
@@ -1322,6 +1367,9 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     )}
                   </div>
 
+                  <details className="tm-actions">
+                    <summary className="tb-btn">결과 옵션</summary>
+                    <div className="tm-action-popover">
                   <div className="tm-badge-row">
                     <button
                       type="button"
@@ -1362,8 +1410,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                       전체 해제
                     </button>
                   </div>
-                </div>
-
                 <details className="tm-result-settings">
                   <summary title="필수 영역의 변환을 바꾸려면 원하는 변환 방식으로 새로 탐지하세요.">변환 방식 · {ALL_OPERATORS.find(item => item.id === operator)?.shortLabel}</summary>
                   {/* 7) Transformation Operators (Primary 3 upfront + Advanced Drawer) */}
@@ -1482,21 +1528,6 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     )}
                   </div>
                 </details>
-                {!transformReady && !runError && <span role="status">변환 결과 갱신 중</span>}
-                {/* Warnings & Stale Notice */}
-                {isStaleSinceRun && (
-                  <div className="tb-alert warn tm-inline-alert" role="status">
-                    원본 또는 탐지 설정이 변경되었습니다. 다시 실행하고 검토해 주세요.
-                  </div>
-                )}
-                {apiResult?.warnings?.length > 0 && (
-                  <div className="tb-alert warn tm-inline-alert" role="alert" data-testid="masking-warnings-alert">
-                    {apiResult.warnings.map((w) => (
-                      <div key={w}>{WARNING_LABELS[w] || w}</div>
-                    ))}
-                  </div>
-                )}
-
                 {/* Category Filter Chips + Detection Search + Manual Phrase / Same-Value Bulk Bar */}
                 {apiResult && (
                   <div className="tm-review-subbar">
@@ -1548,6 +1579,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     </div>
                   </div>
                 )}
+
+                    </div>
+                  </details>
+                </div>
 
                 {/* Main Right Surface: Interactive Highlight Review OR Direct Editable Output */}
                 {!apiResult && directEditedText === null ? (
@@ -1642,6 +1677,39 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   />
                 )}
 
+              </section>
+            </div>
+              )}
+              {centerViewMode === 'table' && <details className="tm-table-settings">
+                <summary>표 기본 변환</summary>
+                <div className="tm-table-operator">
+                  <select aria-label="표 기본 변환" value={operator} onChange={event => setOperator(event.target.value)}>
+                    {ALL_OPERATORS.filter(item => item.id !== 'column_drop').map(item =>
+                      <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </div>
+              </details>}
+                {runError && (
+                  <div className="tb-alert error tm-inline-alert" role="alert" data-testid="text-masking-error">
+                    {runError}
+                  </div>
+                )}
+
+                {!transformReady && !runError && <span role="status">변환 결과 갱신 중</span>}
+                {/* Warnings & Stale Notice */}
+                {isStaleSinceRun && (
+                  <div className="tb-alert warn tm-inline-alert" role="status">
+                    원본 또는 탐지 설정이 변경되었습니다. 다시 실행하고 검토해 주세요.
+                  </div>
+                )}
+                {apiResult?.warnings?.length > 0 && (
+                  <div className="tb-alert warn tm-inline-alert" role="alert" data-testid="masking-warnings-alert">
+                    {apiResult.warnings.map((w) => (
+                      <div key={w}>{WARNING_LABELS[w] || w}</div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Bottom Review Confirmation & Export Bar */}
                 <div className="tm-release-bar">
                   <label className="tm-inline-check">
@@ -1656,6 +1724,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   </label>
 
                   <div className="tm-badge-row">
+                    {centerViewMode === 'table' && <select className="tb-btn" aria-label="표 출력 형식" value={tableFormat}
+                      onChange={event => setTableFormat(event.target.value)}>
+                      <option value="csv">CSV</option><option value="tsv">TSV (Excel)</option><option value="txt">텍스트</option>
+                    </select>}
                     <button
                       type="button"
                       className="tb-btn tb-btn-primary"
@@ -1676,10 +1748,46 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     </button>
                   </div>
                 </div>
-              </section>
             </div>
           </div>
         </div>
+
+        {activeTab === 'recipes' && (
+          <div className="tm-manager-layout" data-testid="masking-template-manager">
+            <aside className="tm-manager-sidebar">
+              {['policy_collection', 'work_template'].map(kind => <div key={kind} className="tm-list-group">
+                <h3>{kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}</h3>
+                {recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind).map(recipe =>
+                  <button type="button" className="tm-link-btn tm-policy-card" key={recipe.id}
+                    onClick={() => setRecipeDetailId(recipe.id)}>{recipe.title}</button>)}
+              </div>)}
+            </aside>
+            <section className="tm-manager-main">
+              {recipes.filter(recipe => recipe.id === recipeDetailId).map(recipe => {
+                const ids = recipe.verify_conditions?.policy_ids || (recipe.policy_id ? [recipe.policy_id] : []);
+                const policies = savedPolicies.filter(policy => ids.includes(policy.id));
+                const presets = catalog.presets.filter(item => recipe.preset_ids?.includes(item.id));
+                const rules = [...policies, ...presets].flatMap(policy => policy.rules_v2 || []);
+                return <article key={recipe.id}>
+                  <h2>{recipe.title}</h2>
+                  <p>{recipe.description}</p>
+                  <p>개인 · {recipe.owner_name || user?.name || currentUserId} · v{recipe.version}</p>
+                  <h3>포함 정책</h3>
+                  <ul>{[...policies, ...presets].map(policy => <li key={policy.id}>{policy.title}</li>)}</ul>
+                  <details><summary>탐지 규칙 ({rules.length})</summary>
+                    <ul>{rules.map((rule, index) => <li key={rule.id + index}>{rule.title || rule.id} · {rule.type}</li>)}</ul>
+                  </details>
+                  {recipe.verify_conditions?.kind !== 'policy_collection' && <>
+                    <p>{recipe.input_format} → {recipe.output_format} · {recipe.default_operator}</p>
+                    <ul>{(recipe.verify_conditions?.table_columns || []).map(column =>
+                      <li key={column.index}>{column.index + 1}열 · {column.action || 'auto'} {column.operator} {column.header}</li>)}</ul>
+                  </>}
+                  <button type="button" className="tb-btn tb-btn-primary" onClick={() => handleSelectRecipe(recipe.id)}>현재 작업에 적용</button>
+                </article>;
+              })}
+            </section>
+          </div>
+        )}
 
         {/* TAB 2: SHARED POLICY MANAGER & 7-MODE RULE BUILDER */}
         {activeTab === 'policies' && (
@@ -1711,10 +1819,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
         {/* Save Masking Recipe Modal */}
         {recipeModalOpen && (
-          <div className="tb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Masking Recipe 저장">
+          <div className="tb-modal-backdrop" role="dialog" aria-modal="true" aria-label="정책 모음 또는 작업 템플릿 저장">
             <div className="tb-modal" data-testid="save-recipe-modal">
               <div className="tm-modal-header">
-                <h2 className="tm-modal-title">Masking Recipe 저장</h2>
+                <h2 className="tm-modal-title">정책 모음 또는 작업 템플릿 저장</h2>
                 <button type="button" className="tb-btn" onClick={() => setRecipeModalOpen(false)}>
                   닫기
                 </button>
@@ -1722,6 +1830,11 @@ export default function TextMasking({ activeTab, setActiveTab }) {
               <p className="tm-muted-sm">
                 현재 선택한 정책·프리셋, 탐지 모드({detectionMode}), 민감도({sensitivity}), 변환 방식({operator}) 및 표 컬럼 계획을 하나의 재사용 가능한 Recipe로 저장합니다. UI와 Agent CLI에서 동일하게 사용할 수 있습니다.
               </p>
+              <label>종류 <select value={recipeDraft.kind || 'work_template'}
+                onChange={event => setRecipeDraft(draft => ({ ...draft, kind: event.target.value }))}>
+                <option value="work_template">작업 템플릿</option>
+                <option value="policy_collection">정책 모음</option>
+              </select></label>
               <div className="tb-field">
                 <label htmlFor="rc-title">Recipe 이름</label>
                 <input
@@ -1749,7 +1862,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   data-testid="confirm-save-recipe-btn"
                   onClick={handleSaveRecipe}
                 >
-                  Recipe 저장
+                  템플릿 저장
                 </button>
               </div>
             </div>

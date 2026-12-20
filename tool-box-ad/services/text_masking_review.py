@@ -43,6 +43,7 @@ def text_review(user_id, analysis, resolved, result, *, table=False):
         "required": required,
         "partial": result.get("status") == "partial",
         "table_output": _digest(result["masked_text"]) if table else None,
+        "table_delimiter": result.get("delimiter") if table else None,
     }, KEY)
 
 

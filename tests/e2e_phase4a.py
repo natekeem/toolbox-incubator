@@ -43,6 +43,7 @@ def main():
         hit.click()
         page.get_by_text("마스킹 결과", exact=True).click()
         expect(page.get_by_role("group", name="영역 작업")).to_have_count(0)
+        page.get_by_text("결과 옵션", exact=True).click()
         page.get_by_test_id("manual-phrase-input").fill("Public")
         page.get_by_test_id("add-manual-phrase-btn").click()
         page.locator(".tm-result-settings summary").click()

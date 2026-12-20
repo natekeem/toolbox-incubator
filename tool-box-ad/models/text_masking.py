@@ -76,6 +76,13 @@ class TabularInspectRequest(StrictPolicyModel):
     policy_ids: List[str] = Field(default_factory=list, max_length=30)
 
 
+class TableColumnPlan(StrictPolicyModel):
+    index: int = Field(ge=0, lt=512)
+    action: Literal["auto", "keep", "mask", "drop"] = "auto"
+    operator: Optional[OperatorLiteral] = None
+    header: Optional[str] = Field(default=None, max_length=200)
+
+
 class TabularApplyRequest(StrictPolicyModel):
     text: str = Field(..., max_length=1_000_000)
     delimiter: Optional[Literal[",", "\t"]] = None
@@ -89,6 +96,7 @@ class TabularApplyRequest(StrictPolicyModel):
     default_operator: OperatorLiteral = "category_label"
     sensitivity: int = Field(default=65, ge=0, le=100)
     neutralize_formulas: bool = True
+    columns: List[TableColumnPlan] = Field(default_factory=list, max_length=512)
 
 
 class TextEdit(StrictPolicyModel):
@@ -121,3 +129,4 @@ class TextExportRequest(StrictPolicyModel):
     checked: Literal[True]
     edits: Optional[List[TextEdit]] = Field(default=None, max_length=4000)
     edited_text: Optional[str] = Field(default=None, max_length=2_000_000)
+    table_format: Optional[Literal["csv", "tsv", "txt"]] = None

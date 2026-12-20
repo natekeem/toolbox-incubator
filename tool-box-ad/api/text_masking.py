@@ -10,6 +10,7 @@ Security invariants:
 from __future__ import annotations
 
 import csv
+import io
 import os
 from dataclasses import replace
 from typing import Dict
@@ -159,6 +160,20 @@ async def export_reviewed_text(
     response.headers["Cache-Control"] = "no-store"
     resolved = _resolve_text_policy(payload.analysis, user)
     content = reviewed_text(user["id"], payload, resolved, os.getenv("MASKING_ALLOW_PARTIAL_MANUAL_EXPORT") == "1")
+    if payload.table_format:
+        claims = validated_text_claims(user["id"], payload, resolved)
+        if not claims.get("table_output") or claims.get("table_delimiter") not in {",", "\t"}:
+            raise HTTPException(422, "표 출력 형식을 사용하려면 표를 다시 검토해 주세요.")
+        source = csv.reader(io.StringIO(content, newline=""), delimiter=claims["table_delimiter"], strict=True)
+        output = io.StringIO(newline="")
+        writer = csv.writer(output, delimiter="," if payload.table_format == "csv" else "\t", lineterminator="\r\n")
+        try:
+            writer.writerows(
+                [large_file_runtime.sanitize_spreadsheet_formula(cell)[0] for cell in row] for row in source
+            )
+        except csv.Error:
+            raise HTTPException(422, "저장할 표 구조를 확인할 수 없습니다.") from None
+        content = output.getvalue()
     policy = resolved["policy_v2"]
     mandatory_policy = replace(policy, rules=[rule for rule in policy.rules if rule.mandatory])
     try:
@@ -264,7 +279,8 @@ def apply_table(
             selected_cells=payload.selected_cells,
             default_operator=payload.default_operator,
             sensitivity=payload.sensitivity,
-            neutralize_formulas=payload.neutralize_formulas,
+            neutralize_formulas=True,
+            column_plans=[column.model_dump() for column in payload.columns],
         )
     except (csv.Error, ValueError, TimeoutError):
         raise HTTPException(422, "표 구조 또는 마스킹 규칙을 확인해 주세요.") from None

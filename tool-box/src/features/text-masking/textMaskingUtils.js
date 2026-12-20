@@ -146,6 +146,18 @@ export const SYNTHETIC_TEXT_SAMPLES = [
     ].join('\n'),
   },
   {
+    id: 'csv-analysis-utility',
+    label: 'CSV 분석용 합성 데이터',
+    isTable: true,
+    presetIds: ['preset.biz-mes-equip-log'],
+    text: [
+      '담당 연락처,사번,설비ID,프로젝트ID,일자,측정값,처리량,상태,분류,설명,공정조건',
+      'analyst1@example.com,EMP-2026-0412,EQP-EUV-09-CH2,PRJ-ALPHA-4821,2026-09-10,12.4,64,정상,A,예정 점검 완료,RCP-ET24-905A',
+      'analyst1@example.com,EMP-2026-0412,EQP-EUV-09-CH2,PRJ-ALPHA-4821,2026-09-11,12.7,62,정상,A,"시험 완료, 재측정",RCP-ET24-905A',
+      'analyst2@example.com,EMP-2026-0819,EQP-ALD-12-CH1,PRJ-BETA-6784,2026-09-12,15.1,58,확인 필요,B,센서 교정 예정,RCP-ALD9-102B',
+    ].join('\n'),
+  },
+  {
     id: 'infra-code-log',
     label: '서버 로그·설정 시크릿',
     isTable: false,

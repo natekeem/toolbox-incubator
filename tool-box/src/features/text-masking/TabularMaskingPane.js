@@ -1,284 +1,296 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import textMaskingApi from '../../api/textMaskingApi';
 import { ALL_OPERATORS } from './textMaskingUtils';
+import { emptyGrid, guessDelimiter, parseGrid, serializeGrid } from './delimitedGrid';
+import './StructuredTable.css';
 
 const PAGE_SIZE = 20;
+const DEFAULT_WIDTH = 145;
 
 export default function TabularMaskingPane({
-  rawText,
-  includeUserDefaults,
-  presetIds,
-  policyIds,
-  defaultOperator,
-  sensitivity,
-  onApplyMaskedCsv,
-  onSaveTableRecipe,
+  rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity, onApplyMaskedCsv,
+  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan,
 }) {
-  const [tableInfo, setTableInfo] = useState(null);
-  const [dropCols, setDropCols] = useState({});
-  const [fullMaskCols, setFullMaskCols] = useState({});
-  const [colOperators, setColOperators] = useState({});
+  const delimiter = guessDelimiter(rawText);
+  const parsed = useMemo(() => {
+    try { return { rows: rawText ? parseGrid(rawText.replace(/^\uFEFF/, ''), delimiter) : emptyGrid() }; }
+    catch (error) { return { rows: emptyGrid(), error: error.message }; }
+  }, [rawText, delimiter]);
+  const [headers, ...rows] = parsed.rows;
+  const columns = headers.length;
+  const [plans, setPlans] = useState({});
   const [selectedCells, setSelectedCells] = useState({});
+  const [active, setActive] = useState(null);
+  const [anchor, setAnchor] = useState(null);
+  const [columnEditor, setColumnEditor] = useState(null);
+  const [widths, setWidths] = useState({});
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [error, setError] = useState('');
+  const history = useRef({ past: [], future: [], expected: rawText });
+  const generation = useRef(0);
+  const sourcePane = useRef(null), resultPane = useRef(null);
+  const syncing = useRef(false);
+  const rowPage = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
+  const pendingFocus = useRef(null);
+  const outputs = new Map((tableResult?.source_columns || []).map((source, output) => [source, output]));
+  const last = rowPage * PAGE_SIZE;
 
   useEffect(() => {
-    let active = true;
-    const inspect = async () => {
-      if (!rawText.trim()) return;
-      setBusy(true);
-      setErrorMsg('');
-      try {
-        const res = await textMaskingApi.inspectTable({
-          text: rawText,
-          max_preview_rows: 100,
-          include_user_defaults: includeUserDefaults,
-          preset_ids: presetIds,
-          policy_ids: policyIds,
-        });
-        if (!active) return;
-        setTableInfo(res);
-        setPage(0);
-        // Pre-populate recommended operators for sensitive columns
-        const initOps = {};
-        for (const col of res.columns || []) {
-          if (col.recommended_sensitive) {
-            initOps[col.column_name] = col.recommended_operator || defaultOperator;
-          }
-        }
-        setColOperators(initOps);
-        setDropCols({});
-        setFullMaskCols({});
-        setSelectedCells({});
-      } catch (err) {
-        if (active) setErrorMsg(err.message || '표 구조 분석에 실패했습니다.');
-      } finally {
-        if (active) setBusy(false);
-      }
-    };
-    inspect();
-    return () => {
-      active = false;
-    };
-  }, [rawText, includeUserDefaults, presetIds, policyIds, defaultOperator]);
-
-  const toggleCell = (rIdx, cIdx) => {
-    const key = `${rIdx}:${cIdx}`;
-    setSelectedCells((prev) => {
-      const next = { ...prev };
-      if (next[key]) delete next[key];
-      else next[key] = { row: rIdx, col: cIdx };
-      return next;
-    });
-  };
-
-  const handleApplyTablePlan = async () => {
-    if (!tableInfo) return;
-    setBusy(true);
-    setErrorMsg('');
-    try {
-      const dropList = Object.keys(dropCols).filter((k) => dropCols[k]);
-      const fullMaskList = Object.keys(fullMaskCols).filter((k) => fullMaskCols[k]);
-      const cellList = Object.values(selectedCells);
-      const res = await textMaskingApi.applyTable({
-        text: rawText,
-        delimiter: tableInfo.delimiter,
-        include_user_defaults: includeUserDefaults,
-        preset_ids: presetIds,
-        policy_ids: policyIds,
-        drop_columns: dropList,
-        mask_all_in_columns: fullMaskList,
-        column_operators: colOperators,
-        selected_cells: cellList,
-        default_operator: defaultOperator,
-        sensitivity,
-        neutralize_formulas: true,
-      });
-      onApplyMaskedCsv(res, {
-        text: rawText, include_user_defaults: includeUserDefaults, preset_ids: presetIds,
-        policy_ids: policyIds, sensitivity, operator: defaultOperator,
-      });
-    } catch (err) {
-      setErrorMsg(err.message || '표 마스킹 실행에 실패했습니다.');
-    } finally {
-      setBusy(false);
+    generation.current++;
+    setBusy(false);
+    if (rawText !== history.current.expected) {
+      history.current = { past: [], future: [], expected: rawText };
+      setPlans({}); setSelectedCells({}); setWidths({}); setPage(0); setActive(null); setAnchor(null); setColumnEditor(null);
     }
-  };
+  }, [rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity]);
+  useEffect(() => () => { generation.current++; }, []);
+  useEffect(() => {
+    if (!pendingFocus.current) return;
+    const { row, col } = pendingFocus.current;
+    sourcePane.current?.querySelector('[data-grid-row="' + row + '"][data-grid-col="' + col + '"]')?.focus();
+    pendingFocus.current = null;
+  }, [rowPage, rawText]);
 
-  if (!tableInfo || !Array.isArray(tableInfo.headers) || tableInfo.headers.length === 0) {
-    return (
-      <div className="tm-table-box">
-        {busy ? '표 스키마 분석 중…' : errorMsg || '유효한 CSV/TSV 헤더를 확인할 수 없습니다.'}
-      </div>
-    );
+  useEffect(() => {
+    if (!restoredPlan) return;
+    const legacy = {};
+    headers.forEach((header, index) => {
+      if (restoredPlan.drop_columns?.includes(header)) legacy[index] = { action: 'drop' };
+      else if (restoredPlan.column_operators?.[header]) legacy[index] = {
+        action: 'mask', operator: restoredPlan.column_operators[header],
+      };
+    });
+    const byIndex = Object.fromEntries((restoredPlan.table_columns || []).filter(column =>
+      Number.isInteger(column.index) && column.index >= 0 && column.index < headers.length)
+      .map(({ index, ...plan }) => [index, plan]));
+    setPlans({ ...legacy, ...byIndex });
+    generation.current++;
+  // Apply a template once per selection, using the current headers.
+  }, [restoredPlan]);
+
+  function invalidate() {
+    generation.current++;
+    setBusy(false);
+    setError('');
+    onPlanEdited();
   }
-
-  const rows = tableInfo.preview_rows || [];
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-
-  return (
-    <div className="tm-table-box" data-testid="tabular-masking-pane">
-      <div className="tm-row-between tm-wrap">
-        <div className="tm-badge-row">
-          <span className="tb-badge ok">{tableInfo.format.toUpperCase()} 표 모드</span>
-          <span className="tb-badge">전체 {tableInfo.total_rows}행 · 미리보기 {rows.length}행</span>
-          <span className="tb-badge warn">
-            민감 추천 컬럼 {(tableInfo.columns || []).filter((c) => c.recommended_sensitive).length}개
-          </span>
-        </div>
-        <div className="tm-badge-row">
-          <button
-            type="button"
-            className="tb-btn"
-            data-testid="table-save-plan-recipe-btn"
-            onClick={() =>
-              onSaveTableRecipe({
-                input_format: tableInfo.format,
-                drop_columns: Object.keys(dropCols).filter((k) => dropCols[k]),
-                column_operators: colOperators,
-              })
-            }
-          >
-            처리 계획(Recipe)으로 저장
-          </button>
-          <button
-            type="button"
-            className="tb-btn tb-btn-primary"
-            data-testid="table-apply-masking-btn"
-            disabled={busy}
-            onClick={handleApplyTablePlan}
-          >
-            {busy ? '적용 중…' : '🛡️ 표 마스킹 적용'}
-          </button>
-        </div>
-      </div>
-
-      {errorMsg && <div className="tb-alert error">{errorMsg}</div>}
-
-      <div className="tm-table-scroll">
-        <table className="tm-data-table">
-          <thead>
-            <tr>
-              {tableInfo.columns.map((col) => {
-                const cname = col.column_name;
-                const isDropped = Boolean(dropCols[cname]);
-                const isFullMasked = Boolean(fullMaskCols[cname]);
-                return (
-                  <th
-                    key={col.column_index}
-                    className={`${isDropped ? 'col-dropped' : ''} ${col.recommended_sensitive ? 'col-sensitive' : ''}`}
-                    data-testid={`table-col-head-${cname}`}
-                  >
-                    <div className="tm-th-top">
-                      <strong>{cname}</strong>
-                      {col.recommended_sensitive && (
-                        <span className="tb-badge warn">추천:{col.category}</span>
-                      )}
-                    </div>
-                    <div className="tm-th-controls">
-                      <label className="tm-mini-check">
-                        <input
-                          type="checkbox"
-                          data-testid={`table-col-maskall-${cname}`}
-                          checked={isFullMasked}
-                          disabled={isDropped}
-                          onChange={(e) =>
-                            setFullMaskCols((p) => ({ ...p, [cname]: e.target.checked }))
-                          }
-                        />
-                        <span>전체마스킹</span>
-                      </label>
-                      <label className="tm-mini-check">
-                        <input
-                          type="checkbox"
-                          data-testid={`table-col-drop-${cname}`}
-                          checked={isDropped}
-                          onChange={(e) =>
-                            setDropCols((p) => ({ ...p, [cname]: e.target.checked }))
-                          }
-                        />
-                        <span>컬럼삭제</span>
-                      </label>
-                    </div>
-                    <select
-                      className="tm-col-op-select"
-                      data-testid={`table-col-op-${cname}`}
-                      disabled={isDropped}
-                      value={colOperators[cname] || 'auto_detect'}
-                      onChange={(e) =>
-                        setColOperators((p) => ({ ...p, [cname]: e.target.value }))
-                      }
-                    >
-                      <option value="auto_detect">자동 탐지</option>
-                      {ALL_OPERATORS.filter((o) => o.id !== 'column_drop').map((op) => (
-                        <option key={op.id} value={op.id}>
-                          {op.label}
-                        </option>
-                      ))}
-                    </select>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((row, localIdx) => {
-              const globalRowIdx = page * PAGE_SIZE + localIdx;
-              return (
-                <tr key={globalRowIdx}>
-                  {row.map((cell, cIdx) => {
-                    const cname = tableInfo.headers[cIdx];
-                    const isDropped = Boolean(dropCols[cname]);
-                    const isFull = Boolean(fullMaskCols[cname]);
-                    const cellPicked = Boolean(selectedCells[`${globalRowIdx}:${cIdx}`]);
-                    return (
-                      <td
-                        key={cIdx}
-                        data-testid={`table-cell-${globalRowIdx}-${cIdx}`}
-                        className={`${isDropped ? 'cell-dropped' : ''} ${
-                          isFull || cellPicked ? 'cell-selected' : ''
-                        }`}
-                        onClick={() => !isDropped && toggleCell(globalRowIdx, cIdx)}
-                        title="클릭하여 특정 셀 마스킹 지정/해제"
-                      >
-                        {cell}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
+  function commit(next, resetPlan = false, nextDelimiter = delimiter) {
+    if (next[0].length > 512) { setError('표는 최대 512열까지 편집할 수 있습니다.'); return; }
+    const value = serializeGrid(next, nextDelimiter);
+    if (Array.from(value).length > 1_000_000) { setError('표 편집 한도는 100만 자입니다.'); return; }
+    if (value === rawText) return;
+    history.current.past = [...history.current.past.slice(-19), rawText];
+    history.current.future = [];
+    history.current.expected = value;
+    if (resetPlan) { setPlans({}); setSelectedCells({}); setActive(null); setAnchor(null); setColumnEditor(null); }
+    invalidate();
+    onEditText(value);
+  }
+  function undo(redo = false) {
+    const from = redo ? history.current.future : history.current.past;
+    if (!from.length) return;
+    const value = from.pop();
+    (redo ? history.current.past : history.current.future).push(rawText);
+    history.current.expected = value;
+    setPlans({}); setSelectedCells({}); setActive(null); setAnchor(null); setColumnEditor(null);
+    invalidate();
+    onEditText(value);
+  }
+  function gridCopy(event) {
+    if (!active || !anchor || active.row === -1 || anchor.row === -1 ||
+        (active.row === anchor.row && active.col === anchor.col)) return;
+    const [top, bottom] = [Math.min(active.row, anchor.row), Math.max(active.row, anchor.row)];
+    const [left, right] = [Math.min(active.col, anchor.col), Math.max(active.col, anchor.col)];
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', serializeGrid(rows.slice(top, bottom + 1).map(row => row.slice(left, right + 1)), '\t'));
+  }
+  function paste(event, row, col) {
+    const value = event.clipboardData.getData('text/plain');
+    if (!/[\t\r\n,]/.test(value)) return;
+    event.preventDefault();
+    try {
+      const pasteDelimiter = guessDelimiter(value);
+      const incoming = parseGrid(value, pasteDelimiter);
+      if (!incoming.length) return;
+      const start = row === -1 ? 0 : row + 1;
+      const count = Math.max(columns, col + Math.max(...incoming.map(line => line.length)));
+      if (count > 512) { setError('표는 최대 512열까지 편집할 수 있습니다.'); return; }
+      if (start + incoming.length > 20_000) { setError('한 번에 붙여넣을 수 있는 범위를 초과했습니다.'); return; }
+      const next = parsed.rows.map(line => Array.from({ length: count }, (_, index) => line[index] ?? ''));
+      for (let index = columns; index < count; index++) next[0][index] = '열 ' + (index + 1);
+      while (next.length < start + incoming.length) next.push(Array(count).fill(''));
+      incoming.forEach((line, r) => line.forEach((cell, c) => { next[start + r][col + c] = cell; }));
+      commit(next, row === -1 || count !== columns, !rawText && row === -1 ? pasteDelimiter : delimiter);
+    } catch (issue) { setError(issue.message); }
+  }
+  function focusCell(row, col, selectRange) {
+    if (row < -1 || row >= rows.length || col < 0 || col >= columns) return;
+    if (!selectRange) setAnchor({ row, col });
+    setActive({ row, col });
+    const targetPage = Math.floor(Math.max(0, row) / PAGE_SIZE);
+    if (targetPage !== rowPage) {
+      pendingFocus.current = { row, col };
+      setPage(targetPage);
+    } else sourcePane.current?.querySelector('[data-grid-row="' + row + '"][data-grid-col="' + col + '"]')?.focus();
+  }
+  function keyCell(event, row, col) {
+    if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      undo(event.shiftKey || event.key.toLowerCase() === 'y');
+      return;
+    }
+    const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+      Tab: [0, event.shiftKey ? -1 : 1], Enter: [1, 0] }[event.key];
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowLeft' && !event.shiftKey && event.target.selectionStart > 0) return;
+    if (event.key === 'ArrowRight' && !event.shiftKey && event.target.selectionEnd < event.target.value.length) return;
+    let nextRow = row + step[0], nextCol = col + step[1];
+    if (event.key === 'Tab' && (nextCol < 0 || nextCol >= columns)) {
+      nextRow += step[1];
+      nextCol = nextCol < 0 ? columns - 1 : 0;
+    }
+    if (nextRow < -1 || nextRow >= rows.length) return;
+    event.preventDefault();
+    focusCell(nextRow, nextCol, event.shiftKey && event.key !== 'Tab');
+  }
+  function setPlan(col, value) {
+    invalidate();
+    setPlans(previous => ({ ...previous, [col]: { ...previous[col], ...value } }));
+  }
+  function sync(event, other) {
+    if (!syncScroll || syncing.current || !other.current) return;
+    const from = event.currentTarget;
+    const to = other.current;
+    if (to.scrollLeft === from.scrollLeft && to.scrollTop === from.scrollTop) return;
+    syncing.current = true;
+    to.scrollTo(from.scrollLeft, from.scrollTop);
+    requestAnimationFrame(() => { syncing.current = false; });
+  }
+  async function apply() {
+    if (!rawText || parsed.error) return;
+    const request = ++generation.current;
+    setBusy(true); setError('');
+    try {
+      const analysis = { text: rawText, include_user_defaults: includeUserDefaults, preset_ids: presetIds,
+        policy_ids: policyIds, sensitivity, operator: defaultOperator };
+      const result = await textMaskingApi.applyTable({ ...analysis, operator: undefined, delimiter,
+        default_operator: defaultOperator, columns: Object.entries(plans).map(([index, plan]) => ({ index: Number(index), ...plan })),
+        selected_cells: Object.values(selectedCells) });
+      if (request === generation.current) onApplyMaskedCsv(result, analysis);
+    } catch (issue) {
+      if (request === generation.current) setError(issue.message);
+    } finally { if (request === generation.current) setBusy(false); }
+  }
+  function cellInput(row, col, value) {
+    return <input aria-label={row === -1 ? '열 ' + (col + 1) + ' 이름' : (row + 1) + '행 ' + (col + 1) + '열'}
+      data-grid-row={row} data-grid-col={col} value={value ?? ''}
+      onFocus={() => { setActive({ row, col }); setAnchor(item => item || { row, col }); }}
+      onMouseDown={event => { if (!event.shiftKey) setAnchor({ row, col }); }}
+      onKeyDown={event => keyCell(event, row, col)} onPaste={event => paste(event, row, col)}
+      onChange={event => {
+        const next = parsed.rows.map(line => [...line]);
+        next[row + 1][col] = event.target.value;
+        commit(next);
+      }} />;
+  }
+  function pane(result) {
+    return <section className="sg-pane" aria-label={result ? '결과 표' : '원본 표'}>
+      <h3>{result ? '마스킹 결과' : '원본'}</h3>
+      <div className="sg-scroll" ref={result ? resultPane : sourcePane}
+        onScroll={event => sync(event, result ? sourcePane : resultPane)} onCopy={result ? undefined : gridCopy}>
+        <table className="sg-grid" style={{ width: 42 + headers.reduce((sum, _, col) => sum + (widths[col] || DEFAULT_WIDTH), 0) }}>
+          <colgroup><col style={{ width: 42 }}/>{headers.map((_, col) => <col key={col} style={{ width: widths[col] || DEFAULT_WIDTH }}/>)}</colgroup>
+          <thead><tr><th>#</th>{headers.map((header, col) => {
+            const output = outputs.get(col);
+            const dropped = tableResult && output === undefined;
+            return <th key={col} className={dropped ? 'sg-deleted' : ''}>
+              {result ? <span title={tableResult?.headers?.[output]}>{dropped ? '삭제됨' : tableResult?.headers?.[output] || '—'}</span>
+                : <>{cellInput(-1, col, header)}
+                  <button type="button" className="sg-option" aria-label={(col + 1) + '열 옵션'} onClick={() => setColumnEditor(col)}>⋯</button></>}
+              {!result && plans[col]?.action && <small>{({ auto: '자동', mask: '전체', keep: '유지', drop: '삭제' })[plans[col].action]}</small>}
+              {result && output !== undefined && tableResult?.headers?.[output] !== header && <small>이름 변경</small>}
+            </th>;
+          })}</tr></thead>
+          <tbody>{rows.slice(last, last + PAGE_SIZE).map((row, index) => {
+            const rowId = last + index;
+            return <tr key={rowId}><th scope="row">{rowId + 1}</th>{headers.map((_, col) => {
+              const output = outputs.get(col);
+              const matching = active?.row === rowId && active?.col === col;
+              const range = active && anchor && rowId >= Math.min(active.row, anchor.row) && rowId <= Math.max(active.row, anchor.row)
+                && col >= Math.min(active.col, anchor.col) && col <= Math.max(active.col, anchor.col);
+              const changed = result && tableResult?.preview_changes?.[rowId]?.[output];
+              return <td key={col} data-testid={(result ? 'table-result-cell-' : 'table-cell-') + rowId + '-' + col}
+                className={[matching || range ? 'sg-selected' : '', changed ? 'sg-changed' : '',
+                  result && tableResult && output === undefined ? 'sg-deleted' : '',
+                  selectedCells[rowId + ':' + col] ? 'sg-marked' : ''].filter(Boolean).join(' ')}
+                onClick={() => { if (result) { setActive({ row: rowId, col }); setAnchor({ row: rowId, col }); } }}>
+                {result ? <span title={tableResult?.preview_rows?.[rowId]?.[output]}>{tableResult?.preview_rows?.[rowId]?.[output] ?? '—'}</span>
+                  : cellInput(rowId, col, row[col])}
+              </td>;
+            })}</tr>;
+          })}</tbody>
         </table>
       </div>
-
-      {totalPages > 1 && (
-        <div className="tm-row-between">
-          <span className="tm-muted-sm">
-            페이지 {page + 1} / {totalPages} (대용량 DOM 과부하 방지를 위한 샘플 페이지네이션)
-          </span>
-          <div className="tm-badge-row">
-            <button
-              type="button"
-              className="tb-btn"
-              disabled={page === 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-            >
-              이전
-            </button>
-            <button
-              type="button"
-              className="tb-btn"
-              disabled={page >= totalPages - 1}
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            >
-              다음
-            </button>
-          </div>
-        </div>
-      )}
+    </section>;
+  }
+  return <div className={'sg-workbench' + (wrapLines ? ' sg-wrap' : '')} data-testid="tabular-masking-pane">
+    <div className="sg-toolbar">
+      <button className="tb-btn" onClick={() => undo()} disabled={!history.current.past.length}>실행 취소</button>
+      <button className="tb-btn" onClick={() => undo(true)} disabled={!history.current.future.length}>다시 실행</button>
+      <button className="tb-btn" onClick={() => { commit([...parsed.rows, Array(columns).fill('')]); setPage(Math.floor(rows.length / PAGE_SIZE)); }}>행 추가</button>
+      <button className="tb-btn" disabled={active?.row == null || active.row < 0 || rows.length < 2}
+        onClick={() => commit(parsed.rows.filter((_, index) => index !== active.row + 1), true)}>선택 행 삭제</button>
+      <button className="tb-btn" disabled={active?.row == null || active.row < 0} onClick={() => {
+        const key = active.row + ':' + active.col;
+        invalidate();
+        setSelectedCells(previous => {
+          const next = { ...previous };
+          if (next[key]) delete next[key];
+          else next[key] = active;
+          return next;
+        });
+      }}>선택 셀 마스킹 전환</button>
+      <button className="tb-btn tb-btn-primary" data-testid="table-apply-masking-btn" disabled={busy || !rawText || !!parsed.error} onClick={apply}>
+        {busy ? '적용 중…' : '표 마스킹 적용'}
+      </button>
+      <span>{rows.length}행 · {columns}열{tableResult && ' · 결과 ' + tableResult.rows_processed + '행 / ' + tableResult.headers.length + '열 · 처리 ' + tableResult.masked_cell_count + '셀'}</span>
     </div>
-  );
+    {(error || parsed.error) && <p role="alert">{error || parsed.error}</p>}
+    <div className="sg-split">
+      {pane(false)}
+      <button className="tb-btn sg-add-column" aria-label="오른쪽에 열 추가" onClick={() =>
+        commit(parsed.rows.map((row, index) => [...row, index === 0 ? '열 ' + (columns + 1) : '']), true)}>+ 열</button>
+      {pane(true)}
+    </div>
+    <div className="sg-toolbar">
+      <button className="tb-btn" disabled={!rowPage} onClick={() => setPage(rowPage - 1)}>이전 행</button>
+      <span>{rowPage + 1} / {Math.max(1, Math.ceil(rows.length / PAGE_SIZE))}</span>
+      <button className="tb-btn" disabled={(rowPage + 1) * PAGE_SIZE >= rows.length} onClick={() => setPage(rowPage + 1)}>다음 행</button>
+      {tableResult && last >= tableResult.preview_rows.length && <span>결과 미리보기는 처음 100행까지 표시됩니다.</span>}
+      <button className="tb-btn" data-testid="table-save-plan-recipe-btn" onClick={() => onSaveTableRecipe({
+        table_columns: Object.entries(plans).map(([index, plan]) => ({ index: Number(index), ...plan })),
+        input_format: delimiter === '\t' ? 'tsv' : 'csv',
+        drop_columns: Object.entries(plans).filter(([, plan]) => plan.action === 'drop').map(([index]) => headers[index]),
+        column_operators: Object.fromEntries(Object.entries(plans).filter(([, plan]) => plan.action === 'mask')
+          .map(([index, plan]) => [headers[index], plan.operator || defaultOperator])),
+      })}>처리 계획 저장</button>
+    </div>
+    {columnEditor !== null && <div className="sg-column-options" role="region" aria-label="열 속성">
+      <strong>{columnEditor + 1}열 · {headers[columnEditor]}</strong>
+      <label>처리 <select aria-label="열 처리" value={plans[columnEditor]?.action || 'auto'} onChange={event => setPlan(columnEditor, { action: event.target.value })}>
+        <option value="auto">자동 탐지</option><option value="keep">유지 · 정책 검사</option>
+        <option value="mask">전체 마스킹</option><option value="drop">출력에서 삭제</option>
+      </select></label>
+      <label>변환 <select aria-label="열 변환" value={plans[columnEditor]?.operator || ''} onChange={event => setPlan(columnEditor, { operator: event.target.value || null })}>
+        <option value="">기본 따름</option>{ALL_OPERATORS.filter(item => item.id !== 'column_drop').map(item =>
+          <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select></label>
+      <label>출력 열 이름 <input value={plans[columnEditor]?.header ?? ''} onChange={event => setPlan(columnEditor, { header: event.target.value || null })} /></label>
+      <label>열 너비 <input type="range" min="90" max="330" value={widths[columnEditor] || DEFAULT_WIDTH}
+        onChange={event => setWidths(previous => ({ ...previous, [columnEditor]: Number(event.target.value) }))} /></label>
+      <button className="tb-btn" disabled={columns < 2} onClick={() => commit(parsed.rows.map(row => row.filter((_, col) => col !== columnEditor)), true)}>원본 열 삭제</button>
+      <button className="tb-btn" onClick={() => setColumnEditor(null)}>닫기</button>
+    </div>}
+  </div>;
 }

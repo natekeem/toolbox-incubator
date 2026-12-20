@@ -329,11 +329,12 @@ def apply_tabular_masking_plan(
     default_operator: str = "category_label",
     sensitivity: int = 65,
     neutralize_formulas: bool = True,
+    column_plans: Sequence[Dict[str, Any]] = (),
 ) -> Dict[str, Any]:
     """Apply column drop, full-column masking, cell-specific masking, and inline PII detection while preserving RFC 4180 CSV/TSV."""
     first_line = raw_text.splitlines()[0] if raw_text else ""
     delim = delimiter or ("\t" if first_line.count("\t") > first_line.count(",") else ",")
-    line_terminator = "\r\n" if "\r\n" in raw_text else "\n"
+    line_terminator = "\r\n"
 
     reader = csv.reader(io.StringIO(raw_text), delimiter=delim, strict=True)
     try:
@@ -350,16 +351,27 @@ def apply_tabular_masking_plan(
         if "row" in item and "col" in item
     }
 
-    keep_indices = [idx for idx, h in enumerate(headers) if h.strip().lower() not in drop_set]
+    indexed = {plan["index"]: plan for plan in column_plans}
+    if len(indexed) != len(column_plans) or any(not 0 <= index < len(headers) for index in indexed):
+        raise ValueError("Invalid column references")
+    keep_indices = [
+        idx for idx, h in enumerate(headers)
+        if h.strip().lower() not in drop_set and indexed.get(idx, {}).get("action") != "drop"
+    ]
+    if not keep_indices:
+        raise ValueError("At least one output column is required")
+    pseudo_session = EphemeralPseudonymSession(set())
     out_headers: List[str] = []
     for i in keep_indices:
-        h_val = headers[i]
+        alias = indexed.get(i, {}).get("header")
+        h_val = headers[i] if alias is None else alias
         # Mask sensitive values embedded inside column header itself if present
         h_masked, _ = _mask_scalar_text_sync(
             h_val,
             policy_v2,
             OperatorSettings.from_legacy_mask_style(operator=default_operator),
             sensitivity,
+            pseudo_session,
         )
         if neutralize_formulas:
             h_masked, _ = sanitize_spreadsheet_formula(h_masked)
@@ -369,7 +381,8 @@ def apply_tabular_masking_plan(
     writer = csv.writer(buf, delimiter=delim, lineterminator=line_terminator)
     writer.writerow(out_headers)
 
-    pseudo_session = EphemeralPseudonymSession(set())
+    preview_rows = []
+    preview_changes = []
     rows_processed = 0
     masked_cells = 0
     formula_sanitized = 0
@@ -379,19 +392,23 @@ def apply_tabular_masking_plan(
         if len(row) != len(headers):
             raise ValueError("CSV row width differs from the header")
         out_row: List[str] = []
+        changed = []
 
         for c_idx in keep_indices:
             h_name = headers[c_idx].strip()
             h_key = h_name.lower()
             cell_val = row[c_idx]
-            col_op: OperatorName = col_op_map.get(h_key, default_operator)  # type: ignore[assignment]
+            plan = indexed.get(c_idx, {})
+            col_op: OperatorName = plan.get("operator") or col_op_map.get(h_key, default_operator)
             op_cfg = OperatorSettings.from_legacy_mask_style(operator=col_op)
 
             if not cell_val.strip():
                 out_row.append(cell_val)
+                changed.append(False)
                 continue
 
-            if h_key in full_mask_set or (r_idx, c_idx) in cell_set or col_op_map.get(h_key) not in (None, "", "keep", "auto_detect"):
+            if (plan.get("action") == "mask" or h_key in full_mask_set or (r_idx, c_idx) in cell_set
+                    or col_op_map.get(h_key) not in (None, "", "keep", "auto_detect")):
                 if col_op == "column_drop":
                     new_val = ""
                 else:
@@ -413,8 +430,12 @@ def apply_tabular_masking_plan(
                 if was_san:
                     formula_sanitized += 1
             out_row.append(new_val)
+            changed.append(new_val != cell_val)
 
         writer.writerow(out_row)
+        if len(preview_rows) < 100:
+            preview_rows.append(out_row)
+            preview_changes.append(changed)
 
     masked_csv = buf.getvalue()
     ver = verify_masked_output(
@@ -428,6 +449,9 @@ def apply_tabular_masking_plan(
         "masked_text": masked_csv,
         "delimiter": delim,
         "headers": out_headers,
+        "source_columns": keep_indices,
+        "preview_rows": preview_rows,
+        "preview_changes": preview_changes,
         "rows_processed": rows_processed,
         "masked_cell_count": masked_cells,
         "formula_sanitized_count": formula_sanitized,
