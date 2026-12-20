@@ -48,8 +48,45 @@
   .sm-shell .tm-sidebar { max-height: 240px; }
 }
 
-.tm-builtin-detail header :is(h2, p), .tm-builtin-detail > h3 { margin: 0; }
-.tm-builtin-detail header { display: grid; gap: 8px; }
 .sm-rule-list summary { cursor: pointer; }
 .sm-rule-list summary span { margin-inline-start: 8px; color: var(--text-secondary); font-size: 12px; }
 .sm-shell .tm-toast { right: auto; left: 50%; transform: translateX(-50%); pointer-events: none; }
+
+.sm-shell .tm-topbar { min-height: 56px; box-sizing: border-box; }
+.im-tool > .tm-workspace { flex: 1; }
+.tm-policy-form > header p { margin: 5px 0 0; }
+.tm-policy-fields {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--card-background);
+}
+.tm-policy-field {
+  display: grid;
+  grid-template-columns: minmax(132px, 20%) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 18px;
+  padding: 14px 16px;
+}
+.tm-policy-field + .tm-policy-field { border-top: 1px solid var(--border-color); }
+.tm-policy-field > h3 { margin: 2px 0 0; font-size: 13px; }
+.tm-policy-field > div { min-width: 0; display: grid; gap: 8px; }
+.tm-policy-field :is(p, dl, ul) { margin: 0; }
+.tm-policy-field :is(input:not([type="checkbox"]), select) { max-width: min(100%, 560px); }
+.tm-policy-field summary { cursor: pointer; }
+.tm-detector-groups { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 8px; }
+.tm-detector-groups details { padding: 8px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.tm-detector-groups ul { margin-block: 6px; padding-left: 19px; }
+.sm-rule-properties { display: grid; grid-template-columns: minmax(56px, 88px) minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; }
+.sm-rule-properties dt { color: var(--text-secondary); }
+.sm-rule-properties dd { margin: 0; overflow-wrap: anywhere; }
+.tm-policy-advanced[open] { display: grid; gap: 8px; }
+.tm-policy-template-list { min-height: 0; overflow: auto; }
+.tb-modal.tm-rule-builder-modal {
+  box-sizing: border-box;
+  width: min(1240px, 100%);
+  max-height: calc(100dvh - 36px);
+}
+.tb-modal.tm-rule-builder-modal .tm-rb-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+@media (max-width: 760px) {
+  .tb-modal.tm-rule-builder-modal .tm-rb-grid, .tm-policy-field { grid-template-columns: minmax(0, 1fr); }
+}

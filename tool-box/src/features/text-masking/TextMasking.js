@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import PolicyManagerView from '../masking-policy/PolicyManagerView';
+import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import RuleBuilderModal from '../masking-policy/RuleBuilderModal';
 import LearningManagerView from './LearningManagerView';
@@ -608,6 +609,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
       });
       await loadMetadata();
       setSelectedRecipeId(created.id);
+      setRecipeDetailId(created.id);
       setRecipeModalOpen(false);
       showToast(`'${created.title}'을 저장했습니다.`);
     } catch (err) {
@@ -859,22 +861,23 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         <div className="tm-workspace-slot" hidden={activeTab !== "workspace"}>
           <div className={`tm-workspace ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
             {/* Left Collapsible Sidebar */}
-            <aside className="tm-sidebar" aria-label="정책 및 실행 설정">
-              <div className="tm-sidebar-top">
-                {!sidebarCollapsed && <strong>정책 · 탐지 설정</strong>}
+            <MaskingSidebar toggleTestId="toggle-sidebar-btn" collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(value => !value)} footer={<>
+
+                {!sidebarCollapsed && detections.some(hit => hit.source === 'manual') && <label className="tm-inline-check">
+                  <input type="checkbox" checked={keepManualSpans} onChange={event => setKeepManualSpans(event.target.checked)} />
+                  재탐지 시 직접 추가한 범위 유지
+                </label>}
                 <button
                   type="button"
-                  className="tb-btn tm-collapse-btn"
-                  data-testid="toggle-sidebar-btn"
-                  title={sidebarCollapsed ? '설정 패널 펼치기' : '설정 패널 접기'}
-                  onClick={() => setSidebarCollapsed((c) => !c)}
+                  className="tb-btn tb-btn-primary tm-run-cta"
+                  data-testid="run-text-masking-btn"
+                  disabled={busy || !inputText.trim()}
+                  onClick={executeMasking}
+                  hidden={centerViewMode === 'table'}
                 >
-                  {sidebarCollapsed ? '▶' : '◀'}
+                  {sidebarCollapsed ? '🛡️' : busy ? '마스킹 분석 중…' : '🛡️ 마스킹 실행'}
                 </button>
-              </div>
-
-              {!sidebarCollapsed && (
-                <div className="tm-sidebar-scroll">
+            </>}>
                   {/* Policy Search */}
                   <input
                     className="tm-search-input"
@@ -1135,26 +1138,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   </div>
 
 
-                </div>
-              )}
-
-              <div className="tm-sidebar-footer">
-                {!sidebarCollapsed && detections.some(hit => hit.source === 'manual') && <label className="tm-inline-check">
-                  <input type="checkbox" checked={keepManualSpans} onChange={event => setKeepManualSpans(event.target.checked)} />
-                  재탐지 시 직접 추가한 범위 유지
-                </label>}
-                <button
-                  type="button"
-                  className="tb-btn tb-btn-primary tm-run-cta"
-                  data-testid="run-text-masking-btn"
-                  disabled={busy || !inputText.trim()}
-                  onClick={executeMasking}
-                  hidden={centerViewMode === 'table'}
-                >
-                  {sidebarCollapsed ? '🛡️' : busy ? '마스킹 분석 중…' : '🛡️ 마스킹 실행'}
-                </button>
-              </div>
-            </aside>
+            </MaskingSidebar>
 
             {/* Center + Right Split Workspace */}
             <div className="tm-workarea">
@@ -1781,16 +1765,25 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
         {activeTab === 'recipes' && (
           <div className="tm-manager-layout" data-testid="masking-template-manager">
-            <aside className="tm-manager-sidebar">
-              {['policy_collection', 'work_template'].map(kind => <div key={kind} className="tm-list-group">
-                <h3>{kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}</h3>
-                {recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind).map(recipe =>
-                  <button type="button" className="tm-link-btn tm-policy-card" key={recipe.id}
+            <aside className="tm-manager-sidebar tm-policy-template-list">
+              {['policy_collection', 'work_template'].map(kind => {
+                const entries = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind);
+                return <div key={kind} className="tm-list-group">
+                  <h3 className="tm-group-caption">{kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}</h3>
+                  {entries.length === 0 && <span className="tm-muted-sm">저장한 항목 없음</span>}
+                  {entries.map(recipe => <button type="button" className="tm-policy-entry" key={recipe.id}
+                    aria-current={recipe.id === (recipes.find(item => item.id === recipeDetailId) || recipes[0])?.id ? 'true' : undefined}
                     onClick={() => setRecipeDetailId(recipe.id)}>{recipe.title}</button>)}
-              </div>)}
+                </div>;
+              })}
             </aside>
             <section className="tm-manager-main">
-              {recipes.filter(recipe => recipe.id === recipeDetailId).map(recipe => {
+              {!recipes.length && <article>
+                <h2>저장된 정책 모음·작업 템플릿 없음</h2>
+                <p>정책 모음은 선택한 정책을 저장합니다. 작업 템플릿에는 변환 방식과 출력 형식도 저장할 수 있습니다.</p>
+                <p>텍스트 화면에서 정책을 선택한 뒤 상단의 템플릿 저장을 누르세요.</p>
+              </article>}
+              {recipes.filter(recipe => recipe.id === (recipes.find(item => item.id === recipeDetailId) || recipes[0])?.id).map(recipe => {
                 const ids = recipe.verify_conditions?.policy_ids || (recipe.policy_id ? [recipe.policy_id] : []);
                 const policies = savedPolicies.filter(policy => ids.includes(policy.id));
                 const presets = catalog.presets.filter(item => recipe.preset_ids?.includes(item.id));
@@ -1805,9 +1798,17 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     <ul>{rules.map((rule, index) => <li key={rule.id + index}>{rule.title || rule.id} · {rule.type}</li>)}</ul>
                   </details>
                   {recipe.verify_conditions?.kind !== 'policy_collection' && <>
-                    <p>{recipe.input_format} → {recipe.output_format} · {recipe.default_operator}</p>
-                    <ul>{(recipe.verify_conditions?.table_columns || []).map(column =>
-                      <li key={column.index}>{column.index + 1}열 · {column.action || 'auto'} {column.operator} {column.header}</li>)}</ul>
+                    <p>입력 {recipe.input_format === 'auto' ? '자동 인식' : recipe.input_format.toUpperCase()}
+                      {' → '}출력 {recipe.output_format === 'same' ? '입력과 동일' : recipe.output_format.toUpperCase()}</p>
+                    <p>기본 변환 {ALL_OPERATORS.find(operator => operator.id === recipe.default_operator)?.label || recipe.default_operator}</p>
+                    {(recipe.verify_conditions?.table_columns || []).length > 0 && <>
+                      <h3>열별 처리</h3>
+                      <ul>{recipe.verify_conditions.table_columns.map(column => <li key={column.index}>
+                        {column.index + 1}열 · {({ auto: '자동 탐지', keep: '유지 · 정책 검사', mask: '전체 마스킹', drop: '출력에서 제외' })[column.action || 'auto']}
+                        {column.operator && ' · ' + (ALL_OPERATORS.find(operator => operator.id === column.operator)?.label || column.operator)}
+                        {column.header && ' · 출력 이름 ' + column.header}
+                      </li>)}</ul>
+                    </>}
                   </>}
                   <button type="button" className="tb-btn tb-btn-primary" onClick={() => handleSelectRecipe(recipe.id)}>현재 작업에 적용</button>
                 </article>;

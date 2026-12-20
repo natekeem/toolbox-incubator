@@ -389,6 +389,7 @@ def main() -> int:
                 diff_box.wait_for(state="visible")
                 assert "추가된 규칙 1개" in diff_box.inner_text()
 
+                page.get_by_text("고급 도구", exact=True).click()
                 page.get_by_test_id("pm-preview-composition-btn").click()
                 prev_panel = page.get_by_test_id("pm-resolved-preview")
                 prev_panel.wait_for(state="visible")

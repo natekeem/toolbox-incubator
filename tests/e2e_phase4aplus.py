@@ -153,7 +153,17 @@ def main():
         region.hover()
         expect(tooltip).to_have_count(0, timeout=1200)
         page.get_by_test_id("tab-policies").click()
+        readonly_policy = page.get_by_role("region", name="기본 제공 정책 상세")
+        expect(readonly_policy).to_contain_text("6개 탐지 분야")
+        field_order = readonly_policy.locator(".tm-policy-field h3").all_text_contents()
         page.get_by_test_id("pm-new-policy-btn").click()
+        editable_policy = page.get_by_role("region", name="정책 설정")
+        assert editable_policy.locator(".tm-policy-field h3").all_text_contents()[:len(field_order)] == field_order
+        page.get_by_test_id("pm-open-rule-builder-btn").click()
+        rule_modal = page.get_by_test_id("rule-builder-modal")
+        expect(rule_modal).to_be_visible()
+        assert rule_modal.bounding_box()["width"] >= 1150
+        rule_modal.get_by_role("button", name="닫기", exact=True).click()
         page.get_by_test_id("pm-title-input").fill(policy_title)
         with page.expect_response(lambda response: response.url.endswith("/api/masking-policies") and
                                   response.request.method == "POST") as created:

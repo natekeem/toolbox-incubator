@@ -71,7 +71,11 @@ def main():
         original.evaluate("(element) => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); }")
         page.screenshot(path=str(out / "text.png"))
 
+        text_sidebar = page.get_by_role("complementary", name="정책 및 실행 설정").bounding_box()
         page.get_by_test_id("tab-image").click()
+        image_sidebar = page.get_by_role("complementary", name="정책 및 실행 설정").bounding_box()
+        for axis in ("x", "y", "width", "height"):
+            assert abs(text_sidebar[axis] - image_sidebar[axis]) < 2, (axis, text_sidebar, image_sidebar)
         editor = page.get_by_label("이미지 편집기")
         expect(editor.get_by_text("이미지 없음")).to_be_visible()
         expect(editor.get_by_text("결과 없음")).to_be_visible()

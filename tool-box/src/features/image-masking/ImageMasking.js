@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
+import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
@@ -143,10 +144,10 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
   }
 
   return <ToolLayout superWide toolId="image-masking">
-    <section className="im-tool">
-      <header className="im-top">
+    <section className="im-tool tm-shell">
+      <header className="tm-topbar">
         <strong>이미지 작업</strong>
-        <button onClick={() => dialog.current.showModal()}>가이드</button>
+        <div className="tm-topbar-right"><button className="tb-btn" onClick={() => dialog.current.showModal()}>가이드</button></div>
       </header>
       <dialog ref={dialog} className="im-guide">
         <h2>이미지 마스킹 가이드</h2>
@@ -157,19 +158,16 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
         <p>V 선택 · R 사각형 · E 타원 · P 다각형 · Space+드래그 이동 · Ctrl+휠 또는 +/- 확대 · 0 맞춤 · 1 실제 크기 · 방향키 1px · Shift+방향키 10px · Delete 삭제 · Esc 선택 해제</p>
         <form method="dialog"><button className="im-primary">닫기</button></form>
       </dialog>
-      <div className={'im-body' + (panel ? ' im-show-policy' : '')}>
-        <aside className="im-policy" aria-label="정책 및 실행 설정">
-          <div className="tm-sidebar-top">
-            {panel && <strong>정책 · 탐지 설정</strong>}
-            <button type="button" className="tb-btn tm-collapse-btn" aria-label={panel ? '정책 접기' : '정책 펼치기'}
-              aria-expanded={panel} onClick={() => setPanel(v => !v)}>{panel ? '◀' : '▶'}</button>
-          </div>
-          {panel && <>
+      <div className={'tm-workspace im-body' + (panel ? '' : ' sidebar-collapsed')}>
+        <MaskingSidebar className="im-policy" collapsed={!panel} onToggle={() => setPanel(value => !value)} footer={
+            <button className="tb-btn tb-btn-primary tm-run-cta" disabled={batch.busy || batch.adding || !items.length ||
+              policyIds.some(id => !policies.some(option => option.id === id))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{panel ? (ready || !items.length ? '자동 마스킹' : '전체 재탐지') : '▶'}</button>
+        }>
+            <input className="tm-search-input" type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
             {recipes.length > 0 && <label className="im-field">작업 템플릿 <select value="" onChange={e => applyRecipe(e.target.value)}>
               <option value="">불러오기</option>
               {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
             </select></label>}
-            <input type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
             <div className="im-toolbar">
               <button onClick={() => selectGroup([...new Set([...policyIds, ...selectable(options)])])}>전체 선택</button>
               <button onClick={() => selectGroup([])}>전체 해제</button>
@@ -211,10 +209,7 @@ function ImageEditor({ policies, onRefreshPolicies, active }) {
             <label className="im-check"><input type="checkbox" checked={settings.codes} onChange={e => updateSettings({ codes: e.target.checked })}/>QR·바코드 위치 탐지</label>
             {items.some(file => file.result) && <label className="im-check"><input type="checkbox" checked={keepManual} onChange={event => setKeepManual(event.target.checked)}/>재탐지 시 직접 추가한 영역 유지</label>}
             </details>
-            <button className="im-primary" disabled={batch.busy || batch.adding || !items.length ||
-              policyIds.some(id => !policies.some(option => option.id === id))} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready || !items.length ? '자동 마스킹' : '전체 재탐지'}</button>
-          </>}
-        </aside>
+        </MaskingSidebar>
         <div className="im-main">
           <div className={'im-uploads' + (items.length ? '' : ' empty')} onDragOver={e => e.preventDefault()} onDrop={e => {
             e.preventDefault(); batch.add(Array.from(e.dataTransfer.files));

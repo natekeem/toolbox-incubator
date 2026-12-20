@@ -1,29 +1,38 @@
 import React, { useRef } from 'react';
 import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
 
-export function PolicyRuleList({ policy, rules, catalog }) {
+export function PolicyRuleList({ policy, rules, catalog, onRemove }) {
   const direct = rules || policy.rules_v2 || policy.value?.rules || [];
   const inherited = (policy.preset_ids || []).flatMap(id =>
-    catalog?.presets?.find(preset => preset.id === id)?.rules_v2 || []);
+    (catalog?.presets?.find(preset => preset.id === id)?.rules_v2 || []).map(rule => ({ ...rule, inherited: true })));
   const entries = [...new Map([...inherited, ...direct].map(rule => [rule.id || rule.rule_id, rule])).values()];
-  return <>
-      {entries.length > 0 && <p>탐지 방식 {Array.from(new Set(entries.map(rule => rule.type))).join(', ')}{entries.some(rule => rule.type === 'semantic') && ' · 의미 분류에 문자 AI 모델 필요'}</p>}
-      <ul className="sm-rule-list">{entries.map(rule => <li key={rule.id || rule.rule_id}>
-        <details><summary>
+  if (!entries.length) return null;
+
+  return <ul className="sm-rule-list">{entries.map(rule => {
+    const id = rule.id || rule.rule_id;
+    return <li key={id} data-testid={direct.some(item => item.id === id) ? 'pm-rule-item-' + id : undefined}>
+      <details>
+        <summary>
           <strong>{CATEGORY_KO_NAMES[rule.category] || rule.category || rule.title}</strong>
-          {rule.type && <span>{rule.type}</span>}{rule.mandatory && <span>필수</span>}
+          {rule.type && <span>{rule.type}</span>}
+          {rule.mandatory && <span>필수</span>}
+          {rule.inherited && <span>연결된 정책</span>}
         </summary>
-          <p className="tm-muted-sm">{rule.title || rule.id || rule.rule_id}</p>
-          {rule.description && <p>{rule.description}</p>}
-          {rule.pattern && <code>{rule.pattern}</code>}
-          {rule.instruction && <p>{rule.instruction}</p>}
-          {!!rule.values?.length && <p>{rule.values.join(', ')}</p>}
-          {!!rule.positive_examples?.length && <p>합성 양성 예 {rule.positive_examples.join(', ')}</p>}
-          {!!rule.negative_examples?.length && <p>합성 제외 예 {rule.negative_examples.join(', ')}</p>}
-        </details>
-      </li>)}</ul>
-      <p>합성 마스킹 표시 예 · 탐지된 값 → [MASKED]</p>
-  </>;
+        <dl className="sm-rule-properties">
+          <dt>규칙</dt><dd>{rule.title || id}</dd>
+          {rule.description && <><dt>설명</dt><dd>{rule.description}</dd></>}
+          {rule.pattern && <><dt>패턴</dt><dd><code>{rule.pattern}</code></dd></>}
+          {(rule.instruction || rule.values?.length > 0) && <><dt>조건</dt>
+            <dd>{rule.instruction || rule.values.join(', ')}</dd></>}
+          {rule.positive_examples?.length > 0 && <><dt>탐지 예시</dt><dd>{rule.positive_examples.join(', ')}</dd></>}
+          {rule.negative_examples?.length > 0 && <><dt>제외 예시</dt><dd>{rule.negative_examples.join(', ')}</dd></>}
+          {onRemove && !rule.inherited && <><dt>편집</dt><dd>
+            <button type="button" className="tb-btn" onClick={() => onRemove(id)}>제거</button>
+          </dd></>}
+        </dl>
+      </details>
+    </li>;
+  })}</ul>;
 }
 
 export default function PolicyDetails({ policy, rules, catalog, mandatory }) {
