@@ -93,7 +93,9 @@ def main():
         editor = page.get_by_label("이미지 편집기")
         expect(editor).to_be_visible()
         processed_views = [viewport.bounding_box() for viewport in editor.locator(".im-viewport").all()]
-        assert [(v["width"], v["height"]) for v in processed_views] == [(v["width"], v["height"]) for v in empty_views]
+        assert [(v["width"], v["height"]) for v in processed_views] == [(v["width"], v["height"]) for v in empty_views], (
+            empty_views, processed_views, editor.get_by_role("status").all_text_contents(),
+        )
         page.get_by_role("button", name="실제 크기").click()
         stage = editor.locator(".im-viewport").last
         stage.hover()
@@ -158,7 +160,7 @@ def main():
             if test_id:
                 expect(page.get_by_test_id(test_id)).to_be_visible()
             else:
-                expect(page.get_by_label("이미지 업로드")).to_be_visible()
+                expect(page.get_by_role("button", name="파일 열기", exact=True)).to_be_visible()
         browser.close()
     print(json.dumps({"workspace_and_operator_preview": "passed", "image_draft_preservation": "passed",
                       "account_isolation_and_legacy_urls": "passed"}))

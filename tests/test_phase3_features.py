@@ -250,13 +250,23 @@ def test_learning_flow_approve_rollback_privacy(client):
     assert client.post(f"/api/masking-policies/learning/candidates/{cand['id']}/review",
                        json={"action": "approve"}).status_code == 403
     login(client, "user1")
+    assert client.get("/api/masking-policies/learning/dashboard?admin_view=true").status_code == 403
+    assert client.post(f"/api/masking-policies/learning/candidates/{cand['id']}/review",
+                       json={"action": "approve"}).status_code == 403
+    login(client, "admin")
+    assert client.get("/api/masking-policies/learning/dashboard?admin_view=true").status_code == 200
     ap = client.post(f"/api/masking-policies/learning/candidates/{cand['id']}/review", json={"action": "approve"})
     assert ap.status_code == 200 and ap.json()["data"]["status"] == "approved"
     pid = ap.json()["data"]["target_policy_id"]
+    assert client.get(f"/api/masking-policies/{pid}").status_code == 403
+    login(client, "user1")
     m = client.post("/api/text-masking/mask", json={"text": "LOT-GAA3-5555 done", "detection_mode": "fast"}).json()["data"]
     assert "GAA3-5555" not in m["masked_text"]
+    assert client.post(f"/api/masking-policies/learning/candidates/{cand['id']}/rollback").status_code == 403
+    login(client, "admin")
     rb = client.post(f"/api/masking-policies/learning/candidates/{cand['id']}/rollback")
     assert rb.json()["data"]["status"] == "rolled_back"
+    login(client, "user1")
     pol = client.get(f"/api/masking-policies/{pid}").json()["data"]
     assert all(r["id"] != cand["rule_v2"]["id"] for r in pol["rules_v2"])
 

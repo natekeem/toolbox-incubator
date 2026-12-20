@@ -608,7 +608,9 @@ def _prepare_policy_storage_payloads(
     return compiled_v1_obj, [r.to_v2_dict() for r in v2_specs]
 
 
-def create_user_policy(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[str, Any]:
+def create_user_policy(
+    raw_body: Dict[str, Any], user: Dict[str, str], *, version_editor: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
     ensure_masking_policy_schema()
     _reject_forbidden_content_keys(raw_body)
 
@@ -671,7 +673,7 @@ def create_user_policy(raw_body: Dict[str, Any], user: Dict[str, str]) -> Dict[s
         policy_id=policy_id,
         version=1,
         owner_id=user["id"],
-        editor=user,
+        editor=version_editor or user,
         scope=scope,
         title=title,
         description=description,
@@ -691,6 +693,7 @@ def update_user_policy(
     user: Dict[str, str],
     *,
     expected_version: Optional[int] = None,
+    version_editor: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     ensure_masking_policy_schema()
     _reject_forbidden_content_keys(raw_body)
@@ -784,7 +787,7 @@ def update_user_policy(
             policy_id=policy_id,
             version=next_version,
             owner_id=row["owner_id"],
-            editor=user,
+            editor=version_editor or user,
             scope=next_scope,
             title=title,
             description=description,
@@ -877,6 +880,8 @@ def restore_policy_version(
     user: Dict[str, str],
     *,
     change_note: str = "",
+    version_editor: Optional[Dict[str, str]] = None,
+    expected_version: Optional[int] = None,
 ) -> Dict[str, Any]:
     versions = {v["version"]: v for v in list_policy_versions(policy_id, user)}
     if target_version not in versions:
@@ -893,6 +898,8 @@ def restore_policy_version(
             "change_note": change_note or f"이전 버전 v{target_version} 복원",
         },
         user,
+        version_editor=version_editor,
+        expected_version=expected_version,
     )
 
 

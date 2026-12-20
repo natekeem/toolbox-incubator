@@ -7,8 +7,8 @@ import './SecurityMasking.css';
 
 const toolName = '마스킹 테이프';
 const tabs = [
-  ['workspace', '텍스트'], ['image', '이미지'],
-  ['policies', '정책 관리'], ['learning', '학습 및 개선'], ['recipes', '정책 모음 · 작업 템플릿'],
+  ['workspace', '텍스트 마스킹'], ['image', '이미지 마스킹'],
+  ['policies', '정책 관리'], ['learning', '학습 및 개선'], ['recipes', '정책 갤러리'],
 ];
 
 export const maskingIds = ['text-masking', 'image-masking'];
@@ -32,7 +32,9 @@ export default function SecurityMasking() {
   const textEnabled = enabled('text-masking');
   const imageEnabled = enabled('image-masking');
   const baseTab = location.pathname.endsWith('/image-masking') || (!textEnabled && imageEnabled) ? 'image' : 'workspace';
-  const tab = tabs.some(([id]) => id === requested) ? requested : baseTab;
+  const adminPage = requested === 'learning-admin';
+  const isAdmin = user.role === 'admin';
+  const tab = tabs.some(([id]) => id === requested) || adminPage ? requested : baseTab;
   const select = id => navigate('/tools/security-masking?tab=' + id);
 
   return <div key={user.id} className="sm-shell">
@@ -40,11 +42,12 @@ export default function SecurityMasking() {
       <h1>{toolName}</h1>
       <nav aria-label={toolName}>
         {tabs.map(([id, name]) => <Link key={id} data-testid={'tab-' + id}
-          aria-current={id === tab ? 'page' : undefined} to={'/tools/security-masking?tab=' + id}>{name}</Link>)}
+          aria-current={id === tab || (id === 'learning' && adminPage) ? 'page' : undefined} to={'/tools/security-masking?tab=' + id}>{name}</Link>)}
       </nav>
     </header>
     <div className="sm-tab-content" hidden={tab === 'image' || (tab === 'workspace' && !textEnabled)}>
-      <TextMasking activeTab={tab} setActiveTab={select} />
+      {adminPage && !isAdmin ? <p role="alert" className="sm-unavailable">관리자만 접근할 수 있습니다.</p>
+        : <TextMasking activeTab={tab} setActiveTab={select} />}
     </div>
     {imageEnabled && <div className="sm-tab-content" hidden={tab !== 'image'}><ImageMasking active={tab === 'image'} /></div>}
     {((tab === 'image' && !imageEnabled) || (tab === 'workspace' && !textEnabled)) &&

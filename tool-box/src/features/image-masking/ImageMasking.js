@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
+import { WorkspaceGuide } from '../masking-policy/WorkspaceControls';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import ToolLayout from '../../components/common/ToolLayout';
@@ -29,6 +30,25 @@ function save(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const imageSamples = {
+  contact: { label: '합성 연락처 카드', lines: ['SAMPLE CONTACT', 'demo@example.test', '010-1234-5678'] },
+  shipping: { label: '합성 출하 라벨', lines: ['SAMPLE SHIPMENT', 'DEMO-PRJ-0108', 'BOX-DEMO-027'] },
+};
+
+function sampleImage(sample) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 900;
+  canvas.height = 370;
+  const context = canvas.getContext('2d');
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = '#1b2839';
+  context.font = '38px Arial';
+  sample.lines.forEach((line, index) => context.fillText(line, 65, 82 + index * 92));
+  return new Promise(resolve => canvas.toBlob(blob => resolve(blob
+    ? new File([blob], sample.label + '.png', { type: 'image/png' }) : null), 'image/png'));
+}
+
 function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolicies, active }) {
   const { trackToolRun } = useToolEvent('image-masking');
   const [policyIds, setPolicyIds] = useState(['policy.default']);
@@ -36,6 +56,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(true);
   const [keepManual, setKeepManual] = useState(true);
+  const [clipboardStatus, setClipboardStatus] = useState('');
   const [exporting, setExporting] = useState(false);
   const [recipes, setRecipes] = useState([]);
   const [catalog, setCatalog] = useState(null);
@@ -143,22 +164,61 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
     finally { setExporting(false); }
   }
 
+  async function copyResult() {
+    const selected = item;
+    if (!selected || selected.configKey !== batch.configKey || !canExport(selected)) return;
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      batch.setError('이 브라우저는 이미지 복사를 지원하지 않습니다. PNG 다운로드를 이용해 주세요.');
+      return;
+    }
+    setExporting(true);
+    setClipboardStatus('');
+    let image;
+    try {
+      image = exportPng(selected).then(blob => {
+        if (!snapshots.current.includes(selected)) throw new Error('이미지가 바뀌었습니다. 다시 검토해 주세요.');
+        return blob;
+      });
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+      batch.setError('');
+      setClipboardStatus('검토한 이미지를 복사했습니다.');
+    } catch (error) {
+      await image?.catch(() => {});
+      batch.setError(error.message || '이미지를 복사하지 못했습니다.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return <ToolLayout superWide toolId="image-masking">
     <section className="im-tool tm-shell">
-      <header className="tm-topbar">
-        <strong>이미지 작업</strong>
-        <div className="tm-topbar-right"><button className="tb-btn" onClick={() => dialog.current.showModal()}>가이드</button></div>
+      <header className="tm-topbar sm-control-card">
+        <div className="sm-control-actions">
+          <select className="tb-btn" aria-label="샘플 불러오기" value="" disabled={batch.busy || batch.adding}
+            onChange={async event => {
+              const sample = imageSamples[event.target.value];
+              if (!sample) return;
+              const file = await sampleImage(sample);
+              if (file) batch.add([file]);
+            }}>
+            <option value="">샘플 불러오기</option>
+            {Object.entries(imageSamples).map(([id, sample]) => <option key={id} value={id}>{sample.label}</option>)}
+          </select>
+          <input ref={input} type="file" multiple aria-label="이미지 업로드" accept={TYPES.join(',')} hidden
+            onChange={event => { batch.add(Array.from(event.target.files)); event.target.value = ''; }} />
+          <button className="tb-btn" disabled={batch.adding} onClick={() => input.current.click()}>파일 열기</button>
+          <button className="tb-btn" disabled={!items.length} onClick={() => { setClipboardStatus(''); batch.clear(); }}>전체 삭제</button>
+        </div>
+        <button className="tb-btn" onClick={() => dialog.current.showModal()}>가이드</button>
       </header>
-      <dialog ref={dialog} className="im-guide">
-        <h2>이미지 마스킹 가이드</h2>
+      <WorkspaceGuide dialogRef={dialog} title="이미지 마스킹 가이드">
         <p>정책을 선택하고 이미지를 추가한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
         <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
         <p>탐지와 편집을 검토한 이미지는 파일명과 메타데이터를 제거한 PNG로 저장됩니다.</p>
         <p>탐지 점수는 검토 순서를 정하는 데 쓰입니다. 필수 영역은 민감도 설정과 관계없이 적용됩니다.</p>
         <p>V 선택 · R 사각형 · E 타원 · P 다각형 · Space+드래그 이동 · Ctrl+휠 또는 +/- 확대 · 0 맞춤 · 1 실제 크기 · 방향키 1px · Shift+방향키 10px · Delete 삭제 · Esc 선택 해제</p>
-        <form method="dialog"><button className="im-primary">닫기</button></form>
-      </dialog>
-      <div className={'tm-workspace im-body' + (panel ? '' : ' sidebar-collapsed')}>
+      </WorkspaceGuide>
+      <div className={'tm-workspace im-body sm-card-layout' + (panel ? '' : ' sidebar-collapsed')}>
         <MaskingSidebar className="im-policy" collapsed={!panel} onToggle={() => setPanel(value => !value)} footer={
             <button className="tb-btn tb-btn-primary tm-run-cta" disabled={batch.busy || batch.adding || !items.length ||
               policyIds.some(id => !policies.some(option => option.id === id))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{panel ? (ready || !items.length ? '자동 마스킹' : '전체 재탐지') : '▶'}</button>
@@ -219,19 +279,19 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
             </details>
             </section>
         </MaskingSidebar>
-        <div className="im-main">
-          <div className={'im-uploads' + (items.length ? '' : ' empty')} onDragOver={e => e.preventDefault()} onDrop={e => {
-            e.preventDefault(); batch.add(Array.from(e.dataTransfer.files));
-          }}>
-            <label className="im-drop">
-              <strong>{items.length ? '이미지 추가' : '이미지를 놓거나 파일 선택'}</strong>
-              <small>{items.length} / {caps.max_files}장 · 파일당 {Math.floor(caps.max_file_bytes/1048576)} MiB</small>
-              <input ref={input} type="file" multiple aria-label="이미지 업로드" accept={TYPES.join(',')} onChange={e => {
-                batch.add(Array.from(e.target.files)); input.current.value = '';
-              }}/>
-            </label>
+        <div className="im-main" onDragOver={event => {
+          if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+        }} onDrop={event => {
+          if (event.dataTransfer.files.length) {
+            event.preventDefault();
+            batch.add(Array.from(event.dataTransfer.files));
+          }
+        }}>
+          <div className="im-file-strip">
+          <div className="im-uploads" aria-label="업로드한 이미지">
+            {!items.length && <span className="tm-muted-sm">파일 없음</span>}
             {items.map(file => <div key={file.id} className={'im-file' + (file === item ? ' selected' : '')}>
-              <button className="im-file-pick" aria-pressed={file === item} onClick={() => batch.setActive(file.id)}>
+              <button className="im-file-pick" aria-pressed={file === item} onClick={() => { setClipboardStatus(''); batch.setActive(file.id); }}>
                 {file.url ? <img src={file.url} alt=""/> : <span className="im-file-placeholder" aria-hidden="true"/>}<span><strong title={file.file.name}>{file.file.name}</strong>
                   <small>{progress[file.status]}{file.result && ' · ' + file.regions.length + '개 영역'}</small></span>
               </button>
@@ -245,10 +305,10 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
             <label>처리 현황 <progress value={completed} max={items.length}/><span> {completed}/{items.length}</span></label>
             {batch.busy && <button onClick={batch.cancel}>처리 취소</button>}
             {failed.length > 1 && <button disabled={batch.busy} onClick={() => batch.run(failed.map(f => f.id))}>실패 이미지 재시도</button>}
-            <button onClick={batch.clear}>전체 초기화</button>
             <button disabled={batch.busy || !done.length} onClick={batch.resetResults}>탐지 초기화</button>
             <button className="im-primary" disabled={exporting || !items.every(file => file.configKey === batch.configKey && canExport(file))} onClick={() => download(true)}>전체 ZIP 다운로드</button>
           </div>}
+          </div>
           {(batch.error || item?.error) && <p role="alert" className="im-error">{batch.error || item.error}</p>}
           {item?.result && item.configKey !== batch.configKey && <p role="status">탐지 설정이 변경되었습니다. 재탐지한 뒤 저장할 수 있습니다.</p>}
           <MaskingWorkbench key={item?.id || 'empty'} view={item ? views.current.get(item.id) : emptyView.current}
@@ -260,7 +320,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
                 catalog?.presets?.find(preset => preset.id === id)?.rule_ids || []);
               return { ...option, rule_ids: [...inherited, ...(details?.rule_ids || []),
                 ...(details?.rules_v2 || []).map(rule => rule.id)] };
-            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)}/>
+            })} feedback={caps.feedback} busy={batch.busy || exporting} download={() => download(false)} copy={copyResult} clipboardStatus={clipboardStatus}/>
         </div>
       </div>
     </section>

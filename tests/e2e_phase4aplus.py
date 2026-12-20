@@ -37,6 +37,12 @@ def main():
         page.get_by_role("button", name="User 1", exact=False).click()
         page.goto(BASE + "/tools/security-masking")
         text = page.get_by_test_id("text-masking-input")
+        expect(text).to_have_value("")
+        divider = page.get_by_role("separator", name="원본과 결과 너비 조절")
+        initial_width = text.bounding_box()["width"]
+        divider.press("ArrowRight")
+        assert text.bounding_box()["width"] > initial_width
+        divider.dblclick()
         text.fill("Synthetic public summary and contact qa@example.test")
         page.get_by_test_id("run-text-masking-btn").click()
         result = page.get_by_test_id("highlight-preview-box")
@@ -65,6 +71,10 @@ def main():
         original = page.get_by_role("region", name="원본 표")
         masked = page.get_by_role("region", name="결과 표")
         expect(original.locator("tbody td")).to_have_count(16)
+        assert all(not field.input_value() for field in original.locator("input").all())
+        table_run = page.get_by_role("complementary", name="정책 및 실행 설정").get_by_test_id("table-apply-masking-btn")
+        expect(table_run).to_be_visible()
+        expect(table_run).to_be_disabled()
         expect(masked.locator("tbody td")).to_have_count(16)
         original.get_by_label("열 1 이름", exact=True).fill("contact")
         cell = original.get_by_label("1행 1열", exact=True)
@@ -152,6 +162,14 @@ def main():
         page.get_by_role("button", name="영역 설명").click()
         region.hover()
         expect(tooltip).to_have_count(0, timeout=1200)
+        image_copy = page.get_by_role("button", name="이미지 복사", exact=True)
+        expect(image_copy).to_be_disabled()
+        page.get_by_label("영역과 탐지 상태를 검토했습니다.").check()
+        with page.expect_response(lambda response: response.url.endswith("/api/image-masking/export")) as copied_image:
+            image_copy.click()
+        assert copied_image.value.ok
+        expect(page.get_by_text("검토한 이미지를 복사했습니다.", exact=True)).to_be_visible()
+        assert "image/png" in page.evaluate("async () => (await navigator.clipboard.read()).flatMap(item => item.types)")
         page.get_by_test_id("tab-policies").click()
         readonly_policy = page.get_by_role("region", name="기본 제공 정책 상세")
         expect(readonly_policy).to_contain_text("6개 탐지 분야")
@@ -231,7 +249,8 @@ def main():
         page.screenshot(path=str(out / "learning-user-1280.png"))
         page.get_by_label("SSO 테스트 계정 전환").select_option("admin")
         page.get_by_test_id("tab-learning").click()
-        expect(page.get_by_text("전사 개선 요청 검토", exact=False)).to_be_visible()
+        page.get_by_role("button", name="관리자 검토 페이지").click()
+        expect(page.get_by_role("heading", name="관리자 개선 요청 검토")).to_be_visible()
         organization_candidates = page.locator(".tm-candidate-item").filter(has_text="전사 제안")
         candidate = organization_candidates.filter(has=page.get_by_role("button", name="검토 시작")).first
         candidate.get_by_role("button", name="검토 시작").click()

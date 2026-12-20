@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import ToolLayout from '../../components/common/ToolLayout';
 import useToolEvent from '../../hooks/useToolEvent';
 import PolicyManagerView from '../masking-policy/PolicyManagerView';
+import { ComparisonDivider, WorkspaceGuide } from '../masking-policy/WorkspaceControls';
 import MaskingSidebar from '../masking-policy/MaskingSidebar';
 import PolicyDetails from '../masking-policy/PolicyDetails';
 import RuleBuilderModal from '../masking-policy/RuleBuilderModal';
@@ -47,7 +48,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const exportEpoch = useRef(0);
 
   // Top-level navigation tabs: 'workspace' | 'policies' | 'learning'
-  const [guideOpen, setGuideOpen] = useState(false);
+  const guideRef = useRef(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Catalog, capabilities, saved policies & recipes
@@ -98,7 +99,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [categoryOperators, setCategoryOperators] = useState({});
 
   // Center pane state (Original text / Table UX)
-  const [inputText, setInputText] = useState(SYNTHETIC_TEXT_SAMPLES[0].text);
+  const [inputText, setInputText] = useState('');
+  const [tableRunContainer, setTableRunContainer] = useState(null);
   const [centerViewMode, setCenterViewMode] = useState('text'); // 'text' | 'table'
   const structuredInput = useRef(false);
   const [tableDelimiter, setTableDelimiter] = useState(null);
@@ -125,7 +127,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [focusedDetId, setFocusedDetId] = useState('');
   const popoverRef = useRef(null);
   const [syncScroll, setSyncScroll] = useState(true);
-  const [wrapLines, setWrapLines] = useState(true);
+  const [wrapLines, setWrapLines] = useState(false);
 
   useEffect(() => { setFocusedDetId(''); }, [activeTab, inputText]);
   useEffect(() => {
@@ -136,11 +138,18 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     const popover = popoverRef.current;
     function position() {
       if (!popover) return;
+      const editor = resScrollRef.current;
+      if (!editor) return;
       const anchor = popover.parentElement.getBoundingClientRect();
-      const edge = window.innerWidth - popover.offsetWidth - 8;
-      popover.style.left = Math.max(8, Math.min(anchor.left, edge)) + 'px';
-      popover.style.top = (anchor.bottom + popover.offsetHeight + 8 < window.innerHeight
-        ? anchor.bottom + 4 : Math.max(8, anchor.top - popover.offsetHeight - 4)) + 'px';
+      const panel = editor.getBoundingClientRect();
+      const inset = 6;
+      popover.style.maxWidth = Math.max(0, panel.width - inset * 2) + 'px';
+      const left = Math.max(panel.left + inset, Math.min(anchor.left, panel.right - popover.offsetWidth - inset));
+      const below = anchor.bottom + 4;
+      const top = below + popover.offsetHeight <= panel.bottom - inset
+        ? below : Math.max(panel.top + inset, anchor.top - popover.offsetHeight - 4);
+      popover.style.left = left + 'px';
+      popover.style.top = top + 'px';
     }
     position();
     const dismiss = event => {
@@ -455,26 +464,13 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     pushEditSnapshot(detections, next, null);
   };
 
-  const toggleSameValueDetections = (targetSlice, forceActive = null) => {
-    if (!targetSlice || !analyzedText) return;
+  function clearSameValueDetections(value) {
     const next = new Set(activeIdSet);
-    let matchedAny = false;
-    for (const d of detections) {
-      const sl = analyzedText.slice(d.utf16_start, d.utf16_end);
-      if (sl === targetSlice && !d.mandatory) {
-        matchedAny = true;
-        const shouldOn = forceActive !== null ? forceActive : !next.has(d.id);
-        if (shouldOn) next.add(d.id);
-        else next.delete(d.id);
-      }
+    for (const hit of detections) {
+      if (!hit.mandatory && analyzedText.slice(hit.utf16_start, hit.utf16_end) === value) next.delete(hit.id);
     }
-    if (matchedAny) {
-      pushEditSnapshot(detections, next, null);
-      return;
-    }
-    // Otherwise add all occurrences of `targetSlice` across `analyzedText`!
-    addAllOccurrencesOfPhrase(targetSlice, manualCategory);
-  };
+    pushEditSnapshot(detections, next, null);
+  }
 
   const addAllOccurrencesOfPhrase = (rawPhrase, catName = 'manual_redaction') => {
     const target = String(rawPhrase || '').trim();
@@ -533,7 +529,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     }
 
     if (matches.length === 0 && !detections.some((d) => baseText.slice(d.utf16_start, d.utf16_end) === target)) {
-      setRunError(`원본 텍스트에서 '${target}' 구간을 찾을 수 없습니다.`);
+      setRunError('원본 텍스트에 일치하는 구간이 없습니다.');
       return;
     }
 
@@ -547,7 +543,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     }
     pushEditSnapshot(nextDets, nextActive, null);
     setManualPhrase('');
-    showToast(`'${target}' 일치 구간 전체를 마스킹 적용했습니다.`);
+    showToast('동일한 값 전체에 마스킹을 적용했습니다.');
   };
 
   const setAllDetectionsActive = (makeActive) => {
@@ -806,8 +802,70 @@ export default function TextMasking({ activeTab, setActiveTab }) {
     <ToolLayout toolId={TOOL_ID} superWide>
       <div className="tm-shell" data-testid="text-masking-shell">
         {/* Top Navigation Subbar */}
-        <header className="tm-topbar" hidden={!["workspace", "recipes"].includes(activeTab)}>
-          <strong>{activeTab === "recipes" ? "정책 모음 · 작업 템플릿" : "텍스트 작업"}</strong>
+        <header className="tm-topbar sm-control-card tm-common-toolbar" hidden={activeTab !== 'workspace'}>
+          <div className="sm-control-actions">
+                    <select
+                      aria-label="샘플 불러오기"
+                      data-testid="sample-select"
+                      className="tb-btn"
+                      value=""
+                      onChange={(e) => {
+                        const found = SYNTHETIC_TEXT_SAMPLES.find((s) => s.id === e.target.value);
+                        if (found) handleLoadSample(found);
+                      }}
+                    >
+                      <option value="">샘플 불러오기</option>
+                      {SYNTHETIC_TEXT_SAMPLES.filter(sample => Boolean(sample.isTable) === (centerViewMode === 'table')).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="tm-pill-tabs compact">
+                      <button
+                        type="button"
+                        data-testid="center-mode-text"
+                        className={`tm-pill-tab ${centerViewMode === 'text' ? 'active' : ''}`}
+                        onClick={() => { if (centerViewMode === 'table') clearResult(); setCenterViewMode('text'); }}
+                      >
+                        텍스트
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="center-mode-table"
+                        className={`tm-pill-tab ${centerViewMode === 'table' ? 'active' : ''}`}
+                        onClick={openTable}
+                      >
+                        표(CSV/TSV)
+                      </button>
+                    </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".txt,.log,.csv,.tsv,.json,.jsonl,.md,.py,.js,.ts,.yaml,.yml,.env,.sql"
+                      hidden
+                      onChange={handleLoadLocalFile}
+                    />
+                    <button
+                      type="button"
+                      className="tb-btn"
+                      data-testid="load-file-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      파일 열기
+                    </button>
+                    <button
+                      type="button"
+                      className="tb-btn"
+                      data-testid="clear-input-btn"
+                      onClick={resetWorkspace}
+                    >
+                      전체 삭제
+                    </button>
+                    <label><input type="checkbox" checked={syncScroll} onChange={event => setSyncScroll(event.target.checked)} /> 스크롤 동기화</label>
+                    <label><input type="checkbox" checked={wrapLines} onChange={event => setWrapLines(event.target.checked)} /> 줄바꿈</label>
+          </div>
           <div className="tm-topbar-right">
             <select
               aria-label="Masking Recipe 불러오기"
@@ -844,7 +902,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
               type="button"
               className="tb-btn"
               data-testid="open-guide-modal-btn"
-              onClick={() => setGuideOpen(true)}
+              onClick={() => guideRef.current.showModal()}
             >
               가이드
             </button>
@@ -859,7 +917,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
         {/* TAB 1: WORKSPACE (Collapsible Left Policy Panel + Center Original + Right Direct Result Editor) */}
         <div className="tm-workspace-slot" hidden={activeTab !== "workspace"}>
-          <div className={`tm-workspace ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+          <div className={`tm-workspace sm-card-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
             {/* Left Collapsible Sidebar */}
             <MaskingSidebar toggleTestId="toggle-sidebar-btn" collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(value => !value)} footer={<>
 
@@ -867,16 +925,15 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   <input type="checkbox" checked={keepManualSpans} onChange={event => setKeepManualSpans(event.target.checked)} />
                   재탐지 시 직접 추가한 범위 유지
                 </label>}
-                <button
+                {centerViewMode === 'table' ? <div ref={setTableRunContainer} /> : <button
                   type="button"
                   className="tb-btn tb-btn-primary tm-run-cta"
                   data-testid="run-text-masking-btn"
                   disabled={busy || !inputText.trim()}
                   onClick={executeMasking}
-                  hidden={centerViewMode === 'table'}
                 >
-                  {sidebarCollapsed ? '🛡️' : busy ? '마스킹 분석 중…' : '🛡️ 마스킹 실행'}
-                </button>
+                  {sidebarCollapsed ? '🛡️' : busy ? '마스킹 분석 중…' : '마스킹 실행'}
+                </button>}
             </>}>
                   {/* Policy Search */}
                   <input
@@ -1142,75 +1199,13 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
             {/* Center + Right Split Workspace */}
             <div className="tm-workarea">
-              <div className="tm-common-toolbar">
-                    <div className="tm-pill-tabs compact">
-                      <button
-                        type="button"
-                        data-testid="center-mode-text"
-                        className={`tm-pill-tab ${centerViewMode === 'text' ? 'active' : ''}`}
-                        onClick={() => { if (centerViewMode === 'table') clearResult(); setCenterViewMode('text'); }}
-                      >
-                        텍스트
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="center-mode-table"
-                        className={`tm-pill-tab ${centerViewMode === 'table' ? 'active' : ''}`}
-                        onClick={openTable}
-                      >
-                        표(CSV/TSV)
-                      </button>
-                    </div>
-                    <select
-                      aria-label="샘플 불러오기"
-                      data-testid="sample-select"
-                      className="tb-btn"
-                      value=""
-                      onChange={(e) => {
-                        const found = SYNTHETIC_TEXT_SAMPLES.find((s) => s.id === e.target.value);
-                        if (found) handleLoadSample(found);
-                      }}
-                    >
-                      <option value="">샘플 불러오기</option>
-                      {SYNTHETIC_TEXT_SAMPLES.filter(sample => Boolean(sample.isTable) === (centerViewMode === 'table')).map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".txt,.log,.csv,.tsv,.json,.jsonl,.md,.py,.js,.ts,.yaml,.yml,.env,.sql"
-                      hidden
-                      onChange={handleLoadLocalFile}
-                    />
-                    <button
-                      type="button"
-                      className="tb-btn"
-                      data-testid="load-file-btn"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      파일 열기
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-btn"
-                      data-testid="clear-input-btn"
-                      onClick={resetWorkspace}
-                    >
-                      전체 삭제
-                    </button>
-                    <label><input type="checkbox" checked={syncScroll} onChange={event => setSyncScroll(event.target.checked)} /> 스크롤 동기화</label>
-                    <label><input type="checkbox" checked={wrapLines} onChange={event => setWrapLines(event.target.checked)} /> 줄바꿈</label>
-              </div>
               {centerViewMode === 'table' ? (
                   <TabularMaskingPane
                     key={resetKey}
                     rawText={inputText}
                     restoredPlan={restoredTablePlan}
                     optionsContainer={tableOptions}
+                    runContainer={tableRunContainer}
                     inputDelimiter={tableDelimiter}
                     tableResult={isStaleSinceRun ? null : apiResult?.tableResult}
                     onEditText={(text, delimiter) => {
@@ -1261,7 +1256,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                     }}
                   />
               ) : (
-            <div className={'tm-split-panes' + (wrapLines ? '' : ' tm-no-wrap')}>
+            <div className={'tm-split-panes sm-comparison' + (wrapLines ? '' : ' tm-no-wrap')}>
               {/* CENTER PANE: Original Editor / Table Mode */}
               <section className="tm-editor-pane" aria-label="원본 텍스트 편집기">
                 <div className="tm-pane-toolbar">
@@ -1345,6 +1340,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   />
               </section>
 
+              <ComparisonDivider />
+
               {/* RIGHT PANE: Unified Interactive Highlight Review & Direct Result Editor */}
               <section className="tm-editor-pane tm-result-pane" aria-label="마스킹 결과 직접 편집기">
                 <div className="tm-pane-toolbar">
@@ -1398,32 +1395,36 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                             className={`tm-hit-token ${frag.isActive ? 'masked' : 'unmasked'} ${
                               det.mandatory ? 'mandatory' : ''
                             }`}
-                            title={det.mandatory ? `[${catLabel}] 필수 마스킹` : `[${catLabel}] 클릭하여 마스킹 ${
-                              frag.isActive ? '해제(원문 표시)' : '적용'
-                            } · 규칙: ${(det.rule_ids || []).join(', ')}`}
-                            onClick={() => {
-                              toggleSingleDetection(det.id);
-                              setFocusedDetId(det.id);
-                            }}
+                            title={frag.isActive ? (frag.maskedText || '삭제됨') : catLabel}
+                            aria-label={catLabel + (frag.isActive ? ' 마스킹됨' : ' 마스킹 해제됨')}
+                            onClick={() => setFocusedDetId(det.id)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                toggleSingleDetection(det.id);
                                 setFocusedDetId(det.id);
                               }
                             }}
                           >
-                            <span className="tm-hit-cat-tag">{catLabel}</span>
-                            {frag.isActive ? frag.maskedText || '[삭제됨]' : frag.text}
+                            {frag.isActive ? frag.text.split(/(\r\n|\r|\n)/).map((line, index) =>
+                              index % 2 ? line : <span key={index} className="tm-hit-fixed"
+                                style={{ '--mask-columns': Array.from(line).reduce((width, character) =>
+                                  width + (/[^\u0000-\u00ff]/u.test(character) ? 2 : 1), 0) }}>
+                                {index === 0 ? frag.maskedText || ' ' : ' '}
+                              </span>) : frag.text}
                           </span>
                           {focusedDetId === det.id && (
                             <span ref={popoverRef} role="group" aria-label="영역 작업" className="tm-hit-popover" data-testid={`hit-actions-${det.id}`}>
-                              <button
-                                type="button"
-                                disabled={det.mandatory && frag.isActive}
-                                onClick={() => { toggleSameValueDetections(frag.text, !frag.isActive); setFocusedDetId(''); }}
-                              >
-                                동일값 전체{frag.isActive ? '해제' : '적용'}
+                              <button type="button" disabled={det.mandatory}
+                                onClick={() => toggleSingleDetection(det.id)}>
+                                {frag.isActive ? '이 항목 해제' : '이 항목 적용'}
+                              </button>
+                              <button type="button" onClick={() => {
+                                addAllOccurrencesOfPhrase(frag.text, det.category);
+                                setFocusedDetId('');
+                              }}>동일값 전체 적용</button>
+                              <button type="button" disabled={det.mandatory}
+                                onClick={() => { clearSameValueDetections(frag.text); setFocusedDetId(''); }}>
+                                동일값 전체 해제
                               </button>
                               <button
                                 type="button"
@@ -1767,7 +1768,8 @@ export default function TextMasking({ activeTab, setActiveTab }) {
           <div className="tm-manager-layout" data-testid="masking-template-manager">
             <aside className="tm-manager-sidebar tm-policy-template-list">
               {['policy_collection', 'work_template'].map(kind => {
-                const entries = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind);
+                const entries = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind)
+                  .sort((a, b) => Number(b.title.startsWith('[예시]')) - Number(a.title.startsWith('[예시]')));
                 return <div key={kind} className="tm-list-group">
                   <h3 className="tm-group-caption">{kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}</h3>
                   {entries.length === 0 && <span className="tm-muted-sm">저장한 항목 없음</span>}
@@ -1823,8 +1825,9 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         )}
 
         {/* TAB 3: ADAPTIVE LEARNING & FEEDBACK */}
-        {activeTab === 'learning' && (
-          <LearningManagerView
+        {(activeTab === 'learning' || activeTab === 'learning-admin') && (
+          <LearningManagerView key={activeTab} adminView={activeTab === 'learning-admin'}
+            onOpenAdmin={() => setActiveTab('learning-admin')} onOpenMine={() => setActiveTab('learning')}
             initialFeedbackDraft={feedbackDraft}
             onClearDraft={() => setFeedbackDraft(null)}
             onPoliciesChanged={loadMetadata}
@@ -1897,17 +1900,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
           </div>
         )}
 
-        {/* Guide & Security Notice Modal */}
-        {guideOpen && (
-          <div className="tb-modal-backdrop" role="dialog" aria-modal="true" aria-label="AI Text Masking 가이드">
-            <div className="tb-modal tm-guide-modal" data-testid="guide-modal">
-              <div className="tm-modal-header">
-                <h2 className="tm-modal-title">AI Text Masking 사용 가이드 및 보안 유의사항</h2>
-                <button type="button" className="tb-btn" onClick={() => setGuideOpen(false)}>
-                  닫기
-                </button>
-              </div>
-              <div className="tm-guide-body">
+        <WorkspaceGuide dialogRef={guideRef} title="텍스트 마스킹 가이드" testId="guide-modal">
                 <h3>1. 탐지 모드 및 민감도 기준</h3>
                 <ul>
                   <li><strong>빠른 탐지:</strong> 정규식·사전·다중 줄 문맥·6대 영역 기본 PII 규칙을 즉시 실행합니다.</li>
@@ -1927,10 +1920,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                   <li><strong>미지원 복합 문서:</strong> XLSX, PDF, DOCX 등은 숨김 시트·주석·수식·메타데이터 내 잔존 위험 때문에 텍스트 치환만으로 안전하다고 표시하지 않습니다.</li>
                   <li><strong>대용량 파일:</strong> 수십 MB 이상의 로그/CSV는 서버나 LLM에 원문 전체를 보내지 않고, <code>정책 관리 → Agent Bundle 다운로드</code> 후 로컬 스트리밍 CLI(<code>mask_text.py inspect / plan / execute / verify</code>)로 처리하십시오.</li>
                 </ul>
-              </div>
-            </div>
-          </div>
-        )}
+        </WorkspaceGuide>
       </div>
     </ToolLayout>
   );

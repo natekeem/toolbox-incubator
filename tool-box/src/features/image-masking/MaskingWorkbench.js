@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ComparisonDivider } from '../masking-policy/WorkspaceControls';
 import { createPortal } from 'react-dom';
 import { clampBox, mandatoryCovered, renderMask, unionBox } from './maskingGeometry';
 import { post } from '../../api/client';
@@ -48,7 +49,7 @@ export async function exportPng(item) {
   return response.blob();
 }
 
-export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, settings, download, busy, feedback, stale, view, policies }) {
+export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, settings, download, copy, clipboardStatus, busy, feedback, stale, view, policies }) {
   const [bitmap, setBitmap] = useState(null);
   const [imageError, setImageError] = useState('');
   const [selected, setSelected] = useState([]);
@@ -407,12 +408,13 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
         <div>{tooltip.region.mandatory ? '필수 마스킹' : '선택 마스킹'}</div>
       </div>, document.body)}
     <div className="im-edit-grid">
-      <div className={'im-previews' + (compare ? ' compare' : '')}>
+      <div className={'im-previews' + (compare ? ' compare sm-comparison' : '')}>
         {compare && <div><h3>원본</h3><div className="im-viewport" ref={source} {...viewportEvents()} onScroll={event => sync(event.currentTarget, preview, 'sourceScroll')}>
           {file ? <div className="im-stage" style={{ width: linked ? displayWidth : sourceZoom === null ? '100%' : width * sourceZoom + 'px', aspectRatio: bitmap ? bitmap.width / bitmap.height : width / height }}>
             <canvas ref={originalCanvas} aria-label="원본 이미지" hidden={!bitmap} />
           </div> : <div className="im-empty-state">이미지 없음</div>}
         </div></div>}
+        {compare && <ComparisonDivider />}
         <div><h3>{original ? '원본 비교' : '마스킹 결과'}</h3><div className="im-viewport" ref={preview} {...viewportEvents()} onScroll={event => { hideTip(); sync(event.currentTarget, source, 'resultScroll'); }}>
           {!result || dimensionsMismatch ? <div className="im-empty-state" role="status">{
             ['queued', 'uploading', 'processing'].includes(item.status) ? '탐지 중…' : '결과 없음'
@@ -437,8 +439,9 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
           </div>}
         </div></div>
       </div>
-      <aside className="im-panel">
+      <aside className="im-panel" aria-label="결과 옵션">
         <h3>결과 옵션</h3>
+        <div className="im-panel-body">
         {result && !dimensionsMismatch ? <fieldset className="im-result-fields">
         <h4>마스킹 영역 <span>{item.regions.length}</span></h4>
         <div className="im-toolbar">
@@ -509,10 +512,19 @@ export default function MaskingWorkbench({ item = emptyImage, patch, policyIds, 
         {!required && <p className="im-notice">필수 탐지 영역을 모두 덮어야 파일을 저장할 수 있습니다.</p>}
         {item.result.exportable === false && <p className="im-notice">필수 탐지 상태를 확인할 수 없습니다. 다시 탐지해 주세요.</p>}
         </fieldset> : <p className="im-panel-empty">검토할 영역 없음</p>}
+        </div>
+        <div className="tm-release-bar im-release-bar">
         <label className="im-review"><input type="checkbox" checked={item.reviewed}
           disabled={!result || dimensionsMismatch || stale || !required || original || !bitmap || scanning} onChange={e => { const reviewed = e.target.checked; change(current => ({ ...current, reviewed })); }}/>
           영역과 탐지 상태를 검토했습니다.</label>
-        <button className="im-primary" disabled={dimensionsMismatch || stale || !canExport(item) || original || !bitmap || scanning} onClick={download}>PNG 다운로드</button>
+        {clipboardStatus && item.reviewed && !stale && <small role="status">{clipboardStatus}</small>}
+        <div className="tm-badge-row">
+          <button className="tb-btn" disabled={busy || dimensionsMismatch || stale || !canExport(item) || original || !bitmap || scanning}
+            onClick={copy}>이미지 복사</button>
+          <button className="tb-btn tb-btn-primary" disabled={busy || dimensionsMismatch || stale || !canExport(item) || original || !bitmap || scanning}
+            onClick={download}>PNG 다운로드</button>
+        </div>
+        </div>
       </aside>
     </div>
   </section>;

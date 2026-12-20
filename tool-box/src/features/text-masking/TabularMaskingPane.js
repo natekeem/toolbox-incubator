@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ComparisonDivider } from '../masking-policy/WorkspaceControls';
 import textMaskingApi from '../../api/textMaskingApi';
 import { ALL_OPERATORS } from './textMaskingUtils';
 import { emptyGrid, guessDelimiter, parseGrid, serializeGrid } from './delimitedGrid';
@@ -10,7 +11,7 @@ const DEFAULT_WIDTH = 145;
 
 export default function TabularMaskingPane({
   rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity, onApplyMaskedCsv,
-  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter,
+  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter, runContainer,
 }) {
   const delimiter = inputDelimiter || guessDelimiter(rawText);
   const parsed = useMemo(() => {
@@ -124,10 +125,7 @@ export default function TabularMaskingPane({
     });
   }
   function addColumn() {
-    commit(parsed.rows.map((line, index) => [
-      ...Array.from({ length: columns }, (_, col) => line[col] ?? ''),
-      index === 0 ? '열 ' + (columns + 1) : '',
-    ]), { afterEdit: () => {
+    commit(parsed.rows.map(line => [...line, '']), { afterEdit: () => {
       setColumnEditor(null);
       selectAfterEdit(-1, columns);
     } });
@@ -174,7 +172,6 @@ export default function TabularMaskingPane({
       if (count > 512) { setError('표는 최대 512열까지 편집할 수 있습니다.'); return; }
       if (start + incoming.length > 20_000) { setError('한 번에 붙여넣을 수 있는 범위를 초과했습니다.'); return; }
       const next = parsed.rows.map(line => Array.from({ length: count }, (_, index) => line[index] ?? ''));
-      for (let index = columns; index < count; index++) next[0][index] = '열 ' + (index + 1);
       while (next.length < start + incoming.length) next.push(Array(count).fill(''));
       incoming.forEach((line, r) => line.forEach((cell, c) => { next[start + r][col + c] = cell; }));
       commit(next, { nextDelimiter: !rawText && row === -1 ? pasteDelimiter : delimiter });
@@ -240,7 +237,7 @@ export default function TabularMaskingPane({
   }
   function cellInput(row, col, value) {
     return <input aria-label={row === -1 ? '열 ' + (col + 1) + ' 이름' : (row + 1) + '행 ' + (col + 1) + '열'}
-      data-grid-row={row} data-grid-col={col} value={value ?? ''}
+      data-grid-row={row} data-grid-col={col} value={value ?? ''} placeholder={row === -1 ? '열 이름' : undefined}
       onFocus={() => { setActive({ row, col }); setAnchor(item => item || { row, col }); }}
       onMouseDown={event => { if (!event.shiftKey) setAnchor({ row, col }); }}
       onKeyDown={event => keyCell(event, row, col)} onPaste={event => paste(event, row, col)}
@@ -306,8 +303,9 @@ export default function TabularMaskingPane({
     {(error || parsed.error || rows.some(row => row.length !== columns)) && <p className="sg-error" role="alert">
       {error || parsed.error || '행마다 열 수가 다릅니다. 원본 파일의 구분자와 열 수를 확인해 주세요.'}
     </p>}
-    <div className="sg-split">
+    <div className="sg-split sm-comparison">
       {pane(false)}
+      <ComparisonDivider />
       {pane(true)}
     </div>
     <div className="sg-toolbar">
@@ -316,11 +314,13 @@ export default function TabularMaskingPane({
       <button className="tb-btn" disabled={(rowPage + 1) * PAGE_SIZE >= rows.length} onClick={() => setPage(rowPage + 1)}>다음 행</button>
       {tableResult && last >= tableResult.preview_rows.length && <span>결과 미리보기는 처음 100행까지 표시됩니다.</span>}
     </div>
-    {optionsContainer && createPortal(<div className="sg-result-controls">
-      <button className="tb-btn tb-btn-primary" data-testid="table-apply-masking-btn"
+    {runContainer && createPortal(
+      <button className="tb-btn tb-btn-primary tm-run-cta" data-testid="table-apply-masking-btn"
         disabled={busy || !rawText || !!parsed.error || rows.some(row => row.length !== columns)} onClick={apply}>
-        {busy ? '적용 중…' : '표 마스킹 적용'}
+        {busy ? '적용 중…' : '표 마스킹 실행'}
       </button>
+      , runContainer)}
+    {optionsContainer && createPortal(<div className="sg-result-controls">
       <button className="tb-btn" disabled={active?.row == null || active.row < 0} onClick={() => {
         const key = active.row + ':' + active.col;
         invalidate();

@@ -12,7 +12,7 @@ const FEEDBACK_TYPES = [
   { id: 'llm_rule_proposal', label: 'AI 보조 규칙 후보 제안' },
 ];
 
-export default function LearningManagerView({ initialFeedbackDraft, onClearDraft, onPoliciesChanged }) {
+export default function LearningManagerView({ initialFeedbackDraft, onClearDraft, onPoliciesChanged, adminView = false, onOpenAdmin, onOpenMine }) {
   const { user } = useAuth();
   const [dashboard, setDashboard] = useState({
     learning_mode_notice: '',
@@ -42,7 +42,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
   const loadAll = useCallback(async () => {
     try {
       const [dash, pols] = await Promise.all([
-        maskingPolicyApi.getLearningDashboard(),
+        maskingPolicyApi.getLearningDashboard(adminView),
         maskingPolicyApi.listSavedPolicies(),
       ]);
       setDashboard(dash || { feedbacks: [], candidates: [], policy_versions: [], metrics: {} });
@@ -52,7 +52,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
     } catch (err) {
       setErrorMsg(err.message || '학습 및 피드백 현황을 불러오지 못했습니다.');
     }
-  }, []);
+  }, [adminView]);
 
   useEffect(() => {
     loadAll();
@@ -130,21 +130,6 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
     }
   };
 
-  const handleDeleteFeedback = async (feedbackId) => {
-    setBusy(true);
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      await maskingPolicyApi.deleteLearningFeedback(feedbackId);
-      await loadAll();
-      setStatusMsg('피드백을 삭제했습니다.');
-    } catch (err) {
-      setErrorMsg(err.message || '피드백을 삭제하지 못했습니다.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleRollback = async (cand) => {
     setBusy(true);
     setErrorMsg('');
@@ -165,7 +150,13 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
 
   return (
     <div className="tm-learning-root" data-testid="learning-manager-view">
-      <p>{isAdmin ? '전사 개선 요청 검토' : '내 개선 요청'} · 접수 {m.total_feedback || 0}건 · 승인 대기 {m.pending_candidates || 0}건</p>
+      <header className="tm-row-between">
+        <h2>{adminView ? '관리자 개선 요청 검토' : '학습 및 개선 요청'}</h2>
+        {isAdmin && <button type="button" className="tb-btn" onClick={adminView ? onOpenMine : onOpenAdmin}>
+          {adminView ? '내 개선 요청으로 돌아가기' : '관리자 검토 페이지'}
+        </button>}
+      </header>
+      <p>접수 {m.total_feedback || 0}건 · 검토 대기 {m.pending_candidates || 0}건</p>
       {errorMsg && (
         <div className="tb-alert error" role="alert">
           {errorMsg}
@@ -179,7 +170,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
 
       <div className="tm-learning-grid">
         {/* Left: Explicit Feedback Submission */}
-        <form className="tm-subpanel" onSubmit={handleSubmitFeedback} data-testid="feedback-form">
+        {!adminView && <form className="tm-subpanel" onSubmit={handleSubmitFeedback} data-testid="feedback-form">
           <h3 className="tm-pane-heading">명시적 탐지 피드백 및 규칙 제안</h3>
           <p className="tm-muted-sm">
             원본 문서와 민감 원문 문자열은 DB에 자동 저장되지 않으며, 추상화된 형태 패턴(예: <code>[UPPER:3]-[DIGIT:4]</code>)만 기록됩니다.
@@ -279,10 +270,10 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
               피드백 기록 및 규칙 후보 생성
             </button>
           </div>
-        </form>
+        </form>}
 
         {/* Right: Rule Candidates Approval Queue & Rollback */}
-        <div className="tm-subpanel">
+        {adminView && <div className="tm-subpanel">
           <h3 className="tm-pane-heading">개선 규칙 후보 검토 · 승인 · 롤백</h3>
           {dashboard.candidates?.length === 0 ? (
             <p className="tm-muted-sm" data-testid="lf-empty-candidates">
@@ -383,13 +374,26 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
               ))}
             </div>
           )}
-        </div>
+        </div>}
+        {!adminView && <div className="tm-subpanel">
+          <h3>내 개선 요청 이력</h3>
+          <div className="tm-compact-list" data-testid="lf-feedback-history">
+            {!dashboard.feedbacks?.length && <p className="tm-muted-sm">제출한 요청이 없습니다.</p>}
+            {(dashboard.feedbacks || []).map(feedback => <div key={feedback.id} className="tm-compact-row">
+              <strong>{FEEDBACK_TYPES.find(type => type.id === feedback.feedback_type)?.label || feedback.feedback_type}</strong>
+              <span>{feedback.category}</span>
+              <span className="tm-muted-sm">{({ recorded: '접수', pending: '접수', in_review: '검토 중',
+                tested: '테스트 완료', approved: '승인 · 반영', rejected: '반려', rolled_back: '롤백' })[feedback.status] || feedback.status}</span>
+              <time>{feedback.created_at?.slice(0, 10)}</time>
+            </div>)}
+          </div>
+        </div>}
       </div>
 
       {/* Feedback History & Policy Version Audit Trail */}
-      <div className="tm-learning-grid">
+      {adminView && <div className="tm-learning-grid">
         <div className="tm-subpanel">
-          <strong>{isAdmin ? "전사 개선 요청과 내 피드백" : "내 피드백 기록"} ({dashboard.feedbacks?.length || 0}건)</strong>
+          <strong>전체 피드백 ({dashboard.feedbacks?.length || 0}건)</strong>
           <div className="tm-compact-list" data-testid="lf-feedback-history">
             {(dashboard.feedbacks || []).slice(0, 15).map((fb) => (
               <div key={fb.id} className="tm-compact-row">
@@ -397,7 +401,6 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
                 <strong>{fb.category}</strong>
                 <code>{fb.generalized_shape || '(문맥 피드백)'}</code>
                 <span className="tm-muted-sm">{fb.status}</span>
-                {fb.can_delete && <button type="button" className="tb-btn" disabled={busy} onClick={() => handleDeleteFeedback(fb.id)}>삭제</button>}
               </div>
             ))}
           </div>
@@ -415,7 +418,7 @@ export default function LearningManagerView({ initialFeedbackDraft, onClearDraft
             ))}
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -89,8 +89,8 @@ export async function testRuleCandidate(payload) {
 
 // ---- Adaptive Learning ----
 
-export async function getLearningDashboard() {
-  return unwrap(await get('/api/masking-policies/learning/dashboard'));
+export async function getLearningDashboard(adminView = false) {
+  return unwrap(await get('/api/masking-policies/learning/dashboard' + (adminView ? '?admin_view=true' : '')));
 }
 
 export async function submitLearningFeedback(payload) {

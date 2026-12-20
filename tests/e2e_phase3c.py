@@ -171,9 +171,10 @@ def main():
             candidate = next(c for c in dashboard["candidates"] if c["target_policy_id"] == personal and c["status"] == "pending")
             rule_id = candidate["rule_v2"]["id"]
             page.screenshot(path=str(OUT/"learning.png"))
-            with page.expect_response(lambda r: r.url.endswith("/review") and "/learning/candidates/" in r.url) as reviewed:
-                page.get_by_test_id("lf-approve-" + candidate["id"]).click()
-            assert get_data(reviewed.value)["status"] == "approved"
+            assert not page.get_by_test_id("lf-approve-" + candidate["id"]).count()
+            reviewed = admin.post(f"/api/masking-policies/learning/candidates/{candidate['id']}/review",
+                                  data={"action": "approve"})
+            assert get_data(reviewed)["status"] == "approved"
             assert export(page.request, before["review_receipt"], expected).status == 409
 
             text_result = get_data(page.request.post(BASE + "/api/text-masking/mask", data={
@@ -192,7 +193,7 @@ def main():
             token = page.evaluate("window.localStorage.getItem('tb.token')")
             run_agents(token, personal, raw)
 
-            assert get_data(page.request.post(BASE + f"/api/masking-policies/learning/candidates/{candidate['id']}/rollback"))["status"] == "rolled_back"
+            assert get_data(admin.post(f"/api/masking-policies/learning/candidates/{candidate['id']}/rollback"))["status"] == "rolled_back"
             reverted = get_data(image_detect(page.request))
             assert not any(rule_id in hit["rule_ids"] for hit in reverted["regions"])
             assert any(RULE_ID in hit["rule_ids"] and hit["mandatory"] for hit in reverted["regions"])

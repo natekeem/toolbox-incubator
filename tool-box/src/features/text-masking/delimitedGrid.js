@@ -49,7 +49,7 @@ export function serializeGrid(rows, delimiter) {
 
 export function emptyGrid() {
   return [
-    Array.from({ length: 4 }, (_, index) => '열 ' + (index + 1)),
+    Array(4).fill(''),
     ...Array.from({ length: 4 }, () => Array(4).fill('')),
   ];
 }
@@ -64,5 +64,5 @@ export function prepareGridText(text) {
     // Plain text may contain quote characters and cannot be parsed as structured CSV.
   }
   const lines = text.replace(/(?:\r\n|\r|\n)$/, '').split(/\r\n|\r|\n/);
-  return serializeGrid([['텍스트'], ...lines.map(line => [line])], ',');
+  return serializeGrid([[''], ...lines.map(line => [line])], ',');
 }

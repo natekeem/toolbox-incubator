@@ -210,6 +210,7 @@ def main() -> int:
                 first_hit_id = first_hit.get_attribute("data-testid")
                 assert "masked" in (first_hit.get_attribute("class") or "")
                 first_hit.click()
+                page.get_by_role("button", name="이 항목 해제", exact=True).click()
                 assert "unmasked" in (page.get_by_test_id(first_hit_id).get_attribute("class") or "")
 
                 # Undo restores `masked`, Redo returns `unmasked`, Undo again keeps `masked`!
@@ -438,6 +439,9 @@ def main() -> int:
                 saved_policy_id = pol_row[0]
 
                 # Approve candidate -> Policy increments to v4 -> Rollback candidate -> Policy restores to v5!
+                page.get_by_label("SSO 테스트 계정 전환").select_option("admin")
+                page.get_by_test_id("tab-learning").click()
+                page.get_by_role("button", name="관리자 검토 페이지").click()
                 approve_btn = page.locator('[data-testid^="lf-approve-"]').first
                 with page.expect_response("**/learning/candidates/**/review"):
                     approve_btn.click()
@@ -451,6 +455,8 @@ def main() -> int:
                 page.wait_for_timeout(250)
                 assert "롤백" in page.get_by_test_id("lf-candidates-list").inner_text()
                 report["checks"]["adaptive_learning_zero_raw_pii_approve_rollback"] = True
+                page.get_by_label("SSO 테스트 계정 전환").select_option("user1")
+                page.wait_for_url("**/tools/**")
 
                 # =============================================================
                 # 7. Live Agent Skill CLI (`mask_text.py`): Signed Bundle + Inspect/Plan/Execute/Verify + Legacy Mode

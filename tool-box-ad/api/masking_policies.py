@@ -202,10 +202,11 @@ def test_rule_builder_candidate(
 @router.get("/learning/dashboard", response_model=CommonResponse)
 def get_learning_dashboard(
     response: Response,
+    admin_view: bool = False,
     user: Dict[str, str] = Depends(get_current_user),
 ):
     response.headers["Cache-Control"] = "no-store"
-    data = learning_recipe_service.list_learning_dashboard(user)
+    data = learning_recipe_service.list_learning_dashboard(user, admin_view=admin_view)
     return CommonResponse(success=True, data=data, message=None)
 
 
