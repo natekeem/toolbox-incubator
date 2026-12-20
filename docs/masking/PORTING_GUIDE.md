@@ -1,5 +1,7 @@
 # Phase 3 사내 이식 가이드
 
+Phase 4A를 재실행할 때는 아래 명령 예시의 Gateway, LiteIDP, PairDrop 포트를 각각 `8341`, `8342`, `3341`로 지정하고 빈 SQLite 파일 경로를 지정한다. 이식 소스를 새로 묶을 때는 통합 브랜치의 검증 커밋에서 `git archive`로 소스를 내보내고 같은 Shared Core wheel을 포함한다. 통합 UI에는 `/tools/security-masking`과 기존 Image/Text 라우트를 등록하며, Text 결과 변환 미리보기를 위해 `/api/text-masking/transform`을 함께 배포한다.
+
 [ToolBox 기존 이식 기준](../PORTING_PACKAGE.md)과 [정적 자산 및 OSS 고지](../THIRD_PARTY_LICENSES.md)를 함께 적용한다. 이 패키지는 통합 소스와 공통 탐지 wheel을 담는다. 조직 환경 설치와 승인에 앞서 [출시 체크리스트](RELEASE_CHECKLIST.md)를 확인한다.
 
 ## 적용 범위

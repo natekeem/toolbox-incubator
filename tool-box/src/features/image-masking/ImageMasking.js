@@ -14,9 +14,9 @@ import './ImageMasking.css';
 const progress = { ready: '대기', queued: '대기열', uploading: '전송 중', processing: '탐지 중', cancelled: '취소됨', failed: '실패', done: '완료' };
 const defaults = { mode: 'balanced', sensitivity: 'normal', vision: false, medical_layout: false, codes: false };
 
-export default function ImageMasking() {
+export default function ImageMasking({ active }) {
   const { user } = useAuth();
-  return <WithMaskingPolicies key={user.id} Component={ImageEditor}/>;
+  return <WithMaskingPolicies key={user.id} Component={ImageEditor} active={active}/>;
 }
 
 function save(blob, filename) {
@@ -28,7 +28,7 @@ function save(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function ImageEditor({ policies, onRefreshPolicies }) {
+function ImageEditor({ policies, onRefreshPolicies, active }) {
   const { trackToolRun } = useToolEvent('image-masking');
   const [policyIds, setPolicyIds] = useState(['policy.default']);
   const [settings, setSettings] = useState(defaults);
@@ -56,16 +56,18 @@ function ImageEditor({ policies, onRefreshPolicies }) {
   snapshots.current = items;
   useEffect(() => () => { snapshots.current = []; }, []);
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let current = true;
+    onRefreshPolicies();
     maskingPolicyApi.listMaskingRecipes().then(data => {
-      if (active) setRecipes(data?.recipes || []);
+      if (current) setRecipes(data?.recipes || []);
     }).catch(() => {});
-    maskingPolicyApi.getPolicyCatalog().then(data => { if (active) setCatalog(data); }).catch(() => {});
+    maskingPolicyApi.getPolicyCatalog().then(data => { if (current) setCatalog(data); }).catch(() => {});
     maskingPolicyApi.listSavedPolicies().then(data => {
-      if (active) setSavedDetails([...(data?.policies || []), ...(data?.corporate_policies || [])]);
+      if (current) setSavedDetails([...(data?.policies || []), ...(data?.corporate_policies || [])]);
     }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+    return () => { current = false; };
+  }, [active, onRefreshPolicies]);
   useEffect(() => {
     function refreshPolicies() {
       if (document.visibilityState === 'visible') onRefreshPolicies();

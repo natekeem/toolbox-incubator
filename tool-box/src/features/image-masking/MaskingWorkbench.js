@@ -407,7 +407,7 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
           <button onClick={redetect} disabled={stale || !chosen.length || scanning || busy || item.receipts.length >= 11}>부분 재탐지</button>
         </div>
         {scanState && <p role="status">{scanState}</p>}
-        <label className="im-toolbar">영역 선택 <select value="" disabled={!chosen.length} onChange={event => {
+        <label className="im-toolbar">영역 선택 <select aria-label="영역 선택" value="" disabled={!chosen.length} onChange={event => {
           const mode = event.target.value;
           if (mode === 'row' || mode === 'column') { selectAligned(mode === 'row' ? 1 : 0); return; }
           const field = mode === 'category' ? 'category' : 'block_group';
@@ -420,7 +420,9 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
           <option value="ocr" disabled={!chosen.some(region => region.block_group)}>동일한 인식 텍스트 선택</option>
           <option value="category">동일 카테고리 선택</option>
         </select></label>
-        {chosen.length > 0 && <div className="im-toolbar">
+        {chosen.length > 0 && <details className="im-region-properties">
+          <summary>선택 영역 속성</summary>
+          <div className="im-toolbar">
           <label>카테고리 <select value={chosen[0].category} onChange={e => updateSelected({ category: e.target.value })}>
             {[...new Set(['수동 영역', ...item.regions.map(r => r.category)])].map(category => <option key={category}>{category}</option>)}
           </select></label>
@@ -433,7 +435,8 @@ export default function MaskingWorkbench({ item, patch, policyIds, settings, dow
           <label>색상 <input type="color" value={chosen[0].color || '#000000'} onChange={e => updateSelected({ color: e.target.value })}/></label>
           <button onClick={() => updateSelected({ color: '#000000' })}>검정</button>
           <button onClick={() => updateSelected({ color: '#ffffff' })}>흰색</button>
-        </div>}
+          </div>
+        </details>}
         <details className="im-region-list">
         <summary>영역 목록 {item.regions.filter(r => r.applied !== false).length}/{item.regions.length} · 선택 {chosen.length} · 필수 {item.required.length}</summary>
         <ul>{item.regions.map(r => <li key={r.id}>

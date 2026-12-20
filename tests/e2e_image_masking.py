@@ -130,6 +130,14 @@ def browser_flow(folder):
             expect(page.get_by_label("마스킹 미리보기")).to_be_visible()
             regions = page.locator(".im-region")
             expect(regions).to_have_count(len(get_data(1)["regions"]))
+            page.locator(".im-region-list summary").click()
+            page.locator(".im-region-list li button").first.click()
+            selection = page.get_by_label("영역 선택", exact=True)
+            for mode in ("row", "column", "category", "ocr"):
+                selection.select_option(mode)
+                assert page.locator(".im-region.selected").count() >= 1
+            page.get_by_label("이미지 편집기").focus()
+            page.keyboard.press("Escape")
             page.get_by_role("button", name="실제 크기").click()
             viewports = page.locator(".im-viewport")
             viewports.nth(1).evaluate("(el) => {el.scrollLeft = 170; el.dispatchEvent(new Event('scroll'));}")
@@ -147,7 +155,6 @@ def browser_flow(folder):
             expect(regions).to_have_count(initial)
             page.get_by_role("button", name="다시 실행").click()
             expect(regions).to_have_count(initial + 1)
-            page.locator(".im-region-list summary").click()
             page.locator(".im-panel li button").last.click()
             coord = lambda: page.locator(".im-panel li").last.locator("small").first.inner_text()
             page.get_by_role("button", name="실제 크기").click()
@@ -170,8 +177,10 @@ def browser_flow(folder):
             page.mouse.move(handle["x"]+14, handle["y"]+10, steps=5)
             page.mouse.up()
             assert coord() != before_resize
+            page.get_by_text("선택 영역 속성", exact=True).click()
             page.get_by_label("표현").select_option("pattern")
             page.get_by_role("button", name="흰색", exact=True).click()
+            page.get_by_text("선택 영역 속성", exact=True).click()
             manual = tuple(int(n) for n in page.locator(".im-panel li").last.locator("small").first.inner_text().split(", "))
             with page.expect_response(lambda r: r.url.endswith("/api/image-masking/detect")):
                 page.get_by_role("button", name="부분 재탐지").click()

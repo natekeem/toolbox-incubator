@@ -74,3 +74,6 @@
 .im-file-pick .im-file-placeholder{display:block;width:41px;height:41px;flex:none;background:#f4f6fa;border-radius:4px}
 .im-region-list > ul { max-height: 230px; overflow: auto; }
 .im-region-list > summary { cursor: pointer; }
+.im-region-properties { position: relative; }
+.im-region-properties > summary { cursor: pointer; }
+.im-region-properties > div { position: absolute; inset-inline: 0; z-index: 5; background: #fff; padding: 8px; border: 1px solid var(--border-color); border-radius: 7px; }

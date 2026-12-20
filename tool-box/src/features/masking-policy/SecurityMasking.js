@@ -42,10 +42,10 @@ export default function SecurityMasking() {
           aria-current={id === tab ? 'page' : undefined} to={'/tools/security-masking?tab=' + id}>{name}</Link>)}
       </nav>
     </header>
-    <div hidden={tab === 'image' || (tab === 'workspace' && !textEnabled)}>
+    <div className="sm-tab-content" hidden={tab === 'image' || (tab === 'workspace' && !textEnabled)}>
       <TextMasking activeTab={tab} setActiveTab={select} />
     </div>
-    {imageEnabled && <div hidden={tab !== 'image'}><ImageMasking /></div>}
+    {imageEnabled && <div className="sm-tab-content" hidden={tab !== 'image'}><ImageMasking active={tab === 'image'} /></div>}
     {((tab === 'image' && !imageEnabled) || (tab === 'workspace' && !textEnabled)) &&
       <p className="sm-unavailable" role="status">이 마스킹 작업은 현재 비활성화되어 있습니다.</p>}
   </div>;

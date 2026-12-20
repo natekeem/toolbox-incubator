@@ -7,6 +7,9 @@
 - 이미지 실행 설정을 마지막 탐지 설정과 비교하고 재탐지 실패 시 결과를 보존한다. 사용자는 전체 재탐지 전 직접 추가한 영역을 유지할 수 있다. 기존 탐지 영역의 편집은 새 탐지 결과로 교체된다.
 - Text 변환 미리보기는 기존 검토 증명과 원본을 확인하고 선택 가능한 범위를 변환한다. 필수 범위와 그 변환은 기존 영수증으로 계속 검증한다.
 - Phase 4A 로컬 서비스 `http://127.0.0.1:8341`. 테스트 `tests/test_phase4a_transform.py`와 `tests/e2e_phase4a.py`. 화면과 실행 결과는 `.local-runtime/phase4a`에 있다.
+- Vite 빌드, ToolBox 50개, LiteIDP 키트 16개 테스트 통과. 실제 Edge에서 Phase 4A UI, Phase 3C 반출·Agent, 기존 Text 10개 검증 그룹 및 Image 5장 편집·재시도·PNG·ZIP 회귀를 확인했다.
+- 이미지 단축키는 V/R/E/P, Space+드래그, Ctrl+휠, +/-, 0/1, Delete, 방향키 및 Shift+방향키, Ctrl+Z·Ctrl+Shift+Z·Ctrl+Y, Esc를 지원한다. 브라우저 검증에는 확대 상태의 방향키 이동과 PNG 원본 좌표, Pan, 동기화, 네 가지 확장 선택을 포함한다.
+- 화면 비교는 1440×900과 1280×768에서 수행했다. Text는 문서 길이에 비례한 세로 스크롤과 가로 스크롤 동기화를 지원한다. 줄 번호와 내용 앵커 방식은 후속 항목이다. 다수 이미지 영역은 접힌 목록과 내부 스크롤로 제한했으며 수백 개 영역에 대한 별도 브라우저 부하 측정은 남아 있다.
 
 - 브랜치 `integration/masking-phase3`, 작업 트리 `.local-runtime/masking-phase3-rc`.
 - 복구 `8a3d0a4`, 반출·번들 통합 `49f49b6`, Agent 정책·회귀 `d1a72d4`, 최종 검증 제품 코드 `c78c2ab`. 별도 검토 worktree에서 ToolBox 테스트 49개, LiteIDP 키트 16개가 통과했다. 이 검토는 같은 모델의 별도 작업 트리에서 수행했다.

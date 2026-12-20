@@ -42,6 +42,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const origScrollRef = useRef(null);
   const resScrollRef = useRef(null);
   const syncLockRef = useRef(false);
+  const exportEpoch = useRef(0);
 
   // Top-level navigation tabs: 'workspace' | 'policies' | 'learning'
   const [guideOpen, setGuideOpen] = useState(false);
@@ -150,6 +151,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const [manualPhrase, setManualPhrase] = useState('');
   const [manualCategory, setManualCategory] = useState('manual_redaction');
   const [humanReviewed, setHumanReviewed] = useState(false);
+  const [keepManualSpans, setKeepManualSpans] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [operatorPreview, setOperatorPreview] = useState(null);
 
@@ -376,7 +378,11 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         throw new Error('서버 응답 계약 검증에 실패했습니다.');
       }
 
-      const detList = Array.isArray(res.detections) ? res.detections : [];
+      const previousManual = keepManualSpans && analyzedText === analysis.text
+        ? detections.filter(hit => hit.source === 'manual' && activeIdSet.has(hit.id)) : [];
+      const currentHits = Array.isArray(res.detections) ? res.detections : [];
+      const detList = [...currentHits, ...previousManual.filter(manual => !currentHits.some(hit =>
+        hit.utf16_start < manual.utf16_end && manual.utf16_start < hit.utf16_end))];
       const initActive = new Set(detList.map((d) => d.id));
       setAnalyzedText(inputText);
       setApiResult({ ...res, analysis });
@@ -606,6 +612,31 @@ export default function TextMasking({ activeTab, setActiveTab }) {
   const finalMaskedOutput = directEditedText !== null ? directEditedText : computedMaskedText;
   const readOnlyResult = Boolean(apiResult?.tableResult || detections.some((d) => d.mandatory));
   const canExport = Boolean(apiResult?.review_receipt && humanReviewed && transformReady && finalMaskedOutput && !isStaleSinceRun);
+  useEffect(() => () => { exportEpoch.current++; }, [apiResult, finalMaskedOutput, canExport]);
+  useEffect(() => {
+    const original = origScrollRef.current;
+    const result = resScrollRef.current;
+    if (activeTab !== 'workspace' || !original || !result) return;
+    const editors = [original, result];
+    const baseTop = node => node.getBoundingClientRect().top - (parseFloat(node.style.marginTop) || 0);
+    const align = () => {
+      const difference = baseTop(result) - baseTop(original);
+      original.style.marginTop = Math.max(0, difference) + 'px';
+      result.style.marginTop = Math.max(0, -difference) + 'px';
+    };
+    const resize = new ResizeObserver(align);
+    for (const editor of editors) {
+      resize.observe(editor.parentElement);
+      for (let section = editor.previousElementSibling; section; section = section.previousElementSibling) {
+        resize.observe(section);
+      }
+    }
+    align();
+    return () => {
+      resize.disconnect();
+      editors.forEach(editor => { editor.style.marginTop = ''; });
+    };
+  }, [activeTab, centerViewMode, rightViewMode, apiResult, directEditedText === null]);
 
   const highlightFragments = useMemo(
     () => buildHighlightFragments(analyzedText, displayedDetections, activeIdSet),
@@ -658,6 +689,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
 
   const handleExport = async (download) => {
     if (!canExport || exporting) return;
+    const epoch = exportEpoch.current;
     setExporting(true);
     setRunError('');
     try {
@@ -667,6 +699,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         checked: true,
         ...(directEditedText === null ? { edits: maskingEdits } : { edited_text: directEditedText }),
       });
+      if (epoch !== exportEpoch.current) return;
       if (!download) {
         await navigator.clipboard.writeText(result.masked_text);
         showToast('검토 완료된 마스킹 결과를 클립보드에 복사했습니다.');
@@ -754,7 +787,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
         )}
 
         {/* TAB 1: WORKSPACE (Collapsible Left Policy Panel + Center Original + Right Direct Result Editor) */}
-        <div hidden={activeTab !== "workspace"}>
+        <div className="tm-workspace-slot" hidden={activeTab !== "workspace"}>
           <div className={`tm-workspace ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
             {/* Left Collapsible Sidebar */}
             <aside className="tm-sidebar" aria-label="정책 및 실행 설정">
@@ -1037,6 +1070,10 @@ export default function TextMasking({ activeTab, setActiveTab }) {
               )}
 
               <div className="tm-sidebar-footer">
+                {!sidebarCollapsed && detections.some(hit => hit.source === 'manual') && <label className="tm-inline-check">
+                  <input type="checkbox" checked={keepManualSpans} onChange={event => setKeepManualSpans(event.target.checked)} />
+                  재탐지 시 직접 추가한 범위 유지
+                </label>}
                 <button
                   type="button"
                   className="tb-btn tb-btn-primary tm-run-cta"
@@ -1328,7 +1365,7 @@ export default function TextMasking({ activeTab, setActiveTab }) {
                 </div>
 
                 <details className="tm-result-settings">
-                  <summary>변환 방식 · {ALL_OPERATORS.find(item => item.id === operator)?.shortLabel}</summary>
+                  <summary title="필수 영역의 변환을 바꾸려면 원하는 변환 방식으로 새로 탐지하세요.">변환 방식 · {ALL_OPERATORS.find(item => item.id === operator)?.shortLabel}</summary>
                   {/* 7) Transformation Operators (Primary 3 upfront + Advanced Drawer) */}
                   <div className="tm-side-section">
                     <div className="tm-row-between">
