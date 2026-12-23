@@ -1,12 +1,13 @@
-# Gemini Pro / Claude Code 작업 지시: Tool Box 신규 3종 도구 이식
+# Gemini Pro / Claude Code 작업 지시: Tool Box 신규 도구 이식
 
 당신은 사내 Tool Box (React/CRA + FastAPI + MySQL + Nginx)의 기존 기능과 UI/UX를 유지하면서 신규 도구를 통합하는 선임 풀스택 엔지니어입니다. **처음부터 완제품을 다시 만들지 말고 검증된 공식 오픈소스 원본을 사용하십시오.**
 
-## 사용자가 최종 확정한 대상 (정확히 3개)
+## 사용자가 최종 확정한 대상
 
 1. **PDF Write**: https://github.com/doktorigi/folio 의 원본 PDF 편집기 UI/기능 최대 보존. **한국어 추가 텍스트가 `?`로 출력되는 문제를 반드시 해결**하고 PDF 저장/재열기 검증. Tool Box 라우팅·공통 헤더·테마 반영.
 2. **CyberChef Studio + Recipe Publish**: https://github.com/gchq/CyberChef 정적 앱/실행 엔진 최대 재사용. 원래 레시피 조합·실행 UI 유지. 만든 레시피를 사내 계정으로 저장하고, **입력 원문 없이 레시피만** 승인 후 게시하여 `간편 입력 → 변환 → 결과` 화면을 공유 URL로 제공. 기존 Skill 구조는 공통 참고; Skill Export는 이번 필수 범위 아님.
 3. **Floating Drop (가칭)**: https://github.com/schlagmichdoch/PairDrop 의 **실제 WebRTC/WebSocket 네트워킹, 기기 발견/룸/수신 동의**를 최대 재활용. 단, 화면은 `demos/floating-drop-ux-demo.html`을 참고하여 **파일 아이콘들이 공간에 떠다니고, 받는 기기를 누르면 파일 아이콘이 해당 위치로 움직이며 실제 전송 진행률이 나타나는 인터랙션**으로 변경. **사용자가 사내 WebRTC가 작동함을 재확인했습니다.** WebRTC P2P를 기본으로 사용하되 다른 사내 PC·VLAN·VPN에서도 실제 파일 전송을 검증하고, 문제 구간에 대해서만 원인을 분석합니다. 회사 운영 승인 전에는 PairDrop `WS_FALLBACK=true`를 사용하지 마세요. 서버 데이터 중계는 트래픽/민감정보 위험을 사용자에게 명시. **원본 PairDrop GPL-3.0 의무 확인 필수.**
+4. **AI Text Masking**: 하이브리드 규칙 엔진과 사내 승인 OpenAI 호환 LLM을 사용하며 공통 Policy Schema v1.0을 준수한다. 원문·마스킹 결과·LLM 응답을 저장하거나 로그에 남기지 않고 모든 응답을 사람이 검토하도록 한다.
 
 **이번 작업에 SafeShare는 포함하지 마세요.** 이전 버전 계획의 SafeShare 파일이나 데이터가 보이더라도 그것은 취소된 요구사항입니다.
 

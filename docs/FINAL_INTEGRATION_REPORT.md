@@ -1,7 +1,7 @@
-# Tool Box 신규 3종 도구 통합 최종 완료 보고서 (`FINAL_INTEGRATION_REPORT.md`)
+# Tool Box 신규 도구 통합 보고서 (`FINAL_INTEGRATION_REPORT.md`)
 
 작성일: 2026-11-28  
-대상 도구: **PDF Write (Folio)** · **CyberChef Studio + Recipe Publish** · **Floating Drop (PairDrop 기반)**  
+대상 도구: **PDF Write (Folio)** · **CyberChef Studio + Recipe Publish** · **Floating Drop (PairDrop 기반)** · **AI Text Masking**
 *(SafeShare 및 신규 Claude Skill 내보내기는 최종 지시에 따라 범위에서 제외함)*
 
 ---

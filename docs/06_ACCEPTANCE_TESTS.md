@@ -1,4 +1,4 @@
-# 06 — 3개 도구 이식 수용 테스트 결과 (`2026-11-28`)
+# 06 — 도구 이식 수용 테스트 결과
 
 각 항목을 **`통과` / `실패` / `미검증`**으로 명확히 구분하여 실제 검증 증거와 함께 기록합니다.  
 > **환경 구분**: 본 개발 환경은 사외 독립 Windows 11 PC(`<dev-host>` / `localhost`, Microsoft Edge Headless/Chromium + FastAPI + Node v24.17.0)이므로, 로컬/단일 인터페이스 실측 통과 항목과 사내 실망(물리적 2-PC·교차 VLAN·VPN·실제 SSO·법무 승인) 반입 후 검증해야 할 `미검증` 항목을 엄격히 분리했습니다.
@@ -73,3 +73,16 @@
 - [x] **통과** — 호스트 `공유 종료` 클릭 또는 탭 종료(재연결 유예 경과) 시 룸/목록 즉시 폐기 및 신규 입장 차단, 이미 다운로드 완료한 수신자 파일 유지  
   - 증거: `tests/test_pairdrop_signaling.mjs`, `tests/e2e_browser_three_tools.py`
 - [ ] **미검증 (사내 법무·보안팀 정책 확정 필요)** — 사내 DLP 정책 연동 기준 확정 및 PairDrop **GPL-3.0** 사내 소스 고지/배포 방식 법무 최종 승인
+
+---
+
+## AI Text Masking 및 Shared Security Policy
+
+- [x] **통과** — `/tools/text-masking` 보호 라우트와 텍스트 마스킹 API가 공통 인증 및 `CommonResponse` 계약을 사용함
+- [x] **통과** — 동결된 `policy.schema.json` v1.0 계약을 강제하며 한글, 멀티라인, CRLF, 이모지에 대한 코드포인트·UTF-16 오프셋 매핑을 제공함
+- [x] **통과** — 원문 텍스트, 세그먼트, LLM 응답 또는 마스킹 결과를 DB 및 애플리케이션 로그에 저장하지 않음
+- [x] **통과** — 모든 마스킹 응답은 검토 필요 상태를 기본값으로 하고 자동 반출을 허용하지 않음
+- [x] **통과** — 합성 반도체 데이터셋 232건과 4개 벤치마크 모드를 검증함
+  - 증거: `benchmarks/datasets/semi_security_eval_v1_summary.json`, `benchmarks/results/BENCHMARK_REPORT.md`
+- [ ] **미검증** — 사내 승인된 운영 LLM 엔드포인트의 정확도·지연시간·가용성 실측
+- [ ] **미검증** — 실제 사내 민감 데이터 분류 기준과 전사 강제 정책 거버넌스 확정
