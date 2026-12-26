@@ -1,0 +1,121 @@
+.tm-learning-root.lf {
+  padding: 12px; gap: 12px; font-size: .875rem; height: 100%; box-sizing: border-box;
+}
+.lf-header, .lf-panel, .lf-grid > .tm-subpanel {
+  background: var(--card-background); border: 1px solid var(--border-color);
+  border-radius: 13px; box-shadow: 0 3px 12px #19355d08; padding: 16px;
+}
+.lf-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.lf-header { justify-content: space-between; padding-block: 12px; }
+.lf h2, .lf h3, .lf p { margin: 0; }
+.lf h2 { font-size: 1.06rem; }
+.lf h3 { font-size: .98rem; }
+.lf p, .lf small { font-size: .8rem; color: var(--text-secondary); line-height: 1.55; font-weight: 400; }
+.lf-grid {
+  flex: 1; min-height: 0; display: grid; gap: 12px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+}
+.lf-grid > .tm-subpanel { min-width: 0; min-height: 0; overflow: auto; gap: 14px; overflow-wrap: anywhere; }
+.lf-grid .tm-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lf-grid .tb-field, .lf-review label { display: grid; gap: 6px; min-width: 0; margin: 0; }
+.lf-grid .tb-field, .lf-grid .tb-field label, .lf-review label { font-weight: 600; font-size: .82rem; color: inherit; }
+.lf-tools input, .lf-grid :is(select, input:not([type=checkbox]), textarea) {
+  width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--border-color);
+  border-radius: 8px; background-color: var(--card-elevated); color: inherit;
+  line-height: 1.45; font-family: inherit; font-size: .86rem; font-weight: 400;
+  padding: 9px 11px; min-height: 39px;
+}
+.lf-grid select {
+  appearance: none; cursor: pointer; padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23445a78' stroke-width='1.6' fill='none'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+.lf-grid textarea { min-height: 84px; resize: vertical; }
+.lf-grid :focus-visible { outline: 2px solid #3269df; outline-offset: 1px; }
+.lf-grid .tm-inline-check { white-space: normal; align-items: flex-start; display: flex; gap: 6px; }
+.lf-grid form > p, .lf-context { padding: 12px; background: #f2f6ff; border-radius: 8px; }
+.lf-tabs { display: flex; padding: 3px; border-radius: 10px; background: #eef2f9; }
+.lf-tabs button, .lf-scroll button {
+  color: inherit; font: inherit; cursor: pointer; background: transparent; border: 0;
+}
+.lf-tabs button { flex: 1; padding: 7px 3px; border-radius: 7px; font-size: .82rem; font-weight: 600; }
+.lf-tabs button[aria-pressed=true] { background: white; color: #174cb0; box-shadow: 0 1px 4px #16345624; }
+.lf-state { padding: 3px 7px; color: #385276; background: #edf1f7; font-size: .75rem; border-radius: 6px; }
+.lf-state[data-state=approved] { color: #096953; background: #dcf7ee; }
+.lf-state:is([data-state=pending], [data-state=in_review]) { color: #99500a; background: #fff1dc; }
+.lf-state[data-state=rejected] { color: #a82b3b; background: #ffecef; }
+.lf-review .tm-candidate-item { border: none; padding: 0; background: transparent; gap: 14px; }
+.lf-review .tm-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-review .tm-code-preview { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--card-elevated); }
+.lf .lf-empty { text-align: center; padding: 32px 8px; }
+@media (max-width: 900px) {
+  .lf-grid { display: flex; flex-direction: column; flex: none; }
+  .lf-grid .tm-two-col { grid-template-columns: minmax(0, 1fr); }
+}
+.lf-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: 16px; }
+.lf-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.lf-tools input { max-width: 320px; }
+.lf-tools .lf-tabs { flex-wrap: wrap; }
+.lf-tools .lf-tabs button { flex: auto; padding: 8px 13px; white-space: nowrap; }
+.lf-tabs b { margin-left: 7px; font-variant-numeric: tabular-nums; }
+.lf-table-wrap { overflow: auto; min-height: 0; }
+.lf-table-wrap table { width: 100%; min-width: 780px; border-spacing: 0; text-align: left; font-size: .86rem; }
+.lf-table-wrap :is(th,td) { padding: 12px 14px; border-bottom: 1px solid var(--border-color); text-align: left; }
+.lf-table-wrap th { position: sticky; top: 0; background: #f3f6fb; color: #475b7a; font-size: .8rem; }
+.lf-table-wrap td { max-width: 24rem; overflow-wrap: anywhere; }
+.lf-table-wrap td:is(:first-child,:nth-last-child(2)) { white-space: nowrap; }
+.lf-table-wrap tbody tr { cursor: pointer; }
+.lf-table-wrap tbody tr:is(:hover,:focus-within) { background: #f1f6ff; }
+.lf-table-wrap button { cursor: pointer; background: transparent; border: 0; padding: 0; text-align: left; font: inherit; color: #194da6; font-weight: 600; }
+.lf-table-wrap small { display: block; margin-top: 3px; }
+.lf-state[data-state=reviewed] { background: #ddf6ef; color: #096953; }
+.lf-state:is([data-state=candidate_generated],[data-state=recorded]) { color: #925207; background: #fff1dc; }
+.lf-grid:not(.lf-detail) { grid-template-columns: minmax(0, 820px); justify-content: center; }
+
+.lf-detail {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+}
+.lf-detail > .tm-subpanel { padding: 0; gap: 0; overflow: hidden; }
+.lf-detail > section > header, .lf-review footer {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; flex-wrap: wrap; padding: 10px 16px; background: #f8faff;
+  border-bottom: 1px solid var(--border-color);
+}
+.lf-detail > section > header { min-height: 44px; box-sizing: border-box; }
+.lf-body { min-height: 0; overflow: auto; padding: 14px 16px; }
+.lf-body > * + * { margin-top: 10px; }
+.lf-body > :is(small,strong) { display: block; }
+.lf-detail dl { margin: 0; display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 10px; line-height: 1.55; }
+.lf-detail dt { font-weight: 600; color: #526787; }
+.lf-detail dd { margin: 0; }
+.lf-detail code { font: .84rem/1.55 monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lf-detail mark { background: linear-gradient(transparent 30%, #ffecac 30%); color: inherit; font-weight: 600; padding: 1px 3px; }
+.lf-compare, .lf-test-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.lf-compare > div { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; background: #f7f8fc; border-radius: 10px; padding: 12px; }
+.lf-compare > div > strong { color: #4d607b; letter-spacing: .05em; font-size: .78rem; }
+.lf-compare > div + div { background: #f0f8f6; }
+.lf-compare > div + div strong { color: #096153; }
+.lf-compare > div + div mark { background: linear-gradient(transparent 30%, #b2f2dc 30%); }
+.lf .lf-warning { color: #894b05; background: #fff6e5; padding: 8px; border-radius: 6px; }
+.lf-detail .tm-badge-row, .lf-results { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.lf-detail summary { cursor: pointer; color: #194da6; }
+.lf-detail article { padding-block: 8px; border-bottom: 1px solid var(--border-color); }
+.lf-review .tm-candidate-item { min-height: 0; flex: 1; gap: 0; }
+.lf-review .lf-body { flex: 1; }
+.lf-review footer { border: 0; border-top: 1px solid var(--border-color); padding: 8px 12px; }
+.lf-review footer button { font-size: .8rem; padding: 6px 10px; }
+.lf-test-fields label { display: block; min-width: 0; font-size: .82rem; font-weight: 600; }
+.lf-test-fields small { float: right; }
+.lf-test-fields textarea { display: block; margin-top: 4px; }
+.lf-review textarea { min-height: 60px; padding: 6px 9px; }
+.lf-results span { background: #e2f7ef; color: #155946; padding: 4px 6px; border-radius: 5px; font-size: .8rem; }
+.lf-results .fail { background: #ffedee; color: #9a2637; }
+@media (max-width: 900px) {
+  .lf-detail > .tm-subpanel { overflow: visible; }
+  .lf-review .tm-candidate-item { flex: none; }
+}
+@media (max-width: 520px) {
+  .lf-compare, .lf-test-fields { grid-template-columns: minmax(0, 1fr); }
+}

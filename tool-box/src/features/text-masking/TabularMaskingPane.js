@@ -7,13 +7,14 @@ import { emptyGrid, guessDelimiter, parseGrid, serializeGrid } from './delimited
 import './StructuredTable.css';
 
 const PAGE_SIZE = 20;
-const DEFAULT_WIDTH = 145;
 const EMPTY_COLUMN_WIDTH = 68;
+const MAX_COLUMN_WIDTH = 248;
 const ROW_NUMBER_WIDTH = 34;
 
 export default function TabularMaskingPane({
   rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity, onApplyMaskedCsv,
-  onEditText, onPlanEdited, onSaveTableRecipe, tableResult, syncScroll, wrapLines, restoredPlan, optionsContainer, inputDelimiter, runContainer, onReset, onLog,
+  onEditText, onPlanEdited, onOutputChanged, onDefaultOperator, planDraftRef, tableResult, outputPending, syncScroll, wrapLines,
+  restoredPlan, optionsContainer, inputDelimiter, runContainer, onReset, onLog, onToggleSync, onToggleWrap,
 }) {
   const delimiter = inputDelimiter || guessDelimiter(rawText);
   const parsed = useMemo(() => {
@@ -28,10 +29,21 @@ export default function TabularMaskingPane({
   const [selectedCells, setSelectedCells] = useState({});
   const [active, setActive] = useState(null);
   const [anchor, setAnchor] = useState(null);
-  const [columnEditor, setColumnEditor] = useState(null);
-  const [widths, setWidths] = useState({});
-  const defaultWidths = useMemo(() => parsed.rows[0].map((_, col) =>
-    parsed.rows.some(row => row[col]?.trim()) ? DEFAULT_WIDTH : EMPTY_COLUMN_WIDTH), [parsed.rows]);
+  const columnEditor = active?.col ?? null;
+  const columnWidths = useMemo(() => {
+    const measured = parsed.rows[0].map(() => EMPTY_COLUMN_WIDTH);
+    const canvas = document.createElement('canvas').getContext('2d');
+    canvas.font = '12px ' + getComputedStyle(document.body).fontFamily;
+    const add = (value, col) => {
+      if (!value || measured[col] === MAX_COLUMN_WIDTH) return;
+      const width = Math.ceil(canvas.measureText(value.slice(0, 120)).width) + 20;
+      measured[col] = Math.min(MAX_COLUMN_WIDTH, Math.max(measured[col], width));
+    };
+    parsed.rows.forEach(row => row.slice(0, measured.length).forEach(add));
+    tableResult?.headers?.forEach((header, index) => add(header, tableResult.source_columns[index]));
+    tableResult?.preview_rows?.forEach(row => row.forEach((value, index) => add(value, tableResult.source_columns[index])));
+    return measured;
+  }, [parsed.rows, tableResult]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -54,10 +66,22 @@ export default function TabularMaskingPane({
     setBusy(false);
     if (rawText !== history.current.expected) {
       history.current = { past: [], future: [], expected: rawText };
-      setPlans({}); setSelectedCells({}); setWidths({}); setPage(0); setActive(null); setAnchor(null); setColumnEditor(null);
+      setPlans({}); setSelectedCells({}); setPage(0); setActive(null); setAnchor(null);
     }
-  }, [rawText, includeUserDefaults, presetIds, policyIds, defaultOperator, sensitivity]);
-  useEffect(() => () => { generation.current++; }, []);
+  }, [rawText, includeUserDefaults, presetIds, policyIds, sensitivity]);
+  useEffect(() => () => {
+    generation.current++;
+    planDraftRef.current = null;
+  }, [planDraftRef]);
+  useEffect(() => {
+    planDraftRef.current = {
+      table_columns: Object.entries(plans).map(([index, plan]) => ({ index: Number(index), ...plan })),
+      input_format: delimiter === '\t' ? 'tsv' : 'csv',
+      drop_columns: Object.entries(plans).filter(([, plan]) => plan.action === 'drop').map(([index]) => headers[index]),
+      column_operators: Object.fromEntries(Object.entries(plans).filter(([, plan]) => plan.action === 'mask')
+        .map(([index, plan]) => [headers[index], plan.operator || defaultOperator])),
+    };
+  }, [planDraftRef, plans, delimiter, parsed.rows, defaultOperator]);
   useEffect(() => {
     if (!pendingFocus.current) return;
     const { row, col } = pendingFocus.current;
@@ -89,7 +113,7 @@ export default function TabularMaskingPane({
     onPlanEdited();
   }
   function gridState() {
-    return { value: rawText, delimiter, plans, selectedCells, widths, page: rowPage };
+    return { value: rawText, delimiter, plans, selectedCells, page: rowPage };
   }
   function commit(next, { nextDelimiter = delimiter, afterEdit } = {}) {
     if (parsed.error || rows.some(row => row.length !== columns)) {
@@ -116,11 +140,9 @@ export default function TabularMaskingPane({
     history.current.expected = snapshot.value;
     setPlans(snapshot.plans);
     setSelectedCells(snapshot.selectedCells);
-    setWidths(snapshot.widths);
     setPage(snapshot.page);
     setActive(null);
     setAnchor(null);
-    setColumnEditor(null);
     invalidate();
     onEditText(snapshot.value, snapshot.delimiter || delimiter);
   }
@@ -142,8 +164,6 @@ export default function TabularMaskingPane({
         return index == null ? [] : [[index, value]];
       }));
       setPlans(remapColumns(plans));
-      setWidths(remapColumns(widths));
-      setColumnEditor(null);
     }
   }
   function addRow(index) {
@@ -168,7 +188,6 @@ export default function TabularMaskingPane({
       : parsed.rows.filter((_, index) => index !== removed + 1);
     commit(next, { afterEdit: () => {
       remapAxis(axis, index => index === removed ? null : index > removed ? index - 1 : index);
-      setColumnEditor(null);
       selectAfterEdit(axis === 'row' ? Math.min(removed, rows.length - 2) : active?.row ?? -1,
         axis === 'col' ? Math.min(removed, columns - 2) : active?.col ?? 0);
     } });
@@ -229,9 +248,15 @@ export default function TabularMaskingPane({
     event.preventDefault();
     focusCell(nextRow, nextCol, event.shiftKey && event.key !== 'Tab');
   }
-  function setPlan(col, value) {
-    invalidate();
-    setPlans(previous => ({ ...previous, [col]: { ...previous[col], ...value } }));
+  function setPlan(col, value, refresh = false) {
+    const next = { ...plans, [col]: { ...plans[col], ...value } };
+    setPlans(next);
+    if (refresh && tableResult) {
+      onOutputChanged();
+      apply({ nextPlans: next, refresh: true });
+    } else {
+      invalidate();
+    }
   }
   function sync(event, other) {
     if (!syncScroll || syncing.current || !other.current) return;
@@ -242,17 +267,20 @@ export default function TabularMaskingPane({
     to.scrollTo(from.scrollLeft, from.scrollTop);
     requestAnimationFrame(() => { syncing.current = false; });
   }
-  async function apply() {
+  async function apply({ nextPlans = plans, nextOperator = defaultOperator, refresh = false } = {}) {
     if (!rawText || parsed.error || rows.some(row => row.length !== columns)) return;
     const request = ++generation.current;
     setBusy(true); setError('');
     try {
       const analysis = { text: rawText, include_user_defaults: includeUserDefaults, preset_ids: presetIds,
-        policy_ids: policyIds, sensitivity, operator: defaultOperator };
+        policy_ids: policyIds, sensitivity, operator: nextOperator };
       const result = await textMaskingApi.applyTable({ ...analysis, operator: undefined, delimiter,
-        default_operator: defaultOperator, columns: Object.entries(plans).map(([index, plan]) => ({ index: Number(index), ...plan })),
+        default_operator: nextOperator, columns: Object.entries(nextPlans).map(([index, plan]) => ({ index: Number(index), ...plan })),
         selected_cells: Object.values(selectedCells) });
-      if (request === generation.current) onApplyMaskedCsv(result, analysis);
+      if (request === generation.current) {
+        onApplyMaskedCsv(result, analysis);
+        if (refresh) onLog('info', '표의 변환 방식을 적용했습니다. 결과를 다시 검토해 주세요.');
+      }
     } catch (issue) {
       if (request === generation.current) setError(issue.message);
     } finally { if (request === generation.current) setBusy(false); }
@@ -271,23 +299,34 @@ export default function TabularMaskingPane({
   }
   function pane(result) {
     return <section className="sg-pane" aria-label={result ? '결과 표' : '원본 표'}>
-      <header className="sg-pane-header">
-        <h3>{result ? '마스킹 결과' : '원본'}</h3>
-        <small>{result ? (tableResult ? tableResult.masked_cell_count + '셀 처리' : '결과 없음')
-          : rows.length + '행 · ' + columns + '열'}</small>
-        {!result && <div className="sg-header-actions" role="group" aria-label="원본 표 편집">
-          <button type="button" className="tb-btn" aria-label="실행 취소" title="실행 취소"
-            onClick={() => undo()} disabled={!history.current.past.length}>↶</button>
-          <button type="button" className="tb-btn" aria-label="다시 실행" title="다시 실행"
-            onClick={() => undo(true)} disabled={!history.current.future.length}>↷</button>
-          <button type="button" className="tb-btn" data-testid="clear-input-btn" aria-label="전체 삭제" title="전체 삭제"
-            onClick={onReset}>⌫</button>
-        </div>}
+      <header className="sg-pane-header tm-text-card-head">
+        <div className="tm-card-head-line">
+          <h3>{result ? '마스킹 결과' : '원본'}</h3>
+          <small>{result ? (tableResult ? tableResult.masked_cell_count + '개 셀 적용' : '결과 없음')
+            : rows.length + '행 · ' + columns + '열'}</small>
+        </div>
+        <div className="tm-card-head-tools">
+          {!result && <>
+            <label className="tm-view-check"><input type="checkbox" aria-label="스크롤 동기화" checked={syncScroll}
+              onChange={onToggleSync} />동기화</label>
+            <label className="tm-view-check"><input type="checkbox" checked={wrapLines} onChange={onToggleWrap} />줄바꿈</label>
+            <div className="sg-header-actions" role="group" aria-label="원본 표 편집">
+              <button type="button" className="tb-btn" aria-label="실행 취소" title="실행 취소"
+                onClick={() => undo()} disabled={!history.current.past.length}>↶</button>
+              <button type="button" className="tb-btn" aria-label="다시 실행" title="다시 실행"
+                onClick={() => undo(true)} disabled={!history.current.future.length}>↷</button>
+              <button type="button" className="tb-btn" data-testid="clear-input-btn" aria-label="전체 삭제" title="전체 삭제"
+                onClick={onReset}>⌫</button>
+            </div>
+          </>}
+          {result && outputPending && <small role="status">{busy ? '변환 방식 적용 중…' : '변환 결과를 다시 적용해 주세요.'}</small>}
+          {result && tableResult && last >= tableResult.preview_rows.length && <small>처음 100행까지 미리보기</small>}
+        </div>
       </header>
       <div className="sg-scroll" ref={result ? resultPane : sourcePane}
         onScroll={event => sync(event, result ? sourcePane : resultPane)} onCopy={result ? undefined : gridCopy}>
-        <table className="sg-grid" style={{ width: ROW_NUMBER_WIDTH + headers.reduce((sum, _, col) => sum + (widths[col] ?? defaultWidths[col]), 0) }}>
-          <colgroup><col style={{ width: ROW_NUMBER_WIDTH }}/>{headers.map((_, col) => <col key={col} style={{ width: widths[col] ?? defaultWidths[col] }}/>)}</colgroup>
+        <table className="sg-grid" style={{ width: ROW_NUMBER_WIDTH + columnWidths.reduce((sum, width) => sum + width, 0) }}>
+          <colgroup><col style={{ width: ROW_NUMBER_WIDTH }}/>{columnWidths.map((width, col) => <col key={col} style={{ width }}/>)}</colgroup>
           <thead><tr><th className="sg-grid-corner">#
             {!result && <>
               <button type="button" className="sg-insert sg-insert-first-col" aria-label="첫 열 앞에 열 추가"
@@ -298,10 +337,9 @@ export default function TabularMaskingPane({
           </th>{headers.map((header, col) => {
             const output = outputs.get(col);
             const dropped = tableResult && output === undefined;
-            return <th key={col} className={dropped ? 'sg-deleted' : (!result && columnEditor === col ? 'sg-selected' : '')}>
+            return <th key={col} className={dropped ? 'sg-deleted' : (columnEditor === col ? 'sg-selected' : '')}>
               {result ? <span title={tableResult?.headers?.[output]}>{dropped ? '삭제됨' : tableResult?.headers?.[output] || '—'}</span>
                 : <>{cellInput(-1, col, header)}
-                  <button type="button" className="sg-option" aria-label={(col + 1) + '열 옵션'} onClick={() => setColumnEditor(col)}>⋯</button>
                   <button type="button" className="sg-insert sg-insert-col" aria-label={(col + 1) + '열 뒤에 열 추가'}
                     title={(col + 1) + '열 뒤에 열 추가'} onClick={() => addColumn(col + 1)}>+</button></>}
               {!result && plans[col]?.action && <small>{({ auto: '자동', mask: '전체', keep: '유지', drop: '삭제' })[plans[col].action]}</small>}
@@ -342,21 +380,38 @@ export default function TabularMaskingPane({
       <ComparisonDivider />
       {pane(true)}
     </div>
-    <div className="sg-toolbar">
-      <button className="tb-btn" disabled={!rowPage} onClick={() => setPage(rowPage - 1)}>이전 행</button>
-      <span>{rowPage + 1} / {Math.max(1, Math.ceil(rows.length / PAGE_SIZE))}</span>
-      <button className="tb-btn" disabled={(rowPage + 1) * PAGE_SIZE >= rows.length} onClick={() => setPage(rowPage + 1)}>다음 행</button>
-      <button className="tb-btn" disabled={active?.row == null || active.row < 0 || rows.length < 2}
-        onClick={() => removeAxis('row', active.row)}>선택 행 삭제</button>
-      {tableResult && last >= tableResult.preview_rows.length && <span>결과 미리보기는 처음 100행까지 표시됩니다.</span>}
-    </div>
+    {rows.length > PAGE_SIZE && <nav className="sg-toolbar tm-table-navigation" aria-label="표 페이지">
+      <button className="tb-btn" disabled={!rowPage} onClick={() => setPage(rowPage - 1)}>이전</button>
+      <span>{last + 1}–{Math.min(last + PAGE_SIZE, rows.length)}행 / 전체 {rows.length}행</span>
+      <button className="tb-btn" disabled={(rowPage + 1) * PAGE_SIZE >= rows.length} onClick={() => setPage(rowPage + 1)}>다음</button>
+    </nav>}
     {runContainer && createPortal(
       <button className="tb-btn tb-btn-primary tm-run-cta" data-testid="table-apply-masking-btn"
-        disabled={busy || !rawText || !!parsed.error || rows.some(row => row.length !== columns)} onClick={apply}>
+        disabled={busy || !rawText || !!parsed.error || rows.some(row => row.length !== columns)} onClick={() => apply()}>
         {busy ? '적용 중…' : '표 마스킹 실행'}
       </button>
       , runContainer)}
-    {optionsContainer && createPortal(<div className="sg-result-controls">
+    {optionsContainer && createPortal(<>
+      <section className="tm-option-group">
+        <h4>변환 방식</h4>
+        <label className="tm-option-field">기본 변환
+          <select className="tm-full-select" aria-label="표 기본 변환" value={defaultOperator} onChange={event => {
+            const nextOperator = event.target.value;
+            onDefaultOperator(nextOperator);
+            if (tableResult) {
+              onOutputChanged();
+              apply({ nextOperator, refresh: true });
+            }
+          }}>
+            {ALL_OPERATORS.filter(item => item.id !== 'column_drop').map(item =>
+              <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+      </section>
+      <section className="sg-result-controls tm-option-group">
+      <h4>셀 편집</h4>
+      <button className="tb-btn" disabled={active?.row == null || active.row < 0 || rows.length < 2}
+        onClick={() => removeAxis('row', active.row)}>선택 행 삭제</button>
       <button className="tb-btn" disabled={active?.row == null || active.row < 0} onClick={() => {
         const key = active.row + ':' + active.col;
         invalidate();
@@ -367,29 +422,22 @@ export default function TabularMaskingPane({
           return next;
         });
       }}>선택 셀 마스킹 전환</button>
-      <button className="tb-btn" data-testid="table-save-plan-recipe-btn" onClick={() => onSaveTableRecipe({
-        table_columns: Object.entries(plans).map(([index, plan]) => ({ index: Number(index), ...plan })),
-        input_format: delimiter === '\t' ? 'tsv' : 'csv',
-        drop_columns: Object.entries(plans).filter(([, plan]) => plan.action === 'drop').map(([index]) => headers[index]),
-        column_operators: Object.fromEntries(Object.entries(plans).filter(([, plan]) => plan.action === 'mask')
-          .map(([index, plan]) => [headers[index], plan.operator || defaultOperator])),
-      })}>처리 계획 저장</button>
-    {columnEditor !== null && <div className="sg-column-options" role="region" aria-label="열 속성">
-      <strong>{columnEditor + 1}열 · {headers[columnEditor]}</strong>
-      <label>처리 <select aria-label="열 처리" value={plans[columnEditor]?.action || 'auto'} onChange={event => setPlan(columnEditor, { action: event.target.value })}>
+    </section>
+    <section className="sg-column-options tm-option-group" role="region" aria-label="열 속성">
+      <h4>열 설정</h4>
+      {columnEditor === null ? <small className="tm-muted-sm">셀 또는 열 이름을 선택하세요.</small> : <>
+      <strong>{columnEditor + 1}열{headers[columnEditor] && ' · ' + headers[columnEditor]}</strong>
+      <label>처리 <select className="tm-full-select" aria-label="열 처리" value={plans[columnEditor]?.action || 'auto'} onChange={event => setPlan(columnEditor, { action: event.target.value })}>
         <option value="auto">자동 탐지</option><option value="keep">유지 · 정책 검사</option>
         <option value="mask">전체 마스킹</option><option value="drop">출력에서 삭제</option>
       </select></label>
-      <label>변환 <select aria-label="열 변환" value={plans[columnEditor]?.operator || ''} onChange={event => setPlan(columnEditor, { operator: event.target.value || null })}>
+      <label>변환 <select className="tm-full-select" aria-label="열 변환" value={plans[columnEditor]?.operator || ''} onChange={event => setPlan(columnEditor, { operator: event.target.value || null }, true)}>
         <option value="">기본 따름</option>{ALL_OPERATORS.filter(item => item.id !== 'column_drop').map(item =>
           <option key={item.id} value={item.id}>{item.label}</option>)}
       </select></label>
-      <label>출력 열 이름 <input value={plans[columnEditor]?.header ?? ''} onChange={event => setPlan(columnEditor, { header: event.target.value || null })} /></label>
-      <label>열 너비 <input type="range" min={EMPTY_COLUMN_WIDTH} max="330" value={widths[columnEditor] ?? defaultWidths[columnEditor]}
-        onChange={event => setWidths(previous => ({ ...previous, [columnEditor]: Number(event.target.value) }))} /></label>
+      <label>출력 열 이름 <input className="tm-search-input" value={plans[columnEditor]?.header ?? ''} onChange={event => setPlan(columnEditor, { header: event.target.value || null })} /></label>
       <button className="tb-btn" disabled={columns < 2} onClick={() => removeAxis('col', columnEditor)}>원본 열 삭제</button>
-      <button className="tb-btn" onClick={() => setColumnEditor(null)}>닫기</button>
-    </div>}
-    </div>, optionsContainer)}
+      </>}
+    </section></>, optionsContainer)}
   </div>;
 }

@@ -2,15 +2,15 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CATEGORY_KO_NAMES } from '../text-masking/textMaskingUtils';
 
-const ruleTypes = {
-  regex: ['패턴 일치', '정규식으로 정의한 문자나 숫자 형식에 맞는 부분을 찾습니다.'],
+export const ruleTypes = {
+  regex: ['패턴 일치 · 정규식', '정규식으로 정의한 문자나 숫자 형식에 맞는 부분을 찾습니다.'],
   keyword: ['키워드 포함', '본문에 등록된 문자열 중 하나가 들어 있는지 확인합니다. 일부 코드의 표기 변형도 탐지할 수 있습니다.'],
   dictionary: ['목록 일치', '등록된 값 목록을 기준으로 탐지합니다.'],
-  context: ['문맥 탐지', '등록된 항목명이 나오면 주변 문맥으로 탐지 범위를 정합니다. 콜론으로 끝나는 항목명은 콜론(:)이나 등호(=) 뒤의 값을 찾을 수 있습니다.'],
+  context: ['문맥 탐지 · 항목명', '등록된 항목명이 나오면 주변 문맥으로 탐지 범위를 정합니다. 콜론으로 끝나는 항목명은 콜론(:)이나 등호(=) 뒤의 값을 찾을 수 있습니다.'],
   schema: ['열 이름 일치', '표의 열 이름을 기준으로 해당 열의 값을 찾습니다.'],
   label_value: ['항목명과 값', '항목명과 그에 연결된 값을 함께 확인합니다.'],
   fuzzy: ['유사 일치', '등록된 값과 비슷한 표기를 허용 범위 안에서 찾습니다.'],
-  semantic: ['의미 분류', '판단 지침을 바탕으로 문장의 의미를 분류합니다.'],
+  semantic: ['AI 의미 분류', '연결된 언어 모델이 판단 지침에 따라 문장을 분류합니다. 선택 규칙은 AI 정밀 탐지에서 실행합니다.'],
   recognizer: ['형식 인식', '내장 인식기가 해당 데이터 유형의 형식을 확인합니다.'],
 };
 const catalogExamples = {
@@ -68,20 +68,24 @@ function RuleProperties({ rule, onRemove }) {
 
 export function PolicyRuleList({ policy, rules, catalog, onRemove }) {
   const entries = policyRules(policy, rules, catalog);
-  if (!entries.length) return null;
-  return <ul className="sm-rule-list">{entries.map(rule => {
-    const id = idOf(rule);
-    return <li key={id} data-testid={!rule.inherited ? 'pm-rule-item-' + id : undefined}>
-      <details>
-        <summary>
-          <strong>{titleOf(rule)}</strong><span>{methodOf(rule)}</span>
-          {rule.mandatory && <span>필수</span>}
-          {rule.inherited && <span>연결된 정책</span>}
-        </summary>
-        <RuleProperties rule={rule} onRemove={onRemove} />
-      </details>
-    </li>;
-  })}</ul>;
+  const [selected, setSelected] = useState(null);
+  const active = entries.find(rule => idOf(rule) === selected) || entries[0];
+  if (!active) return null;
+  return <div className="sm-policy-browser pm-rule-browser">
+    <nav aria-label="탐지 규칙 목록"><ul>{entries.map(rule => {
+      const id = idOf(rule);
+      return <li key={id} data-testid={!rule.inherited ? 'pm-rule-item-' + id : undefined}>
+        <button type="button" aria-current={id === idOf(active)} onClick={() => setSelected(id)}>
+          <strong>{titleOf(rule)}</strong>
+          <small>{methodOf(rule)}{rule.mandatory && ' · 필수'}{rule.inherited && ' · 연결됨'}</small>
+        </button>
+      </li>;
+    })}</ul></nav>
+    <section key={idOf(active)} className="sm-policy-rule-detail" aria-label="규칙 내용">
+      <h3>{titleOf(active)}</h3>
+      <RuleProperties rule={active} onRemove={onRemove} />
+    </section>
+  </div>;
 }
 
 export default function PolicyDetails({ policy, rules, catalog, mandatory }) {
@@ -99,9 +103,9 @@ export default function PolicyDetails({ policy, rules, catalog, mandatory }) {
   return <>
     <button type="button" className="sm-detail" aria-label={name + ' 상세 정보'}
       onClick={event => { event.preventDefault(); setOpen(true); dialog.current.showModal(); }}>상세</button>
-    {createPortal(<dialog ref={dialog} className="sm-policy-dialog" aria-labelledby={headingId} onClose={() => setOpen(false)}
+    {createPortal(<dialog ref={dialog} className="sm-dialog-surface sm-policy-dialog" aria-labelledby={headingId} onClose={() => setOpen(false)}
       aria-describedby={description ? descriptionId : undefined}>
-      <header>
+      <header className="sm-dialog-header">
         <h2 id={headingId}>{name}</h2>
         {description && <p id={descriptionId}>{description}</p>}
         <div className="sm-policy-meta">
@@ -130,7 +134,7 @@ export default function PolicyDetails({ policy, rules, catalog, mandatory }) {
           <dt>추가 탐지 예시</dt><dd><code>02-1234-5678</code> · 유선전화</dd>
         </dl> : <p>표시할 탐지 규칙이 없습니다.</p>}
       </div>}
-      <form method="dialog"><button className="tb-btn" type="submit">닫기</button></form>
+      <form method="dialog" className="sm-dialog-footer"><button className="tb-btn" type="submit">닫기</button></form>
     </dialog>, document.body)}
   </>;
 }

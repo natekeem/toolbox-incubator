@@ -1,5 +1,5 @@
 """Translate explicit OCR-edit feedback into minimized Shared Learning events."""
-from services.learning_recipe_service import submit_feedback
+from services.learning_recipe_service import FEEDBACK_RULE_IDS, submit_feedback
 
 EVENTS = {
     "missed": "false_negative", "false_positive": "false_positive",
@@ -26,6 +26,7 @@ def record_image_feedback(user, event, claims):
         "category": event["category"] if event.get("category") in CATEGORIES else "custom_sensitive",
         "policy_id": event.get("policy_id") or "",
         "detector_engine": "image-layout",
+        "related_rule_id": next((rid for rid in event.get("rule_ids") or [] if rid in FEEDBACK_RULE_IDS), ""),
         "minimized_context": {"grid_cell": event["grid_cell"]} if event.get("grid_cell") is not None else {},
         "scope": "personal",
         "generalized_shape": pattern if proposal else "",

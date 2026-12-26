@@ -297,31 +297,48 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
         confirmLabel: '전체 초기화',
         onConfirm: batch.clear,
       } : null} onDismiss={() => setResetRequested(false)} />
-      <WorkspaceGuide dialogRef={dialog} title="이미지 마스킹 가이드">
-        <p>파일을 열거나 Ctrl+V로 이미지를 붙여넣고 정책을 선택한 다음 자동 마스킹을 실행하세요. 마스킹 결과에서 영역을 끌어 이동하거나 모서리로 크기를 조절할 수 있습니다.</p>
-        <p>Shift+클릭으로 다중 선택, 더블 클릭 또는 Space로 적용·해제, Delete로 삭제, Ctrl+Z와 Ctrl+Shift+Z로 실행 취소 및 다시 실행을 할 수 있습니다. 다각형을 그린 뒤 Enter로 닫으세요.</p>
-        <p>탐지와 편집을 검토한 이미지는 파일명과 메타데이터를 제거한 PNG로 저장됩니다.</p>
-        <p>결과의 OCR 테두리를 선택하면 인식한 글자를 직접 가리거나 영역 피드백을 보낼 수 있습니다.</p>
-        <p>탐지 점수는 검토 순서를 정하는 데 쓰입니다. 필수 영역은 민감도 설정과 관계없이 적용됩니다.</p>
-        <p>V 선택 · R 사각형 · E 타원 · P 다각형 · 빈 곳 드래그로 이동 · Ctrl+휠 또는 +/- 확대 · 0 맞춤 · 1 실제 크기 · 방향키 1px · Shift+방향키 10px · Delete 삭제 · Esc 선택 해제</p>
+      <WorkspaceGuide dialogRef={dialog} title="이미지 마스킹 가이드" steps={[
+        { title: '이미지 추가', description: '파일을 열거나 Ctrl+V로 이미지를 붙여넣으세요. 샘플로 먼저 연습할 수도 있습니다.' },
+        { title: '탐지와 영역 편집', description: '왼쪽 하단에서 자동 마스킹을 실행하세요. 영역을 끌어 옮기거나 모서리로 크기를 조절할 수 있습니다.' },
+        { title: '결과 확인과 저장', description: '원본과 결과를 비교해 검토를 확인한 뒤 이미지를 복사하거나 PNG로 다운로드하세요.' },
+      ]}>
+        <section className="sm-guide-example" aria-label="OCR 편집 예시">
+          <strong>탐지에서 빠진 글자 가리기</strong>
+          <p>결과의 OCR 테두리를 켜고 글자 영역을 누른 뒤 <b>마스킹 추가</b>를 선택하세요. 같은 위치에서 인식 오류를 제보할 수도 있습니다.</p>
+        </section>
+        <details className="sm-guide-details"><summary>영역 편집 단축키</summary>
+          <dl><dt><kbd>Shift</kbd> + 클릭</dt><dd>여러 영역 선택</dd>
+            <dt><kbd>Space</kbd> / <kbd>Delete</kbd></dt><dd>선택 영역 적용·해제 / 삭제</dd>
+            <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>실행 취소 / 다시 실행</dd>
+            <dt><kbd>Enter</kbd></dt><dd>다각형 그리기 완료</dd></dl>
+        </details>
+        <details className="sm-guide-details"><summary>화면 이동과 확대</summary>
+          <p>빈 곳을 끌어 화면을 이동하세요. <kbd>Ctrl</kbd> + 휠로 확대하거나 <kbd>0</kbd>으로 화면에 맞출 수 있습니다.</p>
+        </details>
       </WorkspaceGuide>
       <div className={'tm-workspace im-body sm-card-layout' + (panel ? '' : ' sidebar-collapsed')}>
         <MaskingSidebar className="im-policy" collapsed={!panel} onToggle={() => setPanel(value => !value)} footer={
             <button className="tb-btn tb-btn-primary tm-run-cta" disabled={batch.busy || batch.adding || !items.length ||
               (!automatic && policyIds.some(id => !policies.some(option => option.id === id)))} aria-label={ready || !items.length ? "자동 마스킹" : "전체 재탐지"} onClick={() => batch.run(null, { rerun: true, keepManual })}>{ready || !items.length ? '자동 마스킹' : '전체 재탐지'}</button>
         }>
-            <input className="tm-search-input" type="search" aria-label="정책 검색" placeholder="정책 검색" value={query} onChange={e => setQuery(e.target.value)}/>
-            {['policy_collection', 'work_template'].map(kind => {
-              const groupRecipes = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind);
-              const title = kind === 'policy_collection' ? '저장한 정책 모음' : '작업 템플릿';
-              return groupRecipes.length > 0 && <label key={kind} className="im-field">{title}
-                <select className="tm-full-select" value="" onChange={event => applyRecipe(event.target.value)}>
-                  <option value="">불러오기</option>
-                  {groupRecipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
-                </select>
-              </label>;
-            })}
-            <Link className="tm-text-btn" to="/tools/security-masking?tab=recipes">정책 모음·작업 템플릿 관리</Link>
+            <input className="tm-search-input" type="search" aria-label="정책 검색" placeholder="정책 검색"
+              disabled={automatic} value={query} onChange={e => setQuery(e.target.value)}/>
+            <section className="tm-side-section tm-library-picker">
+              <div className="tm-row-between">
+                <strong>정책 모음 · 작업 템플릿</strong>
+                <Link className="tm-text-btn" aria-label="정책 모음·작업 템플릿 관리" to="/tools/security-masking?tab=recipes">관리</Link>
+              </div>
+              <select aria-label="정책 모음 또는 작업 템플릿 불러오기" className="tm-full-select"
+                value="" onChange={event => applyRecipe(event.target.value)}>
+                <option value="">불러오기</option>
+                {['policy_collection', 'work_template'].map(kind => {
+                  const groupRecipes = recipes.filter(recipe => (recipe.verify_conditions?.kind || 'work_template') === kind);
+                  return groupRecipes.length > 0 && <optgroup key={kind} label={kind === 'policy_collection' ? '정책 모음' : '작업 템플릿'}>
+                    {groupRecipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.title}</option>)}
+                  </optgroup>;
+                })}
+              </select>
+            </section>
             <section className="tm-side-section" aria-label="탐지 정책">
             <div className="tm-row-between">
               <strong>탐지 정책</strong>
@@ -329,7 +346,7 @@ function ImageEditor({ policies, policiesLoading, policiesError, onRefreshPolici
             </div>
             <p className="im-policy-note">필수 규칙은 항상 적용됩니다.</p>
             <PolicySelection automatic={automatic} matchedGroups={matchedGroups} scanned={item?.configKey === batch.configKey}
-              search={query} options={policies}
+              options={policies}
               selected={policyIds} onSelect={selectGroup} onAutomatic={enabled => { batch.patchReviews(); setAutomatic(enabled); }}>
               <div className="im-policy-actions">
                 <button type="button" className="tm-text-btn" disabled={!options.length}

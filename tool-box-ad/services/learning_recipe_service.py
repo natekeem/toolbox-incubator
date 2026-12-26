@@ -432,7 +432,19 @@ def get_candidate(cand_id: str, user: Dict[str, str]) -> Dict[str, Any]:
     return _row_to_candidate(row)
 
 
-def list_learning_dashboard(user: Dict[str, str], *, admin_view: bool = False) -> Dict[str, Any]:
+def complete_recorded_feedback(feedback_id: str, user: Dict[str, str]) -> None:
+    if user.get("role") != "admin":
+        raise HTTPException(403, "관리자만 검토를 완료할 수 있습니다.")
+    changed = execute_update(
+        """UPDATE toolbox_masking_feedback SET status = 'reviewed'
+           WHERE id = ? AND status = 'recorded' AND COALESCE(candidate_id, '') = ''""",
+        (feedback_id,),
+    )
+    if not changed:
+        raise HTTPException(409, "규칙 후보가 없는 접수 상태의 요청만 완료할 수 있습니다.")
+
+
+def list_learning_dashboard(user: Dict[str, str], *, admin_view: bool = False, request_offset: Optional[int] = None) -> Dict[str, Any]:
     from services import masking_policy_service
 
     masking_policy_service.ensure_masking_policy_schema()
@@ -442,17 +454,21 @@ def list_learning_dashboard(user: Dict[str, str], *, admin_view: bool = False) -
 
     fb_rows = execute_query(
         """
-        SELECT * FROM toolbox_masking_feedback
-         WHERE owner_id = ? OR ? = 1
-         ORDER BY created_at DESC LIMIT 100
+        SELECT f.*, v.title AS policy_title FROM toolbox_masking_feedback f
+          LEFT JOIN toolbox_masking_policy_versions v ON v.policy_id = f.policy_id
+           AND CAST(v.version AS TEXT) = f.policy_version
+           AND (v.owner_id = f.owner_id OR v.scope IN ('corporate_shared', 'corporate_mandatory'))
+         WHERE f.owner_id = ? OR ? = 1
+         ORDER BY f.created_at DESC, f.id DESC LIMIT 100 OFFSET ?
         """,
-        (user["id"], int(admin_view)),
+        (user["id"], int(admin_view), request_offset or 0),
     )
     feedbacks = [
         {
             "id": r["id"],
             "feedback_type": r["feedback_type"],
             "scope": r["scope"],
+            "policy_title": r["policy_title"] or "",
             "can_delete": r["owner_id"] == user["id"],
             "category": r["category"],
             "related_rule_id": r["related_rule_id"],
@@ -470,10 +486,18 @@ def list_learning_dashboard(user: Dict[str, str], *, admin_view: bool = False) -
         for r in fb_rows
     ]
 
-    cand_rows = execute_query(
-        "SELECT * FROM toolbox_masking_rule_candidates WHERE owner_id = ? OR ? = 1 ORDER BY updated_at DESC LIMIT 100",
-        (user["id"], int(admin_view)),
-    )
+    if request_offset is None:
+        cand_rows = execute_query(
+            "SELECT * FROM toolbox_masking_rule_candidates WHERE owner_id = ? OR ? = 1 ORDER BY updated_at DESC LIMIT 100",
+            (user["id"], int(admin_view)),
+        )
+    else:
+        ids = [fb["candidate_id"] for fb in feedbacks if fb["candidate_id"]]
+        placeholders = ", ".join("?" for _ in ids)
+        cand_rows = execute_query(
+            f"SELECT * FROM toolbox_masking_rule_candidates WHERE (owner_id = ? OR ? = 1) AND id IN ({placeholders})",
+            (user["id"], int(admin_view), *ids),
+        ) if ids else []
     candidates = [_row_to_candidate(r) for r in cand_rows]
 
     ver_rows = execute_query(

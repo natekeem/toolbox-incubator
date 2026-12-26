@@ -31,14 +31,31 @@ export function ComparisonDivider() {
     }} />;
 }
 
-export function WorkspaceGuide({ title, dialogRef, children, testId }) {
-  return <dialog ref={dialogRef} className="sm-workspace-guide" aria-label={title} data-testid={testId}>
-    <header className="tm-modal-header">
+export function WorkspaceDialog({ title, label = title, dialogRef, children, testId, className = '', onClose, footer }) {
+  const ownRef = useRef(null);
+  useEffect(() => { if (!dialogRef && !ownRef.current.open) ownRef.current.showModal(); }, [dialogRef]);
+  return <dialog ref={dialogRef || ownRef} className={`sm-dialog-surface sm-workspace-guide ${className}`}
+    aria-label={label} data-testid={testId} onClose={onClose}>
+    <header className="sm-dialog-header">
       <h2 className="tm-modal-title">{title}</h2>
-      <form method="dialog"><button className="tb-btn">닫기</button></form>
     </header>
-    <div className="tm-guide-body">{children}</div>
+    <div className="sm-dialog-body">{children}</div>
+    <footer className="sm-dialog-footer">
+      <form method="dialog"><button className="tb-btn">닫기</button></form>
+      {footer}
+    </footer>
   </dialog>;
+}
+
+export function WorkspaceGuide({ steps, children, ...props }) {
+  return <WorkspaceDialog {...props}>
+    {steps && <ol className="sm-guide-steps">
+      {steps.map(({ title, description }) => <li key={title}>
+        <strong>{title}</strong><p>{description}</p>
+      </li>)}
+    </ol>}
+    {children}
+  </WorkspaceDialog>;
 }
 
 export function WorkspaceConfirm({ request, onDismiss }) {
@@ -51,16 +68,16 @@ export function WorkspaceConfirm({ request, onDismiss }) {
     }
   }, [request]);
 
-  return <dialog ref={dialogRef} className="sm-workspace-guide sm-workspace-confirm"
+  return <dialog ref={dialogRef} className="sm-dialog-surface sm-workspace-guide sm-workspace-confirm"
     aria-label={request?.title} onClose={event => {
       const accepted = event.currentTarget.returnValue === 'confirm';
       onDismiss();
       if (accepted) request?.onConfirm();
     }}>
     {request && <>
-      <header className="tm-modal-header"><h2 className="tm-modal-title">{request.title}</h2></header>
-      <p>{request.message}</p>
-      <form method="dialog" className="sm-confirm-actions">
+      <header className="sm-dialog-header"><h2 className="tm-modal-title">{request.title}</h2></header>
+      <div className="sm-dialog-body"><p>{request.message}</p></div>
+      <form method="dialog" className="sm-dialog-footer">
         <button value="cancel" className="tb-btn" autoFocus>취소</button>
         <button value="confirm" className="tb-btn tb-btn-primary">{request.confirmLabel}</button>
       </form>

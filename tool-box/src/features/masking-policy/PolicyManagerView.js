@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
 import { useAuth } from '../../auth/AuthContext';
 import { PolicyRuleList } from './PolicyDetails';
 import RuleBuilderModal from './RuleBuilderModal';
+import { WorkspaceDialog } from './WorkspaceControls';
 
 const detectorGroups = {
   identity: '개인 식별', contact_address: '연락처·주소', financial: '금융',
@@ -88,7 +89,15 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
     if (typeof onPoliciesChanged === 'function') onPoliciesChanged();
   };
 
-  const handleSelectPolicyForEdit = async (pol) => {
+  const editor = useRef(null);
+  const versionRequest = useRef(0);
+  const handleSelectPolicyForEdit = async (pol, focus = false) => {
+    const request = ++versionRequest.current;
+    setVersions([]);
+    setResolvedPreview(null);
+    if (focus) setStatusMsg('');
+    editor.current?.scrollTo(0, 0);
+    if (focus) requestAnimationFrame(() => editor.current?.querySelector('#pm-title')?.focus());
     setBuiltinId(null);
     setEditingId(pol.id);
     setTitle(pol.title || '');
@@ -103,13 +112,16 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
     setErrorMsg('');
     try {
       const verResp = await maskingPolicyApi.listPolicyVersions(pol.id);
+      if (request !== versionRequest.current) return;
       setVersions(Array.isArray(verResp?.versions) ? verResp.versions : []);
     } catch {
-      setVersions([]);
+      if (request === versionRequest.current) setVersions([]);
     }
   };
 
   const handleNewDraft = () => {
+    versionRequest.current++;
+    editor.current?.scrollTo(0, 0);
     setBuiltinId(null);
     setFilterScope('personal');
     setEditingId('');
@@ -129,6 +141,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
   };
 
   const handleSavePolicy = async () => {
+    const selection = versionRequest.current;
     if (!title.trim()) {
       setErrorMsg('정책 제목을 입력해 주세요.');
       return;
@@ -155,9 +168,9 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
         saved = await maskingPolicyApi.createSavedPolicy(payload);
         setStatusMsg(`신규 정책 '${saved.title}' (v${saved.version})이(가) 생성되었습니다.`);
       }
-      await loadAll();
+      const refreshEditor = selection === versionRequest.current ? handleSelectPolicyForEdit(saved) : null;
+      await Promise.all([loadAll(), refreshEditor]);
       notifyParent();
-      await handleSelectPolicyForEdit(saved);
     } catch (err) {
       setErrorMsg(err.message || '정책 저장에 실패했습니다.');
     } finally {
@@ -189,6 +202,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
         enabled: !pol.enabled,
         change_note: !pol.enabled ? '정책 활성화' : '정책 비활성화',
       });
+      if (editingId === pol.id) setEnabled(!pol.enabled);
       await loadAll();
       notifyParent();
     } catch (err) {
@@ -406,11 +420,11 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
 
 
   return (
-    <div className="tm-manager-layout" data-testid="policy-manager-view">
+    <div className="tm-manager-layout pm-workbench" data-testid="policy-manager-view">
       {/* Left Catalog & Policy Directory */}
       <aside className="tm-manager-sidebar">
         <div className="tm-row-between">
-          <strong>정책 디렉터리</strong>
+          <strong>정책 찾기</strong>
           <button
             type="button"
             className="tb-btn tb-btn-primary"
@@ -421,17 +435,17 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
           </button>
         </div>
 
-        <button type="button" className="tb-btn" onClick={onOpenLibrary}>정책 모음·작업 템플릿 관리</button>
+
         <input
           className="tm-search-input"
           data-testid="pm-search-input"
           aria-label="정책 검색"
-          placeholder="정책 검색"
+          placeholder="정책 이름 또는 설명 검색"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
 
-        <div className="tm-pill-tabs compact">
+        <div className="pm-scopes" role="group" aria-label="정책 범위">
           {[
             { id: 'builtin', label: '기본 제공' },
             { id: 'shared', label: '전사 공유' },
@@ -442,14 +456,22 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
             <button
               key={tab.id}
               type="button"
-              className={`tm-pill-tab ${filterScope === tab.id ? 'active' : ''}`}
+              aria-label={tab.label}
               aria-pressed={filterScope === tab.id}
               onClick={() => {
                 setFilterScope(tab.id);
-                if (tab.id === 'builtin' && !builtinId) setBuiltinId(baseline.id);
+                if (tab.id === 'builtin' && !builtinId) {
+                  versionRequest.current++;
+                  setBuiltinId(baseline.id);
+                  editor.current?.scrollTo(0, 0);
+                }
               }}
             >
-              {tab.label}
+              {tab.label}<small>{({
+                builtin: catalog.presets.length + 1, personal: savedPolicies.length, shared: sharedPolicies.length,
+                corporate: corporatePolicies.length,
+                all: catalog.presets.length + 1 + savedPolicies.length + sharedPolicies.length + corporatePolicies.length,
+              })[tab.id]}</small>
             </button>
           ))}
         </div>
@@ -464,7 +486,13 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
             {!builtinEntries.length && <p className="tm-muted-sm">검색 결과 없음</p>}
             {builtinEntries.map(policy => <button key={policy.id} type="button"
               className="tm-policy-entry tm-preset-name" aria-current={builtinId === policy.id ? 'true' : undefined}
-              onClick={() => { setBuiltinId(policy.id); setErrorMsg(''); }}>
+              onClick={() => {
+                versionRequest.current++;
+                setBuiltinId(policy.id);
+                setErrorMsg('');
+                setStatusMsg('');
+                editor.current?.scrollTo(0, 0);
+              }}>
               {policy.title}
             </button>)}
           </div>}
@@ -476,7 +504,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
               {filteredCorp.map((pol) => (
                 <div
                   key={pol.id}
-                  className={`tm-policy-card ${editingId === pol.id ? 'active' : ''}`}
+                  className={`tm-policy-card ${!builtin && editingId === pol.id ? 'active' : ''}`}
                   data-testid={`pm-corp-card-${pol.id}`}
                 >
                   <div className="tm-row-between">
@@ -508,10 +536,11 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
             <div className="tm-group-caption">전사 공유 정책</div>
             {sharedPolicies.filter(policy => !q || (policy.title + ' ' + (policy.description || '')).toLowerCase().includes(q)).map(policy =>
               <button type="button" className="tm-policy-entry sm-shared-policy-entry" key={policy.id}
-                aria-current={editingId === policy.id ? 'true' : undefined}
+                aria-current={!builtin && editingId === policy.id ? 'true' : undefined}
                 onClick={() => handleSelectPolicyForEdit(policy)}>
                 <strong>{policy.title}</strong><small>v{policy.version}</small>
               </button>)}
+            {!sharedPolicies.length && <p className="tm-muted-sm">등록된 전사 공유 정책이 없습니다.</p>}
             <details className="sm-share-requests">
               <summary>전사 공유 요청 ({shareRequests.length})</summary>
               {shareRequests.map(request => <div className="tm-policy-card" key={request.id}>
@@ -536,7 +565,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
               filteredPersonal.map((pol) => (
                 <div
                   key={pol.id}
-                  className={`tm-policy-card ${editingId === pol.id ? 'active' : ''}`}
+                  className={`tm-policy-card ${!builtin && editingId === pol.id ? 'active' : ''}`}
                   data-testid={`pm-policy-card-${pol.id}`}
                 >
                   <div className="tm-row-between">
@@ -553,14 +582,17 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
                       <span className="tb-badge">v{pol.version}</span>
                     </div>
                   </div>
-                  <div className="tm-muted-sm">규칙 {pol.rule_count}개 · 프리셋 {pol.preset_ids?.length || 0}종</div>
+                  <div className="tm-muted-sm">{pol.enabled ? '활성' : '비활성'} · 규칙 {pol.rule_count}개 · 프리셋 {pol.preset_ids?.length || 0}종</div>
                   <div className="tm-card-actions">
+                    <button type="button" className="tb-btn pm-edit" data-testid={`pm-edit-policy-${pol.id}`}
+                      onClick={() => handleSelectPolicyForEdit(pol, true)}>편집</button>
                     <button
                       type="button"
                       className="tb-btn"
+                      disabled={busy}
                       onClick={() => handleToggleEnabledQuick(pol)}
                     >
-                      {pol.enabled ? '활성' : '비활성'}
+                      {pol.enabled ? '비활성화' : '활성화'}
                     </button>
                     <button
                       type="button"
@@ -585,12 +617,13 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
           </div>
 
         </div>
+        <button type="button" className="tb-btn" onClick={onOpenLibrary}>정책 모음·작업 템플릿 관리</button>
       </aside>
 
-      <section className="tm-manager-main tm-policy-form" aria-label={builtin ? '기본 제공 정책 상세' : '정책 설정'}>
+      <section ref={editor} className="tm-manager-main tm-policy-form" aria-label={builtin ? '기본 제공 정책 상세' : '정책 설정'}>
         <header className="tm-row-between tm-wrap">
           <div>
-            <h2 className="tm-pane-heading">{editingId && !builtin ? '정책 설정' : builtin ? '정책 구성' : '새 정책 만들기'}</h2>
+            <h2 className="tm-pane-heading">{builtin ? '정책 구성' : editingId ? (readOnly ? title : '정책 편집') : '새 정책 만들기'}</h2>
             <p className="tm-muted-sm">{builtin ? '기본 제공 · 읽기 전용 · v' + builtin.preset_version
               : readOnly ? '읽기 전용' : '기본 제공 정책을 연결하고 필요한 탐지 규칙을 추가할 수 있습니다.'}</p>
           </div>
@@ -626,7 +659,8 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
                 onChange={event => setTitle(event.target.value)} placeholder="예: 출하 현황 공유용" />}
           </PolicyField>
           <PolicyField name="설명">
-            {locked ? <p>{builtin?.description || description || '설명 없음'}</p> :
+            {locked ? <div>{(builtin ? builtin.description : description) || '설명 없음'}
+                {builtin?.group === 'semiconductor' && <p className="pm-example-note">가상 프로젝트와 식별자를 사용한 예시 규칙입니다.</p>}</div> :
               <input className="tm-search-input" id="pm-desc" aria-label="설명" data-testid="pm-desc-input" value={description}
                 onChange={event => setDescription(event.target.value)} placeholder="예: 출하 보고서의 연락처와 프로젝트 코드를 보호합니다." />}
           </PolicyField>
@@ -639,14 +673,14 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
                 {isAdmin && <option value="corporate_mandatory">전사 필수</option>}
               </select>}
           </PolicyField>
-          <PolicyField name="기본 탐지기">
+          <PolicyField name={builtinDefault ? "기본 탐지기" : "실행 시 함께 검사"}>
             <p>{builtinDefault
-              ? '하나의 기본 보안 정책에 아래 6개 탐지 분야가 들어 있습니다.'
-              : '기본 탐지기는 실행 설정을 따르고 필수 규칙은 항상 적용됩니다.'}</p>
+              ? '6개 분야 중 ‘필수’ 항목은 항상 검사합니다. 나머지는 기본 보안 정책을 켰을 때 검사합니다.'
+              : '이 정책의 규칙과 별도로 필수 항목과 활성화된 전사 필수 정책을 항상 검사합니다. 선택 항목은 마스킹 화면에서 ‘기본 보안 정책’을 켜면 함께 검사합니다.'}</p>
             {builtinDefault ? <div className="tm-detector-groups">
               {Object.entries(detectorGroups).map(([group, name]) => {
                 const rules = catalog.default_pii_catalog?.filter(rule => rule.group === group) || [];
-                return <details key={group} open={group === 'contact_address' ? true : undefined}>
+                return <details key={group}>
                   <summary>{name} ({rules.length})</summary>
                   <ul>{rules.map(rule => <li key={rule.id}>{rule.title}{rule.mandatory && ' · 필수'}</li>)}</ul>
                   <p className="tm-muted-sm">합성 예시 <code>{detectorExamples[group]}</code>
@@ -654,7 +688,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
                   </p>
                 </details>;
               })}
-            </div> : <p className="tm-muted-sm">예를 들어 이메일은 기본 탐지기가 처리하고, 사내 프로젝트 코드의 형식은 아래에서 별도 규칙으로 설정할 수 있습니다.</p>}
+            </div> : null}
           </PolicyField>
           <PolicyField name="연결된 정책">
             {selectedPresets.length ? <ul>{selectedPresets.map(preset => <li key={preset.id}>{preset.title}</li>)}</ul> :
@@ -670,7 +704,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
                 </label>)}
               </div>
             </details>}
-            <p className="tm-muted-sm">연결한 정책의 규칙을 함께 적용합니다.</p>
+            {!locked && <p className="tm-muted-sm">연결한 정책의 규칙을 함께 적용합니다.</p>}
           </PolicyField>
           <PolicyField name="탐지 규칙">
             {builtinDefault ? <p>기본 탐지기의 규칙은 위 6개 분야에서 확인할 수 있습니다.</p> : <>
@@ -809,14 +843,8 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
       )}
 
       {importModalOpen && (
-        <div className="tb-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="tb-modal">
-            <div className="tm-modal-header">
-              <h3 className="tm-modal-title">정책 JSON 가져오기</h3>
-              <button type="button" className="tb-btn" onClick={() => setImportModalOpen(false)}>
-                닫기
-              </button>
-            </div>
+        <WorkspaceDialog title="정책 JSON 가져오기" onClose={() => setImportModalOpen(false)}
+          footer={<button type="button" className="tb-btn tb-btn-primary" onClick={handleImportJson}>스키마 검증 및 반영</button>}>
             <div className="tb-field">
               <label>Policy v1.0 또는 v2.0 JSON 붙여넣기</label>
               <textarea
@@ -827,13 +855,7 @@ export default function PolicyManagerView({ onPoliciesChanged, onOpenLibrary }) 
                 placeholder='{"title":"샘플 정책","rules_v2":[{"id":"custom.lot","type":"regex","category":"equipment_id","pattern":"\\bLOT-[0-9]{4}\\b"}]}'
               />
             </div>
-            <div className="tm-row-end">
-              <button type="button" className="tb-btn tb-btn-primary" onClick={handleImportJson}>
-                스키마 검증 및 반영
-              </button>
-            </div>
-          </div>
-        </div>
+        </WorkspaceDialog>
       )}
     </div>
   );

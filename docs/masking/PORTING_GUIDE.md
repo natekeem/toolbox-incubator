@@ -36,7 +36,7 @@ $env:MASKING_PYTHON = (Resolve-Path '.local-runtime/ocr-env/Scripts/python.exe')
 & .venv/Scripts/python.exe scripts/image_masking_stack.py
 ```
 
-ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev.txt`, OCR 서비스는 `liteidp/masking-kit/requirements-ocr.txt`와 플랫폼에 맞는 PaddlePaddle 런타임을 사용한다. 모델 경로 `MASKING_DET_MODEL_DIR`과 `MASKING_REC_MODEL_DIR`은 기존 PaddleOCR 탐지·한국어 인식 모델의 `inference.yml`이 있는 디렉터리다. OCR 상태는 로그인 후 `GET /api/image-masking/ready`에서 확인한다. [기존 모델 준비 절차](../IMAGE_INTEGRATION.md)
+ToolBox 백엔드는 `tool-box-ad/requirements.txt`, 검증은 `requirements-dev.txt`, OCR 서비스는 `liteidp/masking-kit/requirements-ocr.txt`와 플랫폼에 맞는 PaddlePaddle 런타임을 사용한다. 기본 모델 파일은 `models/ocr/`에 포함된다. 독립 서비스에서 `MASKING_DET_MODEL_DIR`과 `MASKING_REC_MODEL_DIR`을 각 모델의 `inference.yml`이 있는 디렉터리로 지정한다. OCR 상태는 로그인 후 `GET /api/image-masking/ready`에서 확인한다. [OCR 실행 가이드](../IMAGE_INTEGRATION.md)
 
 ## 운영 연결
 

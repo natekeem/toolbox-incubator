@@ -18,7 +18,16 @@ npm --prefix tool-box run build
 .venv/Scripts/python scripts/image_masking_stack.py
 ```
 
-이미 준비된 OCR Python이 있으면 가상환경 생성과 설치를 생략하고 `MASKING_PYTHON`에 그 실행 파일을 지정한다. 모델 준비 스크립트는 고정 리비전의 세 파일을 모델별로 내려받아 SHA256을 확인한다. Windows 한글 경로에서는 실행기가 네이티브 로더를 위해 가중치만 임시 경로로 복사한다. [공식 모델 목록](https://paddlepaddle.github.io/PaddleX/3.7/pipeline_usage/tutorials/ocr_pipelines/OCR.html)
+이미 준비된 OCR Python이 있으면 `MASKING_PYTHON`에 실행 파일을 지정한다. Git에 포함된 [OCR 모델](../models/ocr/README.md)은 기본 실행에 바로 사용한다. 준비 스크립트는 모델별 세 파일의 SHA-256을 오프라인에서 검증한다. 파일을 복구하려면 `--restore`를 지정한다. `MASKING_RUNTIME_DIR`에 기존 models 디렉터리가 있으면 해당 경로를 사용하며, 개별 환경변수 `MASKING_DET_MODEL_DIR`과 `MASKING_REC_MODEL_DIR`이 우선한다. Windows 한글 경로에서는 실행기가 모델 파일을 ASCII 임시 경로로 복사한다.
+
+## OCR 실행 위치
+
+| 도구 | OCR | 실행 위치 |
+| --- | --- | --- |
+| 이미지 마스킹 | PaddleOCR PP-OCRv5 mobile 탐지 및 한국어 인식 | Python OCR 서비스 |
+| PDF Write (Folio) | Tesseract.js 한국어·영어 | 브라우저 Web Worker 및 WASM |
+
+Folio는 PDF 페이지의 OCR 텍스트 레이어를 브라우저에서 생성한다. 마스킹은 OCR 텍스트와 좌표를 서버의 정책 탐지 및 내보내기에 사용한다. 마스킹 API·CLI·스킬은 브라우저 없이 같은 서버의 OCR과 정책을 사용한다. OCR 엔진은 용도별로 유지하고, 마스킹 클라이언트 사이에 모델 버전·좌표 규약·검증용 합성 문서를 공유한다.
 
 [ToolBox](http://127.0.0.1:8121)에서 개발 계정으로 로그인한 뒤 **마스킹 테이프**에서 텍스트 또는 이미지 마스킹을 선택한다. 같은 게이트웨이와 SQLite DB를 사용한다. 별도 LiteIDP는 8122, PairDrop은 3121에서 동작한다. 포트를 변경하려면 시작 전에 `TOOLBOX_PORT`, `MASKING_PORT`, `PAIRDROP_PORT`를 지정한다. 루프백 개발 인증 키는 실행할 때 생성한다. 기존 8015 서비스는 독립적으로 운영할 수 있다.
 

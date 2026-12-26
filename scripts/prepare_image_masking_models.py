@@ -1,4 +1,5 @@
-"""Fetch the two public PP-OCRv5 inference models into the ignored local cache."""
+"""Verify bundled PP-OCRv5 models or restore them from their pinned releases."""
+import argparse
 import hashlib
 from pathlib import Path
 from urllib.request import urlopen
@@ -15,17 +16,22 @@ MODELS = {
         "f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998",
     ]),
 }
-ROOT = Path(__file__).resolve().parents[1] / ".local-runtime/image-masking/models"
+ROOT = Path(__file__).resolve().parents[1] / "models/ocr"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--restore", action="store_true", help="Download missing or invalid files")
+    args = parser.parse_args()
     for name, (revision, hashes) in MODELS.items():
         folder = ROOT / name
-        folder.mkdir(parents=True, exist_ok=True)
         for filename, expected in zip(("inference.json", "inference.pdiparams", "inference.yml"), hashes):
             path = folder / filename
             if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
                 continue
+            if not args.restore:
+                raise SystemExit(f"Missing or invalid file: {path}. Run again with --restore to download it.")
+            folder.mkdir(parents=True, exist_ok=True)
             url = f"https://huggingface.co/PaddlePaddle/{name}/resolve/{revision}/{filename}"
             with urlopen(url, timeout=120) as response:
                 data = response.read()

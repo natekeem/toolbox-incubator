@@ -474,21 +474,39 @@
 }
 
 .tm-hit-popover {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: 3px;
-  vertical-align: middle;
+  position: fixed;
+  z-index: 10;
+  box-sizing: border-box;
+  display: grid;
+  width: max-content;
+  max-width: 288px;
+  gap: 5px;
+  padding: 7px 8px;
+  overflow: auto;
+  white-space: normal;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--card-background);
+  color: var(--text-color);
+  box-shadow: 0 6px 18px #17284026;
+  font: 12px/1.4 system-ui, sans-serif;
 }
 
+.tm-hit-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tm-hit-popover small { color: var(--text-secondary); font-size: .72rem; overflow-wrap: anywhere; }
+.tm-hit-popover-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .tm-hit-popover button {
   border: 1px solid var(--border-color);
-  background: var(--text-color);
-  color: #fff;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 10.5px;
+  background: var(--card-elevated);
+  color: inherit;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font: inherit;
+  cursor: pointer;
 }
+.tm-hit-popover button:enabled:hover { background: var(--background-color); }
+.tm-hit-popover button:disabled { opacity: .5; cursor: default; }
+.tm-hit-popover .tm-hit-popover-close { border: 0; background: transparent; padding: 0 3px; font-size: 16px; line-height: 1; }
 
 .tm-release-bar {
   display: flex;

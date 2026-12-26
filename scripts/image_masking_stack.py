@@ -20,7 +20,8 @@ def main():
                 "MASKING_REVIEW_SECRET", "TOOLBOX_AUTH_SECRET", "PAIRDROP_ASSERTION_SECRET"):
         env.pop(key, None)
     runtime = Path(env.get("MASKING_RUNTIME_DIR", ROOT / ".local-runtime/image-masking")).resolve()
-    models = runtime / "models"
+    bundled_models = ROOT / "models" / "ocr"
+    models = runtime / "models" if os.environ.get("MASKING_RUNTIME_DIR") and (runtime / "models").is_dir() else bundled_models
     env.setdefault("MASKING_DET_MODEL_DIR", str(models / "PP-OCRv5_mobile_det"))
     env.setdefault("MASKING_REC_MODEL_DIR", str(models / "korean_PP-OCRv5_mobile_rec"))
     for setting in ("MASKING_DET_MODEL_DIR", "MASKING_REC_MODEL_DIR"):

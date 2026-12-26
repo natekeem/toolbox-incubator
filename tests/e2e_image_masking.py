@@ -80,6 +80,7 @@ def browser_flow(folder):
         try:
             page.goto(BASE + "/tools/image-masking")
             expect(page).to_have_url(BASE + "/tools/image-masking")
+            page.get_by_role("button", name="개별 정책", exact=True).click()
             page.locator(f'.im-policy input[value="{policy_id}"]').check()
             page.get_by_text("고급 탐지 설정", exact=True).click()
             page.get_by_text("의료 양식 탐지", exact=True).click()

@@ -153,6 +153,7 @@ def main() -> int:
                 assert page.locator(".tm-workspace.sidebar-collapsed").count() == 0
 
                 # Test policy search & multi-selection
+                page.get_by_role("button", name="개별 정책", exact=True).click()
                 page.get_by_test_id("sidebar-policy-search").fill("금융")
                 page.get_by_test_id("preset-checkbox-preset.biz-finance-proof").check()
                 page.get_by_test_id("sidebar-policy-search").fill("")
@@ -182,7 +183,6 @@ def main() -> int:
                 input_ta.fill(synthetic_doc)
 
                 # Run masking with Category Label operator first
-                page.locator(".tm-result-settings summary").click()
                 page.get_by_test_id("operator-btn-category_label").click()
                 page.get_by_test_id("run-text-masking-btn").click()
 
@@ -295,11 +295,10 @@ def main() -> int:
                 tbl_pane.wait_for(state="visible", timeout=6000)
                 source = tbl_pane.get_by_role("region", name="원본 표")
                 column = page.get_by_role("region", name="열 속성")
-                source.get_by_role("button", name="3열 옵션", exact=True).click()
+                source.get_by_label("열 3 이름", exact=True).click()
                 column.get_by_label("열 처리", exact=True).select_option("drop")
-                source.get_by_role("button", name="2열 옵션", exact=True).click()
+                source.get_by_label("열 2 이름", exact=True).click()
                 column.get_by_label("열 처리", exact=True).select_option("mask")
-                column.get_by_role("button", name="닫기").click()
                 snap("03_tabular_csv_masking_mode.png")
                 with page.expect_response("**/api/text-masking/apply-table") as applied:
                     page.get_by_test_id("table-apply-masking-btn").click()
@@ -314,13 +313,16 @@ def main() -> int:
                 # =============================================================
                 # 4. Masking Recipe Save & Reuse in UI
                 # =============================================================
-                page.get_by_test_id("open-save-recipe-btn").click()
+                page.get_by_test_id("tab-policies").click()
+                page.get_by_role("button", name="정책 모음·작업 템플릿 관리", exact=True).click()
+                page.get_by_role("button", name="새 작업 템플릿", exact=True).click()
                 page.get_by_test_id("save-recipe-modal").wait_for(state="visible")
                 page.get_by_test_id("recipe-title-input").fill("MES 일일 CSV 비식별화 Recipe")
                 page.get_by_test_id("recipe-desc-input").fill("주민번호 컬럼 삭제 및 기본 라벨 치환")
                 with page.expect_response("**/api/masking-policies/recipes"):
                     page.get_by_test_id("confirm-save-recipe-btn").click()
                 page.get_by_test_id("save-recipe-modal").wait_for(state="hidden", timeout=5000)
+                page.get_by_test_id("tab-workspace").click()
 
                 # Changing the table default is reversible by applying the saved template.
                 page.get_by_label("표 기본 변환").select_option("asterisk")
@@ -414,12 +416,15 @@ def main() -> int:
                 learn_view = page.get_by_test_id("learning-manager-view")
                 learn_view.wait_for(state="visible")
 
+                page.get_by_role("button", name="새 개선 요청").click()
                 raw_secret_probe = "CHIP-QUANTUM-7391"
                 page.get_by_test_id("lf-type-select").select_option("false_negative")
                 page.get_by_test_id("lf-category-input").fill("project_id")
                 page.get_by_test_id("lf-target-policy-select").select_option(label="반도체 웨이퍼 커스텀 정책 (v3)")
                 page.get_by_test_id("lf-token-input").fill(raw_secret_probe)
                 page.get_by_test_id("lf-prefix-input").fill("차세대칩코드")
+                page.get_by_test_id("lf-positive").fill("TEST-EXAMPLE-1234")
+                page.get_by_test_id("lf-negative").fill("public")
                 page.get_by_test_id("lf-submit-feedback-btn").click()
 
                 page.get_by_test_id("learning-status-alert").wait_for(state="visible", timeout=5000)
@@ -442,6 +447,10 @@ def main() -> int:
                 page.get_by_label("SSO 테스트 계정 전환").select_option("admin")
                 page.get_by_test_id("tab-learning").click()
                 page.get_by_role("button", name="관리자 검토 페이지").click()
+                page.get_by_role("button", name="대기 중").click()
+                page.get_by_test_id("lf-feedback-history").locator("tbody tr").first.click()
+                assert raw_secret_probe not in page.get_by_test_id("lf-candidates-list").inner_text()
+                assert "기존 정책에 규칙 추가" in page.get_by_test_id("lf-candidates-list").inner_text()
                 approve_btn = page.locator('[data-testid^="lf-approve-"]').first
                 with page.expect_response("**/learning/candidates/**/review"):
                     approve_btn.click()
@@ -454,6 +463,9 @@ def main() -> int:
                     rollback_btn.click()
                 page.wait_for_timeout(250)
                 assert "롤백" in page.get_by_test_id("lf-candidates-list").inner_text()
+                page.get_by_role("button", name="접수 목록").click()
+                page.get_by_role("button", name="완료").click()
+                assert "롤백" in page.get_by_test_id("lf-feedback-history").inner_text()
                 report["checks"]["adaptive_learning_zero_raw_pii_approve_rollback"] = True
                 page.get_by_label("SSO 테스트 계정 전환").select_option("user1")
                 page.wait_for_url("**/tools/**")
@@ -625,13 +637,15 @@ def main() -> int:
                 page.goto(f"{base_url}/tools/text-masking", wait_until="networkidle")
                 page.get_by_role("button", name="로그아웃").click()
                 page.wait_for_url("**/login**")
-                page.get_by_role("button", name="User 2").click()
+                with page.expect_response(lambda response: response.url.endswith("/api/masking-policies/recipes/list")) as recipes:
+                    page.get_by_role("button", name="User 2").click()
                 page.get_by_test_id("text-masking-shell").wait_for(state="visible", timeout=8000)
 
                 # User 2 must see 0 recipes, 0 personal policies, and HTTP 404 when probing User 1's policy ID!
-                page.get_by_test_id("recipe-select").get_by_role(
-                    "option", name="모음 또는 템플릿 선택 (0)", exact=True
-                ).wait_for(state="attached")
+                assert recipes.value.ok and not recipes.value.json()["data"]["recipes"]
+                recipe_picker = page.get_by_test_id("recipe-select")
+                recipe_picker.get_by_role("option", name="불러오기", exact=True).wait_for(state="attached")
+                assert recipe_picker.locator("option").count() == 1
                 page.get_by_test_id("tab-policies").click()
                 page.get_by_role("button", name="내 정책", exact=True).click()
                 page.get_by_test_id("pm-empty-personal").wait_for(state="visible")

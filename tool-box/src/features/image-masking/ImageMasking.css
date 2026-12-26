@@ -9,7 +9,7 @@
 .im-panel{background:var(--card-background,#fff);border:1px solid var(--border-color,#d6deea);border-radius:10px;padding:.85rem;display:grid;align-content:start;gap:.75rem}
 .im-panel h3,.im-previews h3{margin:0;font-size:1rem}
 .im-policy input[type=search]{min-width:0;width:100%}
-.im-policy-options{display:grid;gap:.35rem;max-height:clamp(120px,19vh,180px);overflow:auto}
+.im-policy-options{display:grid;gap:.35rem}
 .im-policy-options label,.im-check{display:flex;align-items:center;gap:.45rem;font-size:.86rem}
 .im-field{display:grid;gap:.3rem;font-size:.88rem}
 .im-uploads{display:flex;gap:.6rem;flex-wrap:wrap;border:1px solid var(--border-color,#d6deea);padding:.65rem;border-radius:10px;background:var(--card-background,#fff)}

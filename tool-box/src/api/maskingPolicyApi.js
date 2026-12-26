@@ -89,8 +89,13 @@ export async function testRuleCandidate(payload) {
 
 // ---- Adaptive Learning ----
 
-export async function getLearningDashboard(adminView = false) {
-  return unwrap(await get('/api/masking-policies/learning/dashboard' + (adminView ? '?admin_view=true' : '')));
+export async function getLearningDashboard(adminView = false, offset = 0) {
+  const params = new URLSearchParams({ admin_view: String(adminView), request_offset: String(offset) });
+  return unwrap(await get('/api/masking-policies/learning/dashboard?' + params));
+}
+
+export async function completeLearningFeedback(id) {
+  return unwrap(await post('/api/masking-policies/learning/feedback/' + encodeURIComponent(id) + '/complete', {}));
 }
 
 export async function submitLearningFeedback(payload) {
@@ -153,6 +158,7 @@ const maskingPolicyApi = {
   inferRuleCandidates,
   testRuleCandidate,
   getLearningDashboard,
+  completeLearningFeedback,
   submitLearningFeedback,
   deleteLearningFeedback,
   reviewLearningCandidate,

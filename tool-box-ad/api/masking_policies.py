@@ -203,10 +203,11 @@ def test_rule_builder_candidate(
 def get_learning_dashboard(
     response: Response,
     admin_view: bool = False,
+    request_offset: int | None = Query(None, ge=0),
     user: Dict[str, str] = Depends(get_current_user),
 ):
     response.headers["Cache-Control"] = "no-store"
-    data = learning_recipe_service.list_learning_dashboard(user, admin_view=admin_view)
+    data = learning_recipe_service.list_learning_dashboard(user, admin_view=admin_view, request_offset=request_offset)
     return CommonResponse(success=True, data=data, message=None)
 
 
@@ -219,6 +220,12 @@ def submit_learning_feedback(
     response.headers["Cache-Control"] = "no-store"
     created = learning_recipe_service.submit_feedback(payload.model_dump(), user)
     return CommonResponse(success=True, data=created, message=None)
+
+
+@router.post("/learning/feedback/{feedback_id}/complete", response_model=CommonResponse)
+def complete_learning_feedback(feedback_id: str, user: Dict[str, str] = Depends(get_current_user)):
+    learning_recipe_service.complete_recorded_feedback(feedback_id, user)
+    return CommonResponse(success=True, data={"status": "reviewed"}, message=None)
 
 
 @router.delete("/learning/feedback/{feedback_id}", status_code=204)

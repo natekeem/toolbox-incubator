@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import maskingPolicyApi from '../../api/maskingPolicyApi';
+import { WorkspaceDialog } from './WorkspaceControls';
+
+import { ruleTypes } from './PolicyDetails';
 
 const BUILDER_MODES = [
-  { id: 'examples', label: '예시 기반 패턴 생성' },
-  { id: 'keyword', label: '단어·문자열 사전' },
-  { id: 'selection', label: '텍스트 영역 선택' },
-  { id: 'column', label: '표 컬럼 패턴' },
-  { id: 'label_context', label: '라벨·문맥 조건' },
-  { id: 'semantic', label: '자연어 AI 규칙' },
-  { id: 'regex', label: 'Regex 직접 입력' },
+  { id: 'examples', label: '예시 입력', hint: '찾을 값과 제외할 값을 한 줄씩 입력하세요. 추천 규칙의 탐지 방식과 검증 결과를 비교할 수 있습니다.' },
+  { id: 'selection', label: '본문에서 선택', hint: '본문에서 가릴 부분을 드래그하면 선택한 값과 주변 항목명으로 규칙을 추천합니다.' },
+  { id: 'column', label: '표의 열로 추천', hint: '열 이름과 실제 값의 예시로 열 이름 일치, 정규식 등 적용 가능한 규칙을 추천합니다.' },
+  { id: 'keyword', label: ruleTypes.keyword[0] },
+  { id: 'regex', label: ruleTypes.regex[0] },
+  { id: 'label_context', label: '항목명과 값 · 문맥 탐지' },
+  { id: 'semantic', label: ruleTypes.semantic[0] },
 ];
 
 function splitCleanLines(raw) {
@@ -61,6 +64,14 @@ export default function RuleBuilderModal({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const resetValidation = () => {
+    setErrorMsg('');
+    setCandidates([]);
+    setSelectedCandidateIdx(0);
+    setDirectTestResult(null);
+    setDirectCandidateRule(null);
+  };
+
   const handleSampleMouseUp = (e) => {
     const el = e.currentTarget;
     if (typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number' && el.selectionEnd > el.selectionStart) {
@@ -68,6 +79,7 @@ export default function RuleBuilderModal({
       const pre = Array.from(sampleSnippet.slice(0, el.selectionStart)).length;
       const selStr = sampleSnippet.slice(el.selectionStart, el.selectionEnd);
       const len = Array.from(selStr).length;
+      if (selRange.start !== pre || selRange.end !== pre + len) resetValidation();
       setSelRange({ start: pre, end: pre + len, preview: selStr });
     }
   };
@@ -172,40 +184,45 @@ export default function RuleBuilderModal({
   const activeEval = isInferenceMode ? activeCandidate?.evaluation : directTestResult;
   const activeRuleToSave = isInferenceMode ? activeCandidate?.rule_v2 : directCandidateRule;
 
+  const selectedMode = BUILDER_MODES.find(item => item.id === mode);
+  const method = mode === 'label_context' ? directSubtype : mode;
   return (
-    <div className="tb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Rule Builder">
-      <div className="tb-modal tm-rule-builder-modal" data-testid="rule-builder-modal">
-        <div className="tm-modal-header">
-          <div>
-            <h2 className="tm-modal-title">규칙 빌더 (Rule Builder)</h2>
-            <p className="tm-muted-sm">
-              예시 데이터, 영역 선택, 표 컬럼, 라벨 문맥 또는 정규식으로 규칙을 생성하고 ReDoS·충돌·오탐을 사전 검증합니다.
-            </p>
-          </div>
-          <button type="button" className="tb-btn" onClick={onClose}>
-            닫기
-          </button>
+    <WorkspaceDialog title="규칙 빌더 (Rule Builder)" label="Rule Builder" testId="rule-builder-modal"
+      className="tm-rule-builder-modal" onClose={onClose} footer={isInferenceMode ? (
+              <button
+                type="button"
+                className="tb-btn tb-btn-primary"
+                data-testid="rb-infer-btn"
+                disabled={busy}
+                onClick={handleGenerateCandidates}
+              >
+                {busy ? '패턴 추론 및 검증 중…' : '규칙 후보 생성 및 자동 테스트'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="tb-btn tb-btn-primary"
+                data-testid="rb-test-direct-btn"
+                disabled={busy}
+                onClick={handleTestDirectRule}
+              >
+                {busy ? '검증 중…' : '규칙 테스트 및 충돌 검사'}
+              </button>
+            )}>
+        <div className="pm-builder-modes" role="tablist" aria-label="규칙 만들기">
+          {['추천받기', '직접 지정'].map((group, index) => <div key={group} className={isInferenceMode === (index === 0) ? "active" : ""}>
+            <strong>{group}</strong>
+            {BUILDER_MODES.filter(item => Boolean(item.hint) === (index === 0)).map(item =>
+              <button key={item.id} type="button" role="tab" disabled={busy}
+                aria-selected={mode === item.id} data-testid={`rb-mode-${item.id}`}
+                onClick={() => {
+                  if (mode === item.id) return;
+                  setMode(item.id);
+                  resetValidation();
+                }}>{item.label}</button>)}
+          </div>)}
         </div>
-
-        <div className="tm-pill-tabs" role="tablist">
-          {BUILDER_MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="tab"
-              aria-selected={mode === m.id}
-              data-testid={`rb-mode-${m.id}`}
-              className={`tm-pill-tab ${mode === m.id ? 'active' : ''}`}
-              onClick={() => {
-                setMode(m.id);
-                setErrorMsg('');
-                setDirectTestResult(null);
-              }}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <p className="pm-method-note">{selectedMode.hint || ruleTypes[method][1]}</p>
 
         {errorMsg && (
           <div className="tb-alert error" role="alert">
@@ -214,7 +231,7 @@ export default function RuleBuilderModal({
         )}
 
         <div className="tm-rb-grid">
-          <div className="tm-rb-left">
+          <fieldset key={mode} className="tm-rb-left" disabled={busy} onChange={resetValidation}>
             <div className="tm-two-col">
               <div className="tb-field">
                 <label htmlFor="rb-cat">카테고리</label>
@@ -243,14 +260,14 @@ export default function RuleBuilderModal({
             {mode === 'selection' && (
               <div className="tb-field">
                 <label htmlFor="rb-sample-sel">
-                  샘플 텍스트 (마우스로 민감 구간을 드래그 선택하세요 {selRange.preview ? `— 선택됨: "${selRange.preview}"` : ''})
+                  샘플 텍스트 · {selRange.preview ? `선택한 범위 ${Array.from(selRange.preview).length}자` : '가릴 부분을 드래그하세요'}
                 </label>
                 <textarea
                   id="rb-sample-sel"
                   data-testid="rb-selection-textarea"
                   rows={3}
                   value={sampleSnippet}
-                  onChange={(e) => setSampleSnippet(e.target.value)}
+                  onChange={e => { setSampleSnippet(e.target.value); setSelRange({ start: null, end: null, preview: '' }); }}
                   onMouseUp={handleSampleMouseUp}
                   onKeyUp={handleSampleMouseUp}
                 />
@@ -305,8 +322,8 @@ export default function RuleBuilderModal({
                       value={directSubtype}
                       onChange={(e) => setDirectSubtype(e.target.value)}
                     >
-                      <option value="label_value">라벨-값 매칭 (Label: Value)</option>
-                      <option value="context">줄·연속 줄 전체 보호 (Context)</option>
+                      <option value="label_value">항목명과 값</option>
+                      <option value="context">문맥 탐지 · 항목명</option>
                     </select>
                   </div>
                   <div className="tb-field">
@@ -372,7 +389,7 @@ export default function RuleBuilderModal({
             {mode !== 'column' && (
               <div className="tm-two-col">
                 <div className="tb-field">
-                  <label htmlFor="rb-pos">긍정 예시 (반드시 탐지되어야 함, 줄바꿈)</label>
+                  <label htmlFor="rb-pos">긍정 예시 · 찾을 값 (한 줄에 하나)</label>
                   <textarea
                     id="rb-pos"
                     data-testid="rb-positive-examples"
@@ -382,7 +399,7 @@ export default function RuleBuilderModal({
                   />
                 </div>
                 <div className="tb-field">
-                  <label htmlFor="rb-neg">부정 예시 (오탐되면 안 됨, 줄바꿈)</label>
+                  <label htmlFor="rb-neg">부정 예시 · 제외할 값 (한 줄에 하나)</label>
                   <textarea
                     id="rb-neg"
                     data-testid="rb-negative-examples"
@@ -394,31 +411,10 @@ export default function RuleBuilderModal({
               </div>
             )}
 
-            {isInferenceMode ? (
-              <button
-                type="button"
-                className="tb-btn tb-btn-primary"
-                data-testid="rb-infer-btn"
-                disabled={busy}
-                onClick={handleGenerateCandidates}
-              >
-                {busy ? '패턴 추론 및 검증 중…' : '✨ 규칙 후보 생성 및 자동 테스트'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="tb-btn tb-btn-primary"
-                data-testid="rb-test-direct-btn"
-                disabled={busy}
-                onClick={handleTestDirectRule}
-              >
-                {busy ? '검증 중…' : '🔍 규칙 테스트 및 ReDoS·충돌 검사'}
-              </button>
-            )}
-          </div>
+          </fieldset>
 
           <div className="tm-rb-right">
-            <h3 className="tm-section-subtitle">후보 선택 및 사전 검증 결과</h3>
+            <h3 className="tm-section-subtitle">{isInferenceMode ? '추천 규칙과 검증 결과' : '규칙 검증 결과'}</h3>
             {isInferenceMode && candidates.length > 0 && (
               <div className="tm-rb-candidate-list" data-testid="rb-candidates-list">
                 {candidates.map((cand, idx) => (
@@ -432,7 +428,7 @@ export default function RuleBuilderModal({
                     <div className="tm-row-between">
                       <strong>{cand.title}</strong>
                       <span className={`tb-badge ${cand.evaluation.ready_for_approval ? 'ok' : 'warn'}`}>
-                        {cand.rule_v2.type}
+                        {ruleTypes[cand.rule_v2.type]?.[0] || cand.rule_v2.type}
                       </span>
                     </div>
                     <div className="tm-muted-sm">{cand.explanation}</div>
@@ -493,12 +489,11 @@ export default function RuleBuilderModal({
               </div>
             ) : (
               <p className="tm-muted-sm">
-                좌측에서 예시를 입력하고 [규칙 후보 생성 및 자동 테스트]를 클릭하면 긍정/부정 예시 정확도, 실행시간, ReDoS 안전성 및 충돌 여부가 표시됩니다.
+                {isInferenceMode ? '예시를 입력하고 후보를 생성하면 탐지 방식별 결과가 표시됩니다.' : '왼쪽에서 규칙을 지정하고 테스트하면 예시별 결과와 충돌 여부를 확인할 수 있습니다.'}
               </p>
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </WorkspaceDialog>
   );
 }

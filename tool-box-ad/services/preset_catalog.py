@@ -507,7 +507,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "project_equipment",
-        "title": "반도체 프로젝트·LOT·설비 식별자 (Synthetic)",
+        "title": "반도체 프로젝트·LOT·설비 식별자",
         "description": "가상 프로젝트/코드명, LOT/Wafer/Batch 번호 및 클린룸·설비·챔버 식별자를 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다. 사내 이식 시 보안 승인된 실제 분류 사전으로 교체하세요.",
         "rule_ids": [
@@ -523,7 +523,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "process_parameter",
-        "title": "반도체 공정 레시피·온도·압력·가스 유량 (Synthetic)",
+        "title": "반도체 공정 레시피·온도·압력·가스 유량",
         "description": "챔버 온도·압력·가스 유량(sccm)·RF 파워·이온주입 조건 및 공정 레시피 코드를 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다.",
         "rule_ids": [
@@ -538,7 +538,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "yield_defect",
-        "title": "반도체 수율·결함밀도·불량 분석(FA) (Synthetic)",
+        "title": "반도체 수율·결함밀도·불량 분석(FA)",
         "description": "Prime/Sort/FT 수율, 불량 밀도(D0), Kill Ratio, 스크랩 및 FA 케이스 식별자를 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다.",
         "rule_ids": [
@@ -553,7 +553,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "roadmap_customer",
-        "title": "반도체 미공개 일정·로드맵·고객사·단가 (Synthetic)",
+        "title": "반도체 미공개 일정·로드맵·고객사·단가",
         "description": "테이프아웃·리스크/본양산 일정, 고객사/공급사 코드, 커스텀 SKU 및 웨이퍼 공급 단가를 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다.",
         "rule_ids": [
@@ -570,7 +570,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "quality_capa",
-        "title": "반도체 CAPA·품질 이슈·8D 분석 (Synthetic)",
+        "title": "반도체 CAPA·품질 이슈·8D 분석",
         "description": "품질 홀드(Q-HOLD), CAPA 시정조치, 8D 근본원인, 신뢰성 실패 및 격리 LOT 정보를 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다.",
         "rule_ids": [
@@ -584,7 +584,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "capacity_mes",
-        "title": "반도체 생산 캐파·가동률·MES 제조 로그 (Synthetic)",
+        "title": "반도체 생산 캐파·가동률·MES 제조 로그",
         "description": "월간 투입량(WSPM), 설비 가동률(OEE), TAT, 재공(WIP) 및 MES/FDC/AMHS 제조 로그 코드를 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다.",
         "rule_ids": [
@@ -599,7 +599,7 @@ PRESET_DEFINITIONS: List[Dict[str, Any]] = [
         "preset_version": "2.0.0",
         "group": "semiconductor",
         "domain": "contract_rnd",
-        "title": "반도체 연구개발 기술사양·계약 단가 (Synthetic)",
+        "title": "반도체 연구개발 기술사양·계약 단가",
         "description": "선단 소자 설계규칙(Design Rule), 다이 면적, 마스크 층수 및 고객/공급사 단가 조건을 탐지합니다.",
         "synthetic_notice": "공개 저장소용 100% 합성 예시 규칙입니다.",
         "rule_ids": [

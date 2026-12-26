@@ -37,7 +37,17 @@ export default function SecurityMasking() {
   const tab = tabs.some(([id]) => id === requested) || adminPage ? requested : baseTab;
   const select = id => navigate('/tools/security-masking?tab=' + id);
 
-  return <div key={user.id} className="sm-shell">
+  // Portals also bubble through the React tree. Only dismiss the focused dialog.
+  const dismissDialog = event => {
+    if (event.key !== 'Escape' || event.isComposing || event.nativeEvent.isComposing || event.defaultPrevented) return;
+    const dialog = event.target.closest('dialog.sm-dialog-surface[open]');
+    if (!dialog) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) dialog.close('cancel');
+  };
+
+  return <div key={user.id} className="sm-shell" onKeyDownCapture={dismissDialog}>
     <header className="sm-header">
       <h1>{toolName}</h1>
       <nav aria-label={toolName}>

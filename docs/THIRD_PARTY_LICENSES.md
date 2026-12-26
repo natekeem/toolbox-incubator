@@ -59,3 +59,6 @@
 | CyberChef 폰트/모듈 | 자체 번들 포함, 주소창 URL 갱신 | `updateUrl = false` 적용, `HTTP request`·`DNS over HTTPS` 게시 차단 | **없음 (0건)** |
 | PairDrop STUN 서버 | `stun:stun.l.google.com:19302` 기본 사용 | `services/pairdrop/rtc_config.intranet.json`에서 `iceServers: []`로 기본 제거 (사내 승인 TURN만 선택 등록) | **없음 (0건)** |
 | PairDrop 서버 중계 | `WS_FALLBACK=false` | `WS_FALLBACK=false` 기본 유지 (보안 승인 전 서버 바이트 경유 차단) | **없음 (0건)** |
+# 이미지 마스킹 OCR 모델
+
+PaddlePaddle의 PP-OCRv5 mobile 탐지 모델과 한국어 인식 모델을 Apache-2.0으로 배포한다. 고정 리비전과 라이선스 전문은 [모델 안내](../models/ocr/README.md)에 있다.
